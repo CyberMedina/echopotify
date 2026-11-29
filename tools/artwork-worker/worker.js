@@ -65,6 +65,7 @@ function cleanEditorialText(raw) {
 function extractEditorialMetadata(html) {
   let audioBadges = null;
   let editorialNote = null;
+  let colors = null;
 
   const badgeMatch = html.match(/"audioBadges"\s*:\s*(\{[^}]+\})/);
   if (badgeMatch) {
@@ -89,7 +90,27 @@ function extractEditorialMetadata(html) {
     }
   }
 
-  return { audioBadges, editorialNote };
+  // Extract Apple Music's official hand-calibrated artwork color dictionary
+  const colorBlockMatch = html.match(/"bgColor"\s*:\s*"([0-9a-fA-F]{6})"[^}]{0,260}/);
+  if (colorBlockMatch) {
+    const block = colorBlockMatch[0];
+    const pickHex = (key) => {
+      const m = block.match(new RegExp(`"${key}"\\s*:\\s*"([0-9a-fA-F]{6})"`));
+      return m ? `#${m[1].toLowerCase()}` : null;
+    };
+    const bgColor = pickHex('bgColor');
+    if (bgColor) {
+      colors = {
+        bgColor,
+        textColor1: pickHex('textColor1'),
+        textColor2: pickHex('textColor2'),
+        textColor3: pickHex('textColor3'),
+        textColor4: pickHex('textColor4')
+      };
+    }
+  }
+
+  return { audioBadges, editorialNote, colors };
 }
 
 async function extractDirectH264Mp4(masterM3u8Url) {
@@ -138,7 +159,7 @@ async function resolveFromAppleUrl(pageUrl) {
   }
 
   const html = await pageRes.text();
-  const { audioBadges, editorialNote } = extractEditorialMetadata(html);
+  const { audioBadges, editorialNote, colors } = extractEditorialMetadata(html);
   const m3u8Matches = [...new Set(html.match(/https:\/\/[^"'\s\\]+\.m3u8[^"'\s\\]*/g) || [])];
 
   let square = null;
@@ -162,7 +183,8 @@ async function resolveFromAppleUrl(pageUrl) {
     squareUrl: square ? square.mp4Url : null,
     squareRes: square ? `${square.width}x${square.height}` : null,
     audioBadges,
-    editorialNote
+    editorialNote,
+    colors
   };
 }
 
@@ -247,10 +269,10 @@ export default {
       );
     }
 
-    // Route 2: Apple Music Album Motion Artwork + Audio Badges + Editorial Note (7-day Edge cache)
+    // Route 2: Apple Music Album Motion Artwork + Audio Badges + Editorial Note + Palette (7-day Edge cache)
     const cleanTarget = targetUrl.split('?')[0];
     const cacheKeyUrl = new URL(reqUrl.origin);
-    cacheKeyUrl.searchParams.set('v', '4');
+    cacheKeyUrl.searchParams.set('v', '5');
     cacheKeyUrl.searchParams.set('u', cleanTarget);
     const cacheKey = new Request(cacheKeyUrl.toString(), { method: 'GET' });
 

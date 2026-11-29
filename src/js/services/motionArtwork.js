@@ -9,7 +9,7 @@
 
 const MotionArtwork = (() => {
   const WORKER_URL = 'https://spotiecho-artwork.medinajhonatan02.workers.dev';
-  const STORAGE_KEY = 'sp_motion_artwork_cache_v6';
+  const STORAGE_KEY = 'sp_motion_artwork_cache_v7';
   const LOGO_STORAGE_KEY = 'sp_artist_logo_cache_v1';
   const HIT_TTL_MS = 7 * 24 * 60 * 60 * 1000;    // 7 days
   const MISS_TTL_MS = 6 * 60 * 60 * 1000;        // 6 hours
@@ -257,7 +257,8 @@ const MotionArtwork = (() => {
           tallUrl: null,
           squareUrl: null,
           audioBadges: null,
-          editorialNote: null
+          editorialNote: null,
+          colors: null
         };
 
         for (const appleUrl of candidateUrls) {
@@ -267,6 +268,7 @@ const MotionArtwork = (() => {
           if (json && json.found) {
             if (!entry.audioBadges && json.audioBadges) entry.audioBadges = json.audioBadges;
             if (!entry.editorialNote && json.editorialNote) entry.editorialNote = json.editorialNote;
+            if (!entry.colors && json.colors && json.colors.bgColor) entry.colors = json.colors;
             if (json.hasMotion && (json.tallUrl || json.squareUrl)) {
               entry.hasMotion = true;
               entry.tallUrl = json.tallUrl || null;
@@ -365,6 +367,119 @@ const MotionArtwork = (() => {
     }
   }
 
+  function hexToRgb(hex) {
+    if (!hex || typeof hex !== 'string') return null;
+    const clean = hex.replace('#', '').trim();
+    if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+    return [
+      parseInt(clean.slice(0, 2), 16),
+      parseInt(clean.slice(2, 4), 16),
+      parseInt(clean.slice(4, 6), 16)
+    ];
+  }
+
+  function rgbLum(rgb) {
+    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+  }
+
+  function scaleRgb(rgb, factor) {
+    return [
+      Math.max(0, Math.min(255, Math.round(rgb[0] * factor))),
+      Math.max(0, Math.min(255, Math.round(rgb[1] * factor))),
+      Math.max(0, Math.min(255, Math.round(rgb[2] * factor)))
+    ];
+  }
+
+  function blendRgb(a, b, t) {
+    return [
+      Math.round(a[0] + (b[0] - a[0]) * t),
+      Math.round(a[1] + (b[1] - a[1]) * t),
+      Math.round(a[2] + (b[2] - a[2]) * t)
+    ];
+  }
+
+  function clampForDarkMesh(rgb, maxLum) {
+    const l = rgbLum(rgb);
+    if (l <= maxLum) return rgb;
+    const ratio = maxLum / Math.max(1, l);
+    return scaleRgb(rgb, ratio);
+  }
+
+  // Apply Apple Music's official calibrated palette to Album Detail (color.js remains 0ms fallback)
+  function applyAppleAlbumTheme(colors) {
+    if (!colors || !colors.bgColor) return;
+    if (typeof state === 'undefined' || state.activeScreen !== 'album') return;
+    const bg = hexToRgb(colors.bgColor);
+    if (!bg) return;
+
+    const rootEl = document.documentElement;
+    const lum = rgbLum(bg);
+    const isLight = lum > 148;
+
+    document.body.classList.toggle('album-light-active', isLight);
+    document.body.classList.toggle('album-dark-active', !isLight);
+
+    if (isLight) {
+      const topRgb = bg;
+      const midRgb = scaleRgb(bg, 0.94);
+      const botRgb = scaleRgb(bg, 0.86);
+      rootEl.style.setProperty('--album-bg-top', `rgb(${topRgb[0]}, ${topRgb[1]}, ${topRgb[2]})`);
+      rootEl.style.setProperty('--album-bg-mid', `rgb(${midRgb[0]}, ${midRgb[1]}, ${midRgb[2]})`);
+      rootEl.style.setProperty('--album-bg-bottom', `rgb(${botRgb[0]}, ${botRgb[1]}, ${botRgb[2]})`);
+      rootEl.style.setProperty('--album-fg-primary', '#111214');
+      rootEl.style.setProperty('--album-fg-secondary', 'rgba(17, 18, 20, 0.72)');
+      rootEl.style.setProperty('--album-fg-muted', 'rgba(17, 18, 20, 0.54)');
+      rootEl.style.setProperty('--album-hairline', 'rgba(17, 18, 20, 0.10)');
+      rootEl.style.setProperty('--album-play-bg', '#111214');
+      rootEl.style.setProperty('--album-play-fg', `rgb(${topRgb[0]}, ${topRgb[1]}, ${topRgb[2]})`);
+      rootEl.style.setProperty('--album-circle-bg', 'rgba(17, 18, 20, 0.10)');
+      rootEl.style.setProperty('--album-circle-fg', '#111214');
+      rootEl.style.setProperty('--album-row-hover', 'rgba(17, 18, 20, 0.06)');
+      rootEl.style.setProperty('--album-row-active', 'rgba(17, 18, 20, 0.11)');
+      rootEl.style.setProperty('--album-cover-shadow', 'rgba(0, 0, 0, 0.24)');
+    } else {
+      const topRgb = bg;
+      const midRgb = scaleRgb(bg, 0.74);
+      const botRgb = scaleRgb(bg, 0.46);
+      rootEl.style.setProperty('--album-bg-top', `rgb(${topRgb[0]}, ${topRgb[1]}, ${topRgb[2]})`);
+      rootEl.style.setProperty('--album-bg-mid', `rgb(${midRgb[0]}, ${midRgb[1]}, ${midRgb[2]})`);
+      rootEl.style.setProperty('--album-bg-bottom', `rgb(${botRgb[0]}, ${botRgb[1]}, ${botRgb[2]})`);
+      rootEl.style.setProperty('--album-fg-primary', '#ffffff');
+      rootEl.style.setProperty('--album-fg-secondary', 'rgba(255, 255, 255, 0.74)');
+      rootEl.style.setProperty('--album-fg-muted', 'rgba(255, 255, 255, 0.54)');
+      rootEl.style.setProperty('--album-hairline', 'rgba(255, 255, 255, 0.11)');
+      rootEl.style.setProperty('--album-play-bg', '#ffffff');
+      rootEl.style.setProperty('--album-play-fg', `rgb(${midRgb[0]}, ${midRgb[1]}, ${midRgb[2]})`);
+      rootEl.style.setProperty('--album-circle-bg', 'rgba(255, 255, 255, 0.16)');
+      rootEl.style.setProperty('--album-circle-fg', '#ffffff');
+      rootEl.style.setProperty('--album-row-hover', 'rgba(255, 255, 255, 0.09)');
+      rootEl.style.setProperty('--album-row-active', 'rgba(255, 255, 255, 0.16)');
+      rootEl.style.setProperty('--album-cover-shadow', 'rgba(0, 0, 0, 0.50)');
+    }
+  }
+
+  // Apply Apple Music's calibrated hues to Now Playing dark liquid mesh (keeps white lyrics high-contrast)
+  function applyAppleNowPlayingMesh(colors) {
+    if (!colors || !colors.bgColor) return;
+    const meshEl = document.getElementById('npMeshBg');
+    if (!meshEl) return;
+
+    const bg = hexToRgb(colors.bgColor);
+    if (!bg) return;
+    const t2 = hexToRgb(colors.textColor2) || hexToRgb(colors.textColor3) || scaleRgb(bg, 1.35);
+    const t3 = hexToRgb(colors.textColor3) || hexToRgb(colors.textColor4) || scaleRgb(bg, 0.72);
+
+    const c1 = clampForDarkMesh(bg, 98);
+    const c2 = clampForDarkMesh(scaleRgb(bg, 0.55), 54);
+    const c3 = clampForDarkMesh(blendRgb(bg, t2, 0.52), 92);
+    const c4 = clampForDarkMesh(blendRgb(scaleRgb(bg, 0.42), t3, 0.30), 42);
+
+    const palette = [c1, c2, c3, c4];
+    for (let i = 0; i < 4; i++) {
+      meshEl.style.setProperty(`--np-c${i + 1}`, `rgb(${palette[i][0]}, ${palette[i][1]}, ${palette[i][2]})`);
+    }
+  }
+
   function shouldNowPlayingPlay() {
     if (!isEnabled()) return false;
     if (typeof document !== 'undefined' && document.hidden) return false;
@@ -412,6 +527,7 @@ const MotionArtwork = (() => {
     }
 
     if (key === npCurrentKey && npCurrentData) {
+      if (npCurrentData.colors) applyAppleNowPlayingMesh(npCurrentData.colors);
       syncNowPlayingPlayback();
       return;
     }
@@ -422,9 +538,12 @@ const MotionArtwork = (() => {
 
     const seq = ++npRequestSeq;
     const data = await fetchMotionData(artist, album);
-    if (seq !== npRequestSeq || key !== npCurrentKey || !isEnabled()) return;
+    if (seq !== npRequestSeq || key !== npCurrentKey) return;
 
     npCurrentData = data;
+    if (data && data.colors) {
+      applyAppleNowPlayingMesh(data.colors);
+    }
     syncNowPlayingPlayback();
   }
 
@@ -525,6 +644,7 @@ const MotionArtwork = (() => {
 
     if (key === albumCurrentKey && albumCurrentData && (albumCurrentData.hasMotion || !entity.upc)) {
       renderAlbumEditorialUI(albumCurrentData);
+      if (albumCurrentData.colors) applyAppleAlbumTheme(albumCurrentData.colors);
       syncAlbumPlayback();
       return;
     }
@@ -542,6 +662,9 @@ const MotionArtwork = (() => {
 
     albumCurrentData = data;
     renderAlbumEditorialUI(data);
+    if (data && data.colors) {
+      applyAppleAlbumTheme(data.colors);
+    }
     syncAlbumPlayback();
   }
 

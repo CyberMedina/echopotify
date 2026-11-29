@@ -15,6 +15,62 @@ body.layout-mobile .now-playing-overlay {
   height: 100dvh;
 }
 
+/* ==========================================================================
+   GPU-LIGHT ANIMATED LIQUID MESH (Mobile Portrait Only — 0 Blur, 60fps)
+   Reuses half-res 2x upscaled .np-mesh-bg; pauses automatically when idle
+   ========================================================================== */
+body.layout-mobile .np-lava-blob {
+  display: block !important;
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: transform;
+  opacity: 0.72;
+  animation-play-state: paused !important;
+}
+
+body.layout-mobile .now-playing-overlay.open.is-playing .np-lava-blob {
+  animation-play-state: running !important;
+}
+
+body.layout-mobile .np-lava-blob.blob-1 {
+  width: 130%;
+  height: 110%;
+  top: -32%;
+  left: -28%;
+  background: radial-gradient(circle at center, var(--np-c1) 0%, transparent 66%);
+  animation: lavaWave1 16s ease-in-out infinite alternate !important;
+}
+
+body.layout-mobile .np-lava-blob.blob-2 {
+  width: 125%;
+  height: 110%;
+  bottom: -34%;
+  right: -28%;
+  background: radial-gradient(circle at center, var(--np-c3) 0%, transparent 66%);
+  animation: lavaWave2 20s ease-in-out infinite alternate !important;
+}
+
+body.layout-mobile .np-lava-blob.blob-3 {
+  width: 115%;
+  height: 100%;
+  top: 22%;
+  left: -24%;
+  opacity: 0.56;
+  background: radial-gradient(circle at center, var(--np-c2) 0%, transparent 68%);
+  animation: lavaWave3 23s ease-in-out infinite alternate !important;
+}
+
+body.layout-mobile .np-lava-blob.blob-4 {
+  width: 110%;
+  height: 95%;
+  bottom: 12%;
+  right: -20%;
+  opacity: 0.52;
+  background: radial-gradient(circle at center, var(--np-c1) 0%, transparent 68%);
+  animation: lavaWave4 19s ease-in-out infinite alternate !important;
+}
+
 body.layout-mobile .np-grabber-btn {
   top: calc(var(--safe-top) + 4px);
   width: 140px;
