@@ -253,7 +253,6 @@ body.layout-mobile.artist-view-active .mobile-detail-fab:active {
 body.layout-mobile.album-view-active .mobile-detail-home-btn,
 body.layout-mobile.artist-view-active .mobile-detail-home-btn {
   left: calc(14px + var(--safe-left));
-  color: #fa2d48;
 }
 
 body.layout-mobile.album-view-active .mobile-detail-search-btn,
@@ -270,12 +269,6 @@ body.layout-mobile.artist-view-active .mobile-detail-fab {
     0 12px 32px rgba(0, 0, 0, 0.42),
     inset 0 1px 0 rgba(255, 255, 255, 0.16);
   color: #ffffff;
-}
-
-body.layout-mobile.theme-dark.album-view-active:not(.album-light-active) .mobile-detail-home-btn,
-body.layout-mobile.album-dark-active .mobile-detail-home-btn,
-body.layout-mobile.artist-view-active .mobile-detail-home-btn {
-  color: #fa2d48;
 }
 
 body.layout-mobile.album-view-active .mini-player-v1,
