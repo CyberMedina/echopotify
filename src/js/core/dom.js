@@ -129,7 +129,7 @@ function syncSystemBarsColor() {
     bottomColor = cssColorToHex(rootStyle.getPropertyValue('--album-bg-bottom')) || topColor;
   } else if (typeof state !== 'undefined' && state.activeScreen === 'artist') {
     topColor = cssColorToHex(rootStyle.getPropertyValue('--album-bg-top')) || '#0d1210';
-    bottomColor = '#070a08';
+    bottomColor = cssColorToHex(rootStyle.getPropertyValue('--album-bg-bottom')) || topColor;
   }
 
   const metaTheme = document.querySelector('meta[name="theme-color"]');

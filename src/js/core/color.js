@@ -87,11 +87,18 @@ function applyExtractedPaletteData(palette, applyToLightBg = false) {
   }
 
   const isDarkTheme = document.body.classList.contains('theme-dark');
+  const isArtistScreen = state.activeScreen === 'artist';
 
-  if (isDarkTheme) {
-    const topRgb = saturateAndScale(dom, 1.55, 0.42, 14, 120);
-    const midRgb = saturateAndScale(dom, 1.40, 0.24, 10, 72);
-    const botRgb = saturateAndScale(sec, 1.25, 0.13, 6, 38);
+  if (isArtistScreen || isDarkTheme) {
+    const topRgb = isArtistScreen
+      ? saturateAndScale(dom, 1.55, 0.52, 16, 145)
+      : saturateAndScale(dom, 1.55, 0.42, 14, 120);
+    const midRgb = isArtistScreen
+      ? saturateAndScale(dom, 1.55, 0.36, 12, 108)
+      : saturateAndScale(dom, 1.40, 0.24, 10, 72);
+    const botRgb = isArtistScreen
+      ? saturateAndScale(sec, 1.45, 0.22, 8, 72)
+      : saturateAndScale(sec, 1.25, 0.13, 6, 38);
 
     root.style.setProperty('--album-bg-top', `rgb(${topRgb[0]}, ${topRgb[1]}, ${topRgb[2]})`);
     root.style.setProperty('--album-bg-mid', `rgb(${midRgb[0]}, ${midRgb[1]}, ${midRgb[2]})`);
@@ -113,8 +120,9 @@ function applyExtractedPaletteData(palette, applyToLightBg = false) {
       document.body.classList.add('album-dark-active');
       document.body.classList.remove('album-light-active');
     }
+    if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor();
     if (typeof uiLog === 'function') {
-      uiLog('TINT', `Applied dark palette top=rgb(${topRgb.join(',')}) screen=${state.activeScreen}`);
+      uiLog('TINT', `Applied ${isArtistScreen ? 'artist' : 'dark'} palette top=rgb(${topRgb.join(',')}) screen=${state.activeScreen}`);
     }
   } else {
     const isLightAlbum = avgLum >= 148;

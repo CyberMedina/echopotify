@@ -1215,9 +1215,9 @@ body.album-light-active .bottom-dock {
 /* Dynamic Artist Ambient Atmosphere & Dock */
 body.artist-view-active .ambient-bg {
   background:
-    radial-gradient(ellipse 95% 70% at 35% 0%, var(--album-bg-top) 0%, transparent 75%),
-    radial-gradient(ellipse 75% 60% at 85% 10%, var(--album-bg-mid) 0%, transparent 65%),
-    linear-gradient(180deg, var(--album-bg-top) 0%, var(--album-bg-mid) 38%, #0d1210 80%, #070a08 100%) !important;
+    radial-gradient(ellipse 85% 65% at 22% 24%, var(--album-bg-top) 0%, transparent 72%),
+    radial-gradient(ellipse 85% 75% at 82% 85%, var(--album-bg-bottom) 0%, transparent 78%),
+    linear-gradient(165deg, var(--album-bg-top) 0%, var(--album-bg-mid) 52%, var(--album-bg-bottom) 100%) !important;
 }
 
 body.artist-view-active .mini-player-v1 {
@@ -1392,7 +1392,7 @@ body.artist-view-active .mini-ctrl-btn {
   padding: 0 28px;
   border-radius: 999px;
   background: #ffffff;
-  color: #08110c;
+  color: var(--album-play-fg, #08110c);
   border: none;
   font-size: 15.5px;
   font-weight: 800;
