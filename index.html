@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-build" content="2026.11.27-16" />
+  <meta name="app-build" content="2026.11.28-01" />
   <meta name="theme-color" content="#0c0f14" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -23,7 +23,7 @@
   <link rel="stylesheet" href="src/css/base.css?v=7.4" />
   <link rel="stylesheet" href="src/css/views.css?v=8.4" />
   <link rel="stylesheet" href="src/css/now-playing.css?v=10.0" />
-  <link rel="stylesheet" href="src/css/theme-modals.css?v=9.3" />
+  <link rel="stylesheet" href="src/css/theme-modals.css?v=9.4" />
   <script src="https://cdn.html.games.alexa.a2z.com/alexa-html/latest/alexa-html.js"></script>
   <script src="https://sdk.scdn.co/spotify-player.js"></script>
 </head>
@@ -813,7 +813,7 @@
                   </div>
                   <div class="modal-setting-text">
                     <div class="modal-setting-label">Pantalla completa</div>
-                    <div class="modal-setting-desc">Usa toda la pantalla de tu Echo Show.</div>
+                    <div class="modal-setting-desc" id="fullscreenSettingDesc">Usa toda la pantalla de tu Echo Show.</div>
                   </div>
                 </div>
                 <button type="button" class="apple-switch" id="fullscreenToggleSwitch" role="switch" aria-checked="false" aria-label="Pantalla completa">
@@ -953,8 +953,8 @@
 
   <!-- Controllers & Bootstrap -->
   <script src="src/js/controllers/navigation.js?v=8.5"></script>
-  <script src="src/js/controllers/events.js?v=10.6"></script>
-  <script src="src/js/main.js?v=8.9"></script>
+  <script src="src/js/controllers/events.js?v=10.7"></script>
+  <script src="src/js/main.js?v=9.0"></script>
 </body>
 </html>
 

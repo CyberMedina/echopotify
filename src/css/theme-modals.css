@@ -1384,6 +1384,27 @@ body:not(.theme-dark) .apple-switch {
   transform: translateX(22px);
 }
 
+.modal-setting-row.is-disabled {
+  cursor: default;
+  pointer-events: none;
+}
+
+.modal-setting-row.is-disabled .modal-setting-icon,
+.modal-setting-row.is-disabled .modal-setting-label {
+  opacity: 0.72;
+}
+
+.modal-setting-row.is-disabled .modal-setting-desc {
+  opacity: 0.78;
+}
+
+.apple-switch:disabled,
+.apple-switch.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
 /* Logout Action Card Button */
 .modal-action-card-btn {
   width: 100%;

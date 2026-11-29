@@ -196,39 +196,89 @@ function tick(now) {
 requestAnimationFrame(tick);
 
 // --------------------------------------------------------------------------
-// FULLSCREEN CONTROLLER FOR SILK BROWSER (ECHO SHOW 8)
+// FULLSCREEN CONTROLLER FOR PWA / SILK BROWSER (ECHO SHOW 8)
 // --------------------------------------------------------------------------
-function isFullscreenActive() {
+function isPwaDisplayMode() {
+  const hasMatchMedia = typeof window.matchMedia === 'function';
+  return Boolean(
+    (hasMatchMedia && window.matchMedia('(display-mode: fullscreen)').matches) ||
+    (hasMatchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+    window.navigator.standalone === true ||
+    (document.referrer && document.referrer.startsWith('android-app://'))
+  );
+}
+
+function isNativeEchoBridge() {
+  return typeof bridge !== 'undefined' && Boolean(bridge);
+}
+
+function isFullscreenManagedByHost() {
+  return isPwaDisplayMode() || isNativeEchoBridge();
+}
+
+function isDomFullscreenActive() {
   const doc = document;
   return !!(doc.fullscreenElement || doc.webkitFullscreenElement || doc.mozFullScreenElement || doc.msFullscreenElement);
 }
 
+function isFullscreenActive() {
+  return isFullscreenManagedByHost() || isDomFullscreenActive();
+}
+
 function syncFullscreenSwitchUI() {
+  const isPwa = isPwaDisplayMode();
+  const isManaged = isFullscreenManagedByHost();
   const isFs = isFullscreenActive();
   const sw = document.getElementById('fullscreenToggleSwitch');
+  const row = document.getElementById('fullscreenSettingRow');
+  const desc = document.getElementById('fullscreenSettingDesc');
+
   if (sw) {
     sw.classList.toggle('active', isFs);
     sw.setAttribute('aria-checked', isFs ? 'true' : 'false');
+    sw.disabled = isManaged;
+    sw.setAttribute('aria-disabled', isManaged ? 'true' : 'false');
+    sw.classList.toggle('is-disabled', isManaged);
   }
-  if (typeof scheduleFitViewport === 'function') {
-    scheduleFitViewport();
-  } else if (typeof fitViewport === 'function') {
-    fitViewport();
+  if (row) {
+    row.classList.toggle('is-disabled', isManaged);
+    row.setAttribute('aria-disabled', isManaged ? 'true' : 'false');
+  }
+  if (desc) {
+    if (isPwa) {
+      desc.textContent = 'Activo automáticamente en modo PWA.';
+    } else if (isNativeEchoBridge()) {
+      desc.textContent = 'Activo automáticamente en tu Echo Show.';
+    } else {
+      desc.textContent = 'Usa toda la pantalla de tu Echo Show.';
+    }
+  }
+  if (typeof isTextInputFocused !== 'function' || !isTextInputFocused()) {
+    if (typeof scheduleFitViewport === 'function') {
+      scheduleFitViewport();
+    } else if (typeof fitViewport === 'function') {
+      fitViewport();
+    }
   }
   if (typeof uiLog === 'function') {
-    uiLog('FS', `fullscreenchange -> active=${isFs} (${window.innerWidth}x${window.innerHeight}) | dpr=${window.devicePixelRatio || 1} | scale=${(window._echoViewportScale || 1).toFixed(2)}`);
+    uiLog('FS', `fullscreenchange -> active=${isFs} | pwa=${isPwa} | managed=${isManaged} (${window.innerWidth}x${window.innerHeight}) | dpr=${window.devicePixelRatio || 1} | scale=${(window._echoViewportScale || 1).toFixed(2)}`);
   }
 }
 
 let userManuallyExitedFullscreen = false;
 
 function toggleFullscreen() {
+  if (isFullscreenManagedByHost()) {
+    syncFullscreenSwitchUI();
+    return;
+  }
+
   const doc = document;
   const docEl = doc.documentElement;
   const requestFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen || docEl.mozRequestFullScreen || docEl.msRequestFullscreen;
   const exitFs = doc.exitFullscreen || doc.webkitExitFullscreen || doc.mozCancelFullScreen || doc.msExitFullscreen;
 
-  const isFs = isFullscreenActive();
+  const isFs = isDomFullscreenActive();
   if (typeof uiLog === 'function') {
     uiLog('FS', `toggleFullscreen() solicitado (actual=${isFs})`);
   }
@@ -518,7 +568,7 @@ syncDevModeUI();
 })();
 
 // ============================================================================
-// PWA SERVICE WORKER + AUTO-FULLSCREEN (PRIMER GESTO) + LANDSCAPE EN MÓVIL
+// PWA SERVICE WORKER + DISPLAY-MODE FULLSCREEN + LANDSCAPE EN MÓVIL
 // ============================================================================
 (function initPwaAndFullscreen() {
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
@@ -529,54 +579,76 @@ syncDevModeUI();
     });
   }
 
-  // En Echo Show nativo con bridge no es necesario pedir fullscreen web
-  if (typeof bridge !== 'undefined' && bridge) return;
+  // Sync Settings switch immediately at boot (auto-ON & locked when running as PWA)
+  syncFullscreenSwitchUI();
 
-  const hasMatchMedia = typeof window.matchMedia === 'function';
-  const isDisplayFullscreen = Boolean(hasMatchMedia && window.matchMedia('(display-mode: fullscreen)').matches);
-  const isStandalonePwa = Boolean(
-    (hasMatchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
-    window.navigator.standalone === true
-  );
+  // Keep UI in sync if display-mode changes dynamically (e.g. PWA install/window transition)
+  if (typeof window.matchMedia === 'function') {
+    ['(display-mode: fullscreen)', '(display-mode: standalone)'].forEach((query) => {
+      const mql = window.matchMedia(query);
+      if (mql && typeof mql.addEventListener === 'function') {
+        mql.addEventListener('change', syncFullscreenSwitchUI);
+      } else if (mql && typeof mql.addListener === 'function') {
+        mql.addListener(syncFullscreenSwitchUI);
+      }
+    });
+  }
 
   const lockLandscapeIfMobile = () => {
     const isTouchDevice = (navigator.maxTouchPoints || 0) > 0 || /Android|iPhone|iPad/i.test(navigator.userAgent || '');
     if (isTouchDevice && screen.orientation && typeof screen.orientation.lock === 'function') {
       screen.orientation.lock('landscape').catch(() => { });
     }
-    if (typeof scheduleFitViewport === 'function') {
-      scheduleFitViewport();
-    } else if (typeof fitViewport === 'function') {
-      fitViewport();
+    if (typeof isTextInputFocused !== 'function' || !isTextInputFocused()) {
+      if (typeof scheduleFitViewport === 'function') {
+        scheduleFitViewport();
+      } else if (typeof fitViewport === 'function') {
+        fitViewport();
+      }
     }
   };
 
-  if (isDisplayFullscreen || isStandalonePwa) {
+  // En modo PWA instalada (Android WebAPK / iOS Home Screen / Desktop PWA) o Echo Show nativo,
+  // el sistema ya administra la pantalla completa vía manifest.webmanifest ("display": "fullscreen").
+  // Nunca invocar DOM requestFullscreen() encima de la PWA para evitar doble fullscreen y fallos con el teclado.
+  if (isFullscreenManagedByHost()) {
     lockLandscapeIfMobile();
-  }
-
-  // On iOS Safari standalone PWA, requestFullscreen is unsupported; on Android Chrome PWA,
-  // Android exits immersive mode on lock/unlock or edge gestures, so we re-arm fullscreen on return!
-  if (window.navigator.standalone === true) {
+    const onPwaResume = () => {
+      syncFullscreenSwitchUI();
+      lockLandscapeIfMobile();
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') onPwaResume();
+    });
+    window.addEventListener('focus', onPwaResume);
     return;
   }
 
+  // En navegador estándar (Silk Browser / Chrome móvil en pestaña), usar auto-fullscreen en el primer gesto
   let needsAutoFullscreen = true;
   const armAutoFullscreen = () => {
     if (userManuallyExitedFullscreen) return;
-    if (typeof isFullscreenActive === 'function' && isFullscreenActive()) return;
+    if (isDomFullscreenActive()) return;
     needsAutoFullscreen = true;
+  };
+
+  const isEditableTarget = (target) => {
+    if (!target || typeof target.closest !== 'function') return false;
+    return Boolean(target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]'));
   };
 
   const requestAutoFullscreen = (e) => {
     if (!needsAutoFullscreen || userManuallyExitedFullscreen) return;
-    // Don't hijack clicks on the manual fullscreen toggle in Settings
+    // Don't hijack clicks on the manual fullscreen toggle in Settings or text inputs (virtual keyboard)
     if (e && e.target && e.target.closest && e.target.closest('#fullscreenSettingRow, #fullscreenToggleSwitch, #fullscreenBtn')) {
+      return;
+    }
+    if ((e && isEditableTarget(e.target)) || (typeof isTextInputFocused === 'function' && isTextInputFocused())) {
       return;
     }
     needsAutoFullscreen = false;
 
-    if (typeof isFullscreenActive === 'function' && isFullscreenActive()) {
+    if (isDomFullscreenActive()) {
       lockLandscapeIfMobile();
       return;
     }
@@ -596,6 +668,7 @@ syncDevModeUI();
 
   // Re-calibrate viewport & re-arm sticky fullscreen whenever returning from phone lock / app switch
   const onResumeApp = () => {
+    if (typeof isTextInputFocused === 'function' && isTextInputFocused()) return;
     if (typeof scheduleFitViewport === 'function') scheduleFitViewport();
     lockLandscapeIfMobile();
     armAutoFullscreen();
@@ -605,9 +678,16 @@ syncDevModeUI();
   });
   window.addEventListener('focus', onResumeApp);
   document.addEventListener('fullscreenchange', () => {
-    if (typeof isFullscreenActive === 'function' && !isFullscreenActive() && !userManuallyExitedFullscreen) {
+    if (!isDomFullscreenActive() && !userManuallyExitedFullscreen && (typeof isTextInputFocused !== 'function' || !isTextInputFocused())) {
       armAutoFullscreen();
     }
+  });
+  document.addEventListener('focusout', () => {
+    setTimeout(() => {
+      if (!isDomFullscreenActive() && !userManuallyExitedFullscreen && (typeof isTextInputFocused !== 'function' || !isTextInputFocused())) {
+        armAutoFullscreen();
+      }
+    }, 180);
   });
 })();
 

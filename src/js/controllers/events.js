@@ -2931,11 +2931,37 @@ if (transferPlaybackBtn) {
 }
 
 // Responsive Viewport Scaling (1024x640 logical canvas = 1.25x @ ~200 DPI on Echo Show 8 3rd Gen)
+function isTextInputFocused() {
+  const el = document.activeElement;
+  if (!el) return false;
+  const tag = (el.tagName || '').toUpperCase();
+  return tag === 'INPUT' || tag === 'TEXTAREA' || Boolean(el.isContentEditable);
+}
+
+const lastStableViewport = { w: 0, h: 0 };
+
 function fitViewport() {
   if (!echoViewport) return;
   const vw = window.innerWidth || document.documentElement.clientWidth || 1024;
   const vh = window.innerHeight || document.documentElement.clientHeight || 640;
   if (vw <= 10 || vh <= 10) return;
+
+  // Guard against Android/iOS soft keyboard shrinking the viewport height while typing:
+  // keep the stable layout scale instead of collapsing the UI into a tiny box.
+  const isSameOrientation = lastStableViewport.w > 0 && Math.abs(vw - lastStableViewport.w) <= 48;
+  const isKeyboardShrink = isTextInputFocused() && isSameOrientation && vh < lastStableViewport.h * 0.85;
+  if (isKeyboardShrink) {
+    if (document.body && document.body.classList) {
+      document.body.classList.add('keyboard-open');
+    }
+    return;
+  }
+
+  if (document.body && document.body.classList) {
+    document.body.classList.remove('keyboard-open');
+  }
+  lastStableViewport.w = vw;
+  lastStableViewport.h = vh;
 
   const isPhoneLandscape = vw > vh && vh <= 500;
   if (document.body && document.body.classList) {
@@ -2980,8 +3006,31 @@ window.addEventListener('orientationchange', scheduleFitViewport);
 window.addEventListener('pageshow', scheduleFitViewport);
 window.addEventListener('load', scheduleFitViewport);
 if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
-  window.visualViewport.addEventListener('resize', scheduleFitViewport);
+  window.visualViewport.addEventListener('resize', () => {
+    const baseVh = lastStableViewport.h || window.innerHeight || 640;
+    if (isTextInputFocused() && window.visualViewport.height < baseVh * 0.85) {
+      if (document.body && document.body.classList) {
+        document.body.classList.add('keyboard-open');
+      }
+      return;
+    }
+    scheduleFitViewport();
+  });
 }
+document.addEventListener('focusout', (e) => {
+  const tag = (e && e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || (e && e.target && e.target.isContentEditable)) {
+    setTimeout(() => {
+      if (!isTextInputFocused()) {
+        if (document.body && document.body.classList) {
+          document.body.classList.remove('keyboard-open');
+        }
+        window.scrollTo(0, 0);
+        scheduleFitViewport();
+      }
+    }, 120);
+  }
+});
 // cards-scroll-row horizontal mouse wheel scrolling for PC browser testing
 document.addEventListener('wheel', (e) => {
   if (state.isNowPlayingOpen) return;
