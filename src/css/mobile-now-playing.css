@@ -259,6 +259,10 @@ body.layout-mobile .np-main-grid.centered-layout .np-meta-text-col {
   overflow: hidden;
 }
 
+body.layout-mobile .np-main-grid.centered-layout .np-meta-text-col > div {
+  will-change: auto;
+}
+
 body.layout-mobile .np-main-grid.centered-layout .np-track-title {
   grid-column: auto;
   grid-row: auto;
@@ -269,7 +273,7 @@ body.layout-mobile .np-main-grid.centered-layout .np-track-title {
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.024em;
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.28);
+  text-shadow: none;
 }
 
 body.layout-mobile .np-main-grid.centered-layout .np-track-artist {
