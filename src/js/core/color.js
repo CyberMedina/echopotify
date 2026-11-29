@@ -76,7 +76,7 @@ function applyExtractedPaletteData(palette, applyToLightBg = false) {
     return;
   }
 
-  const { dom, sec, avgLum } = palette;
+  const { dom, sec, avgLum, bottomAvg } = palette;
 
   function saturateAndScale(rgb, satBoost, lumScale, minVal = 6, maxVal = 248) {
     const mean = (rgb[0] + rgb[1] + rgb[2]) / 3;
@@ -86,19 +86,57 @@ function applyExtractedPaletteData(palette, applyToLightBg = false) {
     return [r, g, b];
   }
 
+  function blendRgb(a, b, t) {
+    return [
+      Math.round(a[0] * (1 - t) + b[0] * t),
+      Math.round(a[1] * (1 - t) + b[1] * t),
+      Math.round(a[2] * (1 - t) + b[2] * t)
+    ];
+  }
+
+  function computeArtistPlayAccent(rgb) {
+    const maxC = Math.max(rgb[0], rgb[1], rgb[2]);
+    const minC = Math.min(rgb[0], rgb[1], rgb[2]);
+    const chroma = maxC - minC;
+    if (chroma < 26) {
+      return { bg: '#ffffff', fg: '#0a0b0d' };
+    }
+    const mean = (rgb[0] + rgb[1] + rgb[2]) / 3;
+    let r = mean + (rgb[0] - mean) * 1.65;
+    let g = mean + (rgb[1] - mean) * 1.65;
+    let b = mean + (rgb[2] - mean) * 1.65;
+    const curLum = Math.max(1, 0.299 * r + 0.587 * g + 0.114 * b);
+    const targetLum = 158;
+    const factor = Math.min(2.6, Math.max(0.85, targetLum / curLum));
+    r = Math.min(242, Math.max(36, Math.round(r * factor)));
+    g = Math.min(242, Math.max(36, Math.round(g * factor)));
+    b = Math.min(242, Math.max(36, Math.round(b * factor)));
+    const finalLum = 0.299 * r + 0.587 * g + 0.114 * b;
+    return {
+      bg: `rgb(${r}, ${g}, ${b})`,
+      fg: finalLum >= 122 ? '#0a0b0d' : '#ffffff'
+    };
+  }
+
   const isDarkTheme = document.body.classList.contains('theme-dark');
   const isArtistScreen = state.activeScreen === 'artist';
 
   if (isArtistScreen || isDarkTheme) {
-    const topRgb = isArtistScreen
-      ? saturateAndScale(dom, 1.55, 0.52, 16, 145)
-      : saturateAndScale(dom, 1.55, 0.42, 14, 120);
-    const midRgb = isArtistScreen
-      ? saturateAndScale(dom, 1.55, 0.36, 12, 108)
-      : saturateAndScale(dom, 1.40, 0.24, 10, 72);
-    const botRgb = isArtistScreen
-      ? saturateAndScale(sec, 1.45, 0.22, 8, 72)
-      : saturateAndScale(sec, 1.25, 0.13, 6, 38);
+    let topRgb, midRgb, botRgb;
+    if (isArtistScreen) {
+      // Apple Music iOS 26 Artist Tinting: blend bottom hero edge + dominant color for seamless melt
+      const meltBase = Array.isArray(bottomAvg) ? blendRgb(dom, bottomAvg, 0.58) : dom;
+      topRgb = saturateAndScale(meltBase, 1.48, 0.62, 18, 154);
+      midRgb = saturateAndScale(dom, 1.46, 0.42, 14, 118);
+      botRgb = saturateAndScale(sec, 1.38, 0.22, 8, 62);
+      const accent = computeArtistPlayAccent(dom);
+      root.style.setProperty('--artist-play-bg', accent.bg);
+      root.style.setProperty('--artist-play-fg', accent.fg);
+    } else {
+      topRgb = saturateAndScale(dom, 1.55, 0.42, 14, 120);
+      midRgb = saturateAndScale(dom, 1.40, 0.24, 10, 72);
+      botRgb = saturateAndScale(sec, 1.25, 0.13, 6, 38);
+    }
 
     root.style.setProperty('--album-bg-top', `rgb(${topRgb[0]}, ${topRgb[1]}, ${topRgb[2]})`);
     root.style.setProperty('--album-bg-mid', `rgb(${midRgb[0]}, ${midRgb[1]}, ${midRgb[2]})`);
@@ -212,6 +250,7 @@ function computePaletteFromImageElement(img) {
   const q2 = sampleArea(8, 1, 6, 6);
   const q3 = sampleArea(1, 8, 6, 6);
   const q4 = sampleArea(8, 8, 6, 6);
+  const bottomAvg = sampleArea(1, 10, 14, 5);
 
   function toLavaRgbTuple(rgb, scale, sat = 1.85) {
     const avg = (rgb[0] + rgb[1] + rgb[2]) / 3;
@@ -253,7 +292,7 @@ function computePaletteFromImageElement(img) {
     (0.299 * q4[0] + 0.587 * q4[1] + 0.114 * q4[2])
   ) / 4;
 
-  return { lavaQuad, dom, sec, avgLum };
+  return { lavaQuad, dom, sec, avgLum, bottomAvg };
 }
 
 function storePaletteInCache(primaryUrl, altUrls, paletteData) {

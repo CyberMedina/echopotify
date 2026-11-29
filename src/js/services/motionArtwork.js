@@ -852,16 +852,26 @@ const MotionArtwork = (() => {
     const titleEl = document.getElementById('artistHeroTitle');
     if (!logoEl || !titleEl) return;
 
-    const key = normalize(primaryArtist(artistName));
-    const cachedLogo = key ? artistLogoCacheMap[key] : null;
-    const hasCachedLogo = Boolean(
+    const cleanName = primaryArtist(artistName);
+    const key = normalize(cleanName);
+    const cachedLogo = key ? logoCacheMap[key] : null;
+    const isCacheFresh = Boolean(
       cachedLogo &&
-      cachedLogo.logoUrl &&
-      (Date.now() - (cachedLogo.ts || 0) <= LOGO_TTL_MS)
+      (Date.now() - (cachedLogo.ts || 0) <= (cachedLogo.logoUrl ? LOGO_HIT_TTL_MS : LOGO_MISS_TTL_MS))
     );
+    const hasCachedLogo = Boolean(isCacheFresh && cachedLogo.logoUrl);
+    const hasCachedMiss = Boolean(isCacheFresh && !cachedLogo.logoUrl);
 
     logoEl.onload = null;
     logoEl.onerror = null;
+
+    if (!artistName || !key || hasCachedMiss) {
+      // Confirmed no logo: show text title immediately as fallback
+      logoEl.classList.add('hidden');
+      logoEl.classList.remove('is-loaded');
+      titleEl.classList.remove('has-artist-logo');
+      return;
+    }
 
     if (hasCachedLogo) {
       // Cached logo: hide text title immediately (0ms, no text flash)
@@ -873,17 +883,25 @@ const MotionArtwork = (() => {
       }
       logoEl.classList.remove('is-loaded');
     } else {
-      // Unknown or no logo: show text title as fallback until/unless a logo loads
+      // Unknown yet: prefer logo first — hold text title briefly so it never flashes if logo arrives fast
       logoEl.classList.add('hidden');
       logoEl.classList.remove('is-loaded');
-      titleEl.classList.remove('has-artist-logo');
+      titleEl.classList.add('has-artist-logo');
     }
 
-    if (!artistName) return;
-
     const seq = ++artistLogoSeq;
+    let fallbackTimer = null;
+    if (!hasCachedLogo) {
+      fallbackTimer = setTimeout(() => {
+        if (seq === artistLogoSeq && !logoEl.classList.contains('is-loaded')) {
+          titleEl.classList.remove('has-artist-logo');
+        }
+      }, 420);
+    }
+
     const data = await fetchArtistLogoData(artistName);
     if (seq !== artistLogoSeq || !data || !data.logoUrl) {
+      if (fallbackTimer) clearTimeout(fallbackTimer);
       if (seq === artistLogoSeq) {
         logoEl.classList.add('hidden');
         logoEl.classList.remove('is-loaded');
@@ -894,12 +912,14 @@ const MotionArtwork = (() => {
 
     logoEl.alt = artistName;
     logoEl.onload = () => {
+      if (fallbackTimer) clearTimeout(fallbackTimer);
       if (seq !== artistLogoSeq || !logoEl.naturalWidth) return;
       logoEl.classList.remove('hidden');
       logoEl.classList.add('is-loaded');
       titleEl.classList.add('has-artist-logo');
     };
     logoEl.onerror = () => {
+      if (fallbackTimer) clearTimeout(fallbackTimer);
       if (seq !== artistLogoSeq) return;
       logoEl.classList.add('hidden');
       logoEl.classList.remove('is-loaded');
@@ -925,7 +945,7 @@ const MotionArtwork = (() => {
     const artVid = document.getElementById('artistHeroVideo');
     if (npVid) try { npVid.pause(); } catch (_) { }
     if (albVid) try { albVid.pause(); } catch (_) { }
-    if (artVid) try { artVid.pause(); } catch (_) {}
+    if (artVid) try { artVid.pause(); } catch (_) { }
   }
 
   function refreshAll() {

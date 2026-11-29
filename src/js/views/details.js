@@ -403,9 +403,13 @@ async function openArtistDetail(entityId, artistHint = null) {
 
       if (profileRes) {
         if (profileRes.name) {
+          const prevName = artist.name;
           artist.name = profileRes.name;
           artist.title = profileRes.name;
           if (titleEl) titleEl.textContent = profileRes.name;
+          if (prevName !== profileRes.name && typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncArtistLogo === 'function') {
+            MotionArtwork.syncArtistLogo(profileRes.name);
+          }
         }
         if (profileRes.images && profileRes.images.length > 0) {
           const freshLarge = getSpotifyImage(profileRes.images, 'large');

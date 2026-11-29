@@ -1212,12 +1212,11 @@ body.album-light-active .bottom-dock {
   border-color: rgba(255, 255, 255, 0.65);
 }
 
-/* Dynamic Artist Ambient Atmosphere & Dock */
+/* Dynamic Artist Ambient Atmosphere & Dock (Apple Music iOS 26 Vertical Melt Pattern) */
 body.artist-view-active .ambient-bg {
   background:
-    radial-gradient(ellipse 85% 65% at 22% 24%, var(--album-bg-top) 0%, transparent 72%),
-    radial-gradient(ellipse 85% 75% at 82% 85%, var(--album-bg-bottom) 0%, transparent 78%),
-    linear-gradient(165deg, var(--album-bg-top) 0%, var(--album-bg-mid) 52%, var(--album-bg-bottom) 100%) !important;
+    radial-gradient(ellipse 115% 46% at 50% 42%, var(--album-bg-top) 0%, transparent 72%),
+    linear-gradient(180deg, var(--album-bg-top) 0%, var(--album-bg-mid) 54%, var(--album-bg-bottom) 100%) !important;
 }
 
 body.artist-view-active .mini-player-v1 {
