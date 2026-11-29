@@ -134,13 +134,17 @@ function switchScreen(screenName, opts = {}) {
     document.body.classList.add('artist-view-active');
     document.body.classList.remove('album-view-active', 'album-dark-active', 'album-light-active');
     const currentArtist = liveCatalog.entities[state.selectedArtistId];
-    if (currentArtist) {
-      const primaryCover = currentArtist.cover || currentArtist.coverLarge;
-      if (primaryCover && !primaryCover.startsWith('data:image')) {
-        extractDynamicPaletteFromCover(primaryCover, true, [currentArtist.cover, currentArtist.coverLarge]);
-      } else if (typeof uiLog === 'function') {
-        uiLog('TINT', `Artista sin cover aún (${currentArtist.name || state.selectedArtistId}) -> conservando tinte previo`);
-      }
+    const primaryCover = currentArtist ? (currentArtist.cover || currentArtist.coverLarge) : '';
+    if (primaryCover && !primaryCover.startsWith('data:image')) {
+      extractDynamicPaletteFromCover(primaryCover, true, [currentArtist.cover, currentArtist.coverLarge]);
+    } else {
+      // Never inherit a light/white album background when an uncached artist opens
+      const rootEl = document.documentElement;
+      rootEl.style.setProperty('--album-bg-top', '#171a21');
+      rootEl.style.setProperty('--album-bg-mid', '#101218');
+      rootEl.style.setProperty('--album-bg-bottom', '#0b0d11');
+      rootEl.style.setProperty('--artist-play-bg', '#ffffff');
+      rootEl.style.setProperty('--artist-play-fg', '#0a0b0d');
     }
   } else {
     document.body.classList.remove('album-view-active', 'artist-view-active', 'album-dark-active', 'album-light-active');

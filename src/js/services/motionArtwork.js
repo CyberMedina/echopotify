@@ -693,8 +693,9 @@ const MotionArtwork = (() => {
       return;
     }
 
+    const isDifferentAlbum = key !== albumCurrentKey;
     albumCurrentKey = key;
-    if (!albumCurrentData || !albumCurrentData.hasMotion) {
+    if (isDifferentAlbum || !albumCurrentData || !albumCurrentData.hasMotion) {
       albumCurrentData = null;
       clearVideo(videoEl);
       renderAlbumEditorialUI(null, true);

@@ -773,6 +773,17 @@ body.layout-mobile .artist-hero-media::after {
   );
 }
 
+body.layout-mobile .artist-hero-media.is-loading-hero {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.04) 25%,
+    rgba(255, 255, 255, 0.10) 50%,
+    rgba(255, 255, 255, 0.04) 75%
+  );
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.35s ease-in-out infinite;
+}
+
 body.layout-mobile .artist-hero-avatar,
 body.layout-mobile .artist-hero-video {
   width: 100%;

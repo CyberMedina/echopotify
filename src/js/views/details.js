@@ -438,13 +438,16 @@ async function openArtistDetail(entityId, artistHint = null) {
 
   // Update Header UI
   const avatarEl = document.getElementById('artistHeroAvatar');
+  const heroMediaEl = avatarEl ? avatarEl.closest('.artist-hero-media') : null;
   if (avatarEl) {
     if (artist.cover || artist.coverLarge) {
+      if (heroMediaEl) heroMediaEl.classList.remove('is-loading-hero');
       swapHeroImageAtomically(avatarEl, artist.coverLarge || artist.cover, artist.cover || artist.thumb);
       avatarEl.style.opacity = '1';
     } else {
+      if (heroMediaEl) heroMediaEl.classList.add('is-loading-hero');
       avatarEl.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="210" height="210"/>';
-      avatarEl.style.opacity = '0.3';
+      avatarEl.style.opacity = '0';
     }
   }
 
@@ -555,7 +558,7 @@ async function openArtistDetail(entityId, artistHint = null) {
           if (fallbackTop && Array.isArray(fallbackTop.tracks)) {
             topRes = fallbackTop;
           }
-        } catch (e) {}
+        } catch (e) { }
       }
 
       if (!albumsRes || !Array.isArray(albumsRes.items) || albumsRes.items.length === 0) {
@@ -564,7 +567,7 @@ async function openArtistDetail(entityId, artistHint = null) {
           if (fallbackAlb && Array.isArray(fallbackAlb.items)) {
             albumsRes = fallbackAlb;
           }
-        } catch (e) {}
+        } catch (e) { }
       }
       if (openSeq !== artistDetailOpenSeq) return;
 
@@ -585,8 +588,8 @@ async function openArtistDetail(entityId, artistHint = null) {
             artist.coverLarge = freshLarge;
             artist.cover = freshMed;
             if (avatarEl) {
+              if (heroMediaEl) heroMediaEl.classList.remove('is-loading-hero');
               swapHeroImageAtomically(avatarEl, freshLarge, freshMed);
-              avatarEl.style.opacity = '1';
             }
             extractDynamicPaletteFromCover(freshMed, true, [freshMed, freshLarge]);
           }
@@ -752,6 +755,12 @@ async function openEntityDetail(entityId) {
   renderAlbumDetailArtist(entity);
   document.getElementById('albumDetailMeta').textContent = entity.meta || '';
 
+  const tracklistEl = document.getElementById('albumTracklistContainer');
+  // Paint skeletons BEFORE switchScreen('album') so previous album's tracks never flash for a frame
+  if (!entity.tracks && entity.spotifyId && tracklistEl) {
+    tracklistEl.innerHTML = buildSkeletonTracksHTML(7);
+  }
+
   // switchScreen('album') sets state.activeScreen='album' and extracts palette synchronously (0ms) from cached DOM <img> or paletteCache
   switchScreen('album');
   const albumViewEl = document.getElementById('view-album');
@@ -763,11 +772,8 @@ async function openEntityDetail(entityId) {
     MotionArtwork.syncAlbumDetail(entity);
   }
 
-  const tracklistEl = document.getElementById('albumTracklistContainer');
-
   // Fetch tracks on demand if not yet loaded
   if (!entity.tracks && entity.spotifyId) {
-    tracklistEl.innerHTML = buildSkeletonTracksHTML(7);
 
     if (entity.type === 'playlist') {
       const plData = await spotifyFetch(`/playlists/${entity.spotifyId}`);
