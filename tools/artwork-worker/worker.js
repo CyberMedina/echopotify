@@ -91,6 +91,19 @@ async function searchItunesAlbums(term) {
   return Array.isArray(sJson.results) ? sJson.results : [];
 }
 
+async function fetchPageM3u8Links(pageUrl) {
+  if (!pageUrl) return [];
+  const pageRes = await fetch(pageUrl, {
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
+      'Accept-Language': 'en-US,en;q=0.9'
+    }
+  });
+  if (!pageRes.ok) return [];
+  const html = await pageRes.text();
+  return [...new Set(html.match(/https:\/\/[^"'\s\\]+\.m3u8[^"'\s\\]*/g) || [])];
+}
+
 async function resolveArtwork(artist, album) {
   const cleanAlbum = normalizeText(album);
   const cleanArtist = normalizeText(artist);
@@ -116,6 +129,7 @@ async function resolveArtwork(artist, album) {
     else if (cleanAlbum && (rAlb.includes(cleanAlbum) || cleanAlbum.includes(rAlb))) score += 4;
     if (cleanArtist && rArt === cleanArtist) score += 6;
     else if (cleanArtist && (rArt.includes(cleanArtist) || cleanArtist.includes(rArt))) score += 3;
+    if (r.collectionExplicitness === 'explicit') score += 2;
     if (score > bestScore) {
       bestScore = score;
       best = r;
@@ -131,19 +145,34 @@ async function resolveArtwork(artist, album) {
     return { found: true, hasMotion: false, staticHd, artist: best.artistName, album: best.collectionName };
   }
 
-  const pageRes = await fetch(pageUrl, {
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
-      'Accept-Language': 'en-US,en;q=0.9'
-    }
-  });
+  let m3u8Matches = await fetchPageM3u8Links(pageUrl);
 
-  if (!pageRes.ok) {
-    return { found: true, hasMotion: false, staticHd, artist: best.artistName, album: best.collectionName };
+  // If the matched edition (often 'cleaned' or bonus) has no motion artwork,
+  // look up sibling editions by artistId (Apple typically attaches motion artwork to the main 'explicit' edition)
+  if (m3u8Matches.length === 0 && best.artistId) {
+    try {
+      const lookRes = await fetch(`https://itunes.apple.com/lookup?id=${best.artistId}&entity=album&limit=50`);
+      if (lookRes.ok) {
+        const lookJson = await lookRes.json();
+        const bestNorm = normalizeText(best.collectionName);
+        const siblings = (lookJson.results || [])
+          .filter((x) => x.wrapperType === 'collection' && x.collectionId !== best.collectionId && x.collectionViewUrl)
+          .filter((x) => {
+            const n = normalizeText(x.collectionName);
+            return n === bestNorm || (bestNorm && (n.includes(bestNorm) || bestNorm.includes(n)));
+          })
+          .sort((a, b) => (b.collectionExplicitness === 'explicit' ? 1 : 0) - (a.collectionExplicitness === 'explicit' ? 1 : 0));
+
+        for (const sib of siblings.slice(0, 2)) {
+          const sibLinks = await fetchPageM3u8Links(sib.collectionViewUrl);
+          if (sibLinks.length > 0) {
+            m3u8Matches = sibLinks;
+            break;
+          }
+        }
+      }
+    } catch (_) {}
   }
-
-  const html = await pageRes.text();
-  const m3u8Matches = [...new Set(html.match(/https:\/\/[^"'\s\\]+\.m3u8[^"'\s\\]*/g) || [])];
 
   let square = null;
   let tall = null;
