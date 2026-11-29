@@ -302,7 +302,11 @@ async function openArtistDetail(entityId, artistHint = null) {
   }
 
   const titleEl = document.getElementById('artistHeroTitle');
-  if (titleEl) titleEl.textContent = artist.name || artist.title || 'Artista';
+  const resolvedArtistName = artist.name || artist.title || 'Artista';
+  if (titleEl) titleEl.textContent = resolvedArtistName;
+  if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncArtistLogo === 'function') {
+    MotionArtwork.syncArtistLogo(resolvedArtistName);
+  }
 
   const listenersEl = document.getElementById('artistHeroListeners');
   if (listenersEl) listenersEl.textContent = artist.listeners || 'Oyentes mensuales en Spotify';

@@ -9,13 +9,18 @@
 
 const MotionArtwork = (() => {
   const WORKER_URL = 'https://spotiecho-artwork.medinajhonatan02.workers.dev';
-  const STORAGE_KEY = 'sp_motion_artwork_cache_v2';
-  const HIT_TTL_MS = 7 * 24 * 60 * 60 * 1000;   // 7 days
-  const MISS_TTL_MS = 6 * 60 * 60 * 1000;       // 6 hours
+  const STORAGE_KEY = 'sp_motion_artwork_cache_v3';
+  const LOGO_STORAGE_KEY = 'sp_artist_logo_cache_v1';
+  const HIT_TTL_MS = 7 * 24 * 60 * 60 * 1000;    // 7 days
+  const MISS_TTL_MS = 6 * 60 * 60 * 1000;        // 6 hours
+  const LOGO_HIT_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+  const LOGO_MISS_TTL_MS = 24 * 60 * 60 * 1000;  // 24 hours
   const MAX_CACHE_ENTRIES = 120;
 
-  let cacheMap = loadCache();
+  let cacheMap = loadCache(STORAGE_KEY);
+  let logoCacheMap = loadCache(LOGO_STORAGE_KEY);
   const inFlight = new Map();
+  const logoInFlight = new Map();
 
   let npRequestSeq = 0;
   let npCurrentKey = '';
@@ -24,6 +29,8 @@ const MotionArtwork = (() => {
   let albumRequestSeq = 0;
   let albumCurrentKey = '';
   let albumCurrentData = null;
+
+  let artistLogoSeq = 0;
 
   function normalize(str) {
     return String(str || '')
@@ -48,9 +55,9 @@ const MotionArtwork = (() => {
     return `${a}::${b}`;
   }
 
-  function loadCache() {
+  function loadCache(storageKey = STORAGE_KEY) {
     try {
-      const raw = (typeof safeStorage !== 'undefined') ? safeStorage.getItem(STORAGE_KEY) : null;
+      const raw = (typeof safeStorage !== 'undefined') ? safeStorage.getItem(storageKey) : null;
       if (!raw) return {};
       const parsed = JSON.parse(raw);
       return (parsed && typeof parsed === 'object') ? parsed : {};
@@ -59,18 +66,18 @@ const MotionArtwork = (() => {
     }
   }
 
-  function saveCache() {
+  function saveCache(map = cacheMap, storageKey = STORAGE_KEY) {
     try {
-      const keys = Object.keys(cacheMap);
+      const keys = Object.keys(map);
       if (keys.length > MAX_CACHE_ENTRIES) {
-        keys.sort((a, b) => (cacheMap[a].ts || 0) - (cacheMap[b].ts || 0));
+        keys.sort((a, b) => (map[a].ts || 0) - (map[b].ts || 0));
         const toDelete = keys.length - MAX_CACHE_ENTRIES;
         for (let i = 0; i < toDelete; i++) {
-          delete cacheMap[keys[i]];
+          delete map[keys[i]];
         }
       }
       if (typeof safeStorage !== 'undefined') {
-        safeStorage.setItem(STORAGE_KEY, JSON.stringify(cacheMap));
+        safeStorage.setItem(storageKey, JSON.stringify(map));
       }
     } catch (_) {}
   }
@@ -181,25 +188,33 @@ const MotionArtwork = (() => {
     const promise = (async () => {
       try {
         const candidateUrls = await findCandidateAppleUrls(artist, album);
-        let entry = { ts: Date.now(), hasMotion: false, tallUrl: null, squareUrl: null };
+        let entry = {
+          ts: Date.now(),
+          hasMotion: false,
+          tallUrl: null,
+          squareUrl: null,
+          audioBadges: null,
+          editorialNote: null
+        };
 
         for (const appleUrl of candidateUrls) {
           const res = await fetch(`${WORKER_URL}/?url=${encodeURIComponent(appleUrl)}`);
           if (!res.ok) continue;
           const json = await res.json();
-          if (json && json.hasMotion && (json.tallUrl || json.squareUrl)) {
-            entry = {
-              ts: Date.now(),
-              hasMotion: true,
-              tallUrl: json.tallUrl || null,
-              squareUrl: json.squareUrl || null
-            };
-            break;
+          if (json && json.found) {
+            if (!entry.audioBadges && json.audioBadges) entry.audioBadges = json.audioBadges;
+            if (!entry.editorialNote && json.editorialNote) entry.editorialNote = json.editorialNote;
+            if (json.hasMotion && (json.tallUrl || json.squareUrl)) {
+              entry.hasMotion = true;
+              entry.tallUrl = json.tallUrl || null;
+              entry.squareUrl = json.squareUrl || null;
+              break;
+            }
           }
         }
 
         cacheMap[key] = entry;
-        saveCache();
+        saveCache(cacheMap, STORAGE_KEY);
         return entry;
       } catch (err) {
         return null;
@@ -375,16 +390,63 @@ const MotionArtwork = (() => {
     }
   }
 
+  function renderAlbumEditorialUI(data) {
+    const badgesEl = document.getElementById('albumAudioBadges');
+    const wrapEl = document.getElementById('albumEditorialWrap');
+    const textEl = document.getElementById('albumEditorialText');
+    const moreBtn = document.getElementById('albumEditorialMoreBtn');
+
+    if (badgesEl) {
+      const b = data && data.audioBadges ? data.audioBadges : null;
+      const pills = [];
+      if (b && b.dolbyAtmos) {
+        pills.push('<span class="audio-badge-pill">Dolby Atmos</span>');
+      }
+      if (b && b.hiResLossless) {
+        pills.push('<span class="audio-badge-pill">Hi-Res Lossless</span>');
+      } else if (b && b.lossless) {
+        pills.push('<span class="audio-badge-pill">Lossless</span>');
+      }
+      if (b && b.digitalMaster) {
+        pills.push('<span class="audio-badge-pill">Digital Master</span>');
+      }
+      if (pills.length > 0) {
+        badgesEl.innerHTML = pills.join('');
+        badgesEl.classList.remove('hidden');
+      } else {
+        badgesEl.innerHTML = '';
+        badgesEl.classList.add('hidden');
+      }
+    }
+
+    if (wrapEl && textEl) {
+      const note = (data && data.editorialNote) ? String(data.editorialNote).trim() : '';
+      wrapEl.classList.remove('is-expanded');
+      if (note) {
+        textEl.textContent = note;
+        wrapEl.classList.remove('hidden');
+        if (moreBtn) {
+          moreBtn.textContent = 'MÁS';
+          moreBtn.classList.toggle('hidden', note.length < 110);
+        }
+      } else {
+        textEl.textContent = '';
+        wrapEl.classList.add('hidden');
+      }
+    }
+  }
+
   async function syncAlbumDetail(entity) {
     const videoEl = document.getElementById('albumHeroVideo');
     if (!videoEl) return;
 
     // Skip playlists, liked songs, artists & mixes; allow albums, singles & compilations
     const nonAlbumTypes = new Set(['playlist', 'liked', 'artist', 'mix']);
-    if (!isEnabled() || !entity || !entity.title || nonAlbumTypes.has(entity.type) || entity.id === 'liked_songs') {
+    if (!entity || !entity.title || nonAlbumTypes.has(entity.type) || entity.id === 'liked_songs') {
       albumCurrentKey = '';
       albumCurrentData = null;
       clearVideo(videoEl);
+      renderAlbumEditorialUI(null);
       return;
     }
 
@@ -394,10 +456,12 @@ const MotionArtwork = (() => {
       albumCurrentKey = '';
       albumCurrentData = null;
       clearVideo(videoEl);
+      renderAlbumEditorialUI(null);
       return;
     }
 
     if (key === albumCurrentKey && albumCurrentData) {
+      renderAlbumEditorialUI(albumCurrentData);
       syncAlbumPlayback();
       return;
     }
@@ -405,14 +469,97 @@ const MotionArtwork = (() => {
     albumCurrentKey = key;
     albumCurrentData = null;
     clearVideo(videoEl);
+    renderAlbumEditorialUI(null);
 
     const seq = ++albumRequestSeq;
     const data = await fetchMotionData(artist, entity.title);
-    if (seq !== albumRequestSeq || key !== albumCurrentKey || !isEnabled()) return;
+    if (seq !== albumRequestSeq || key !== albumCurrentKey) return;
 
     albumCurrentData = data;
+    renderAlbumEditorialUI(data);
     syncAlbumPlayback();
   }
+
+  async function fetchArtistLogoData(artistName) {
+    const cleanName = primaryArtist(artistName);
+    const key = normalize(cleanName);
+    if (!key) return null;
+
+    const cached = logoCacheMap[key];
+    if (cached) {
+      const ttl = cached.logoUrl ? LOGO_HIT_TTL_MS : LOGO_MISS_TTL_MS;
+      if (Date.now() - (cached.ts || 0) <= ttl) return cached;
+      delete logoCacheMap[key];
+    }
+
+    if (logoInFlight.has(key)) return logoInFlight.get(key);
+
+    const promise = (async () => {
+      try {
+        const res = await fetch(`${WORKER_URL}/?artistLogo=${encodeURIComponent(cleanName)}`);
+        if (!res.ok) return null;
+        const json = await res.json();
+        const entry = {
+          ts: Date.now(),
+          logoUrl: (json && json.logoUrl) ? json.logoUrl : null
+        };
+        logoCacheMap[key] = entry;
+        saveCache(logoCacheMap, LOGO_STORAGE_KEY);
+        return entry;
+      } catch (_) {
+        return null;
+      } finally {
+        logoInFlight.delete(key);
+      }
+    })();
+
+    logoInFlight.set(key, promise);
+    return promise;
+  }
+
+  async function syncArtistLogo(artistName) {
+    const logoEl = document.getElementById('artistHeroLogo');
+    const titleEl = document.getElementById('artistHeroTitle');
+    if (!logoEl || !titleEl) return;
+
+    // Always restore text title immediately (0ms fallback, zero flash)
+    logoEl.classList.add('hidden');
+    logoEl.classList.remove('is-loaded');
+    logoEl.onload = null;
+    logoEl.onerror = null;
+    titleEl.classList.remove('has-artist-logo');
+
+    if (!artistName) return;
+
+    const seq = ++artistLogoSeq;
+    const data = await fetchArtistLogoData(artistName);
+    if (seq !== artistLogoSeq || !data || !data.logoUrl) return;
+
+    logoEl.alt = artistName;
+    logoEl.onload = () => {
+      if (seq !== artistLogoSeq || !logoEl.naturalWidth) return;
+      logoEl.classList.remove('hidden');
+      logoEl.classList.add('is-loaded');
+      titleEl.classList.add('has-artist-logo');
+    };
+    logoEl.onerror = () => {
+      if (seq !== artistLogoSeq) return;
+      logoEl.classList.add('hidden');
+      titleEl.classList.remove('has-artist-logo');
+    };
+    logoEl.src = data.logoUrl;
+  }
+
+  // Editorial "MÁS / MENOS" toggle listener
+  document.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest('#albumEditorialMoreBtn') : null;
+    if (!btn) return;
+    e.stopPropagation();
+    const wrap = document.getElementById('albumEditorialWrap');
+    if (!wrap) return;
+    const expanded = wrap.classList.toggle('is-expanded');
+    btn.textContent = expanded ? 'MENOS' : 'MÁS';
+  });
 
   function pauseAll() {
     const npVid = document.getElementById('npCoverVideo');
@@ -459,6 +606,7 @@ const MotionArtwork = (() => {
     syncNowPlayingPlayback,
     syncAlbumDetail,
     syncAlbumPlayback,
+    syncArtistLogo,
     pauseAll,
     refreshAll
   };

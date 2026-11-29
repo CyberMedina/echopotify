@@ -1,10 +1,13 @@
 /**
- * SpotiEcho — Apple Music Animated Artwork Resolver (Cloudflare Worker v3)
- * Resolves direct H.264 .mp4 URLs (3:4 tall for mobile & 1:1 square for Echo Show)
- * from a validated https://music.apple.com/... album URL (or artist+album fallback),
- * with 7-day Cloudflare Edge caching & strict Origin CORS allowlist.
+ * SpotiEcho — Apple Music Motion Artwork, Editorial Metadata & Artist Logo Resolver
+ * Cloudflare Worker v4
  *
- * Primary Endpoint: GET /?url=https://music.apple.com/us/album/...
+ * Endpoints:
+ *   1. GET /?url=https://music.apple.com/us/album/...
+ *      Returns direct H.264 .mp4 URLs (3:4 tall & 1:1 square), audioBadges (Dolby Atmos / Lossless)
+ *      and Apple Music editorialNote (7-day Edge cache).
+ *   2. GET /?artistLogo=<Artist Name>
+ *      Returns transparent PNG artist logo & fanart from TheAudioDB (30-day Edge cache).
  */
 
 const ALLOWED_ORIGINS = [
@@ -15,7 +18,7 @@ const ALLOWED_ORIGINS = [
 
 const BROWSER_HEADERS = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
-  'Accept-Language': 'en-US,en;q=0.9'
+  'Accept-Language': 'es-MX,es;q=0.9,en-US;q=0.8,en;q=0.7'
 };
 
 function getAllowedOrigin(request) {
@@ -42,6 +45,51 @@ function isSafeAppleMusicUrl(raw) {
   } catch (_) {
     return false;
   }
+}
+
+function cleanEditorialText(raw) {
+  if (!raw) return null;
+  const cleaned = String(raw)
+    .replace(/\\u003[cC]/g, '<')
+    .replace(/\\u003[eE]/g, '>')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned.length >= 20 ? cleaned : null;
+}
+
+function extractEditorialMetadata(html) {
+  let audioBadges = null;
+  let editorialNote = null;
+
+  const badgeMatch = html.match(/"audioBadges"\s*:\s*(\{[^}]+\})/);
+  if (badgeMatch) {
+    try {
+      const parsed = JSON.parse(badgeMatch[1]);
+      audioBadges = {
+        dolbyAtmos: Boolean(parsed.dolbyAtmos),
+        lossless: Boolean(parsed.lossless),
+        hiResLossless: Boolean(parsed.hiResLossless),
+        digitalMaster: Boolean(parsed.digitalMaster)
+      };
+    } catch (_) {}
+  }
+
+  const noteMatch = html.match(/"paragraphText"\s*:\s*"((?:[^"\\]|\\.)+)"/);
+  if (noteMatch) {
+    try {
+      const decoded = JSON.parse(`"${noteMatch[1]}"`);
+      editorialNote = cleanEditorialText(decoded);
+    } catch (_) {
+      editorialNote = cleanEditorialText(noteMatch[1]);
+    }
+  }
+
+  return { audioBadges, editorialNote };
 }
 
 async function extractDirectH264Mp4(masterM3u8Url) {
@@ -90,6 +138,7 @@ async function resolveFromAppleUrl(pageUrl) {
   }
 
   const html = await pageRes.text();
+  const { audioBadges, editorialNote } = extractEditorialMetadata(html);
   const m3u8Matches = [...new Set(html.match(/https:\/\/[^"'\s\\]+\.m3u8[^"'\s\\]*/g) || [])];
 
   let square = null;
@@ -111,7 +160,25 @@ async function resolveFromAppleUrl(pageUrl) {
     tallUrl: tall ? tall.mp4Url : null,
     tallRes: tall ? `${tall.width}x${tall.height}` : null,
     squareUrl: square ? square.mp4Url : null,
-    squareRes: square ? `${square.width}x${square.height}` : null
+    squareRes: square ? `${square.width}x${square.height}` : null,
+    audioBadges,
+    editorialNote
+  };
+}
+
+async function resolveArtistLogo(artistName) {
+  const q = String(artistName || '').trim();
+  if (!q) return { found: false, logoUrl: null };
+  const res = await fetch(`https://www.theaudiodb.com/api/v1/json/123/search.php?s=${encodeURIComponent(q)}`);
+  if (!res.ok) return { found: false, logoUrl: null };
+  const json = await res.json();
+  const hit = Array.isArray(json.artists) && json.artists[0] ? json.artists[0] : null;
+  if (!hit) return { found: false, logoUrl: null };
+  return {
+    found: Boolean(hit.strArtistLogo),
+    artist: hit.strArtist || q,
+    logoUrl: hit.strArtistLogo || null,
+    fanartUrl: hit.strArtistFanart || null
   };
 }
 
@@ -132,11 +199,43 @@ export default {
     }
 
     const reqUrl = new URL(request.url);
+    const artistLogoParam = (reqUrl.searchParams.get('artistLogo') || '').trim();
     const targetUrl = (reqUrl.searchParams.get('url') || '').trim();
+    const cache = caches.default;
+
+    // Route 1: Transparent Artist Logo (TheAudioDB, 30-day Edge cache)
+    if (artistLogoParam) {
+      const normArtist = artistLogoParam.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, '').trim();
+      const cacheKeyUrl = new URL(reqUrl.origin);
+      cacheKeyUrl.searchParams.set('v', '4');
+      cacheKeyUrl.searchParams.set('artistLogo', normArtist);
+      const cacheKey = new Request(cacheKeyUrl.toString(), { method: 'GET' });
+
+      const cached = await cache.match(cacheKey);
+      if (cached) {
+        const headers = new Headers(cached.headers);
+        headers.set('Access-Control-Allow-Origin', allowedOrigin);
+        headers.set('Vary', 'Origin');
+        return new Response(cached.body, { status: cached.status, headers });
+      }
+
+      try {
+        const data = await resolveArtistLogo(artistLogoParam);
+        const maxAge = data.logoUrl ? 2592000 : 86400; // 30 days hit, 1 day miss
+        const response = new Response(JSON.stringify(data), {
+          status: 200,
+          headers: { ...corsHeaders, 'Cache-Control': `public, max-age=${maxAge}` }
+        });
+        ctx.waitUntil(cache.put(cacheKey, response.clone()));
+        return response;
+      } catch (err) {
+        return new Response(JSON.stringify({ found: false, logoUrl: null }), { status: 200, headers: corsHeaders });
+      }
+    }
 
     if (!targetUrl) {
       return new Response(
-        JSON.stringify({ ok: true, version: 3, usage: '/?url=https://music.apple.com/us/album/...' }),
+        JSON.stringify({ ok: true, version: 4, endpoints: ['/?url=https://music.apple.com/...', '/?artistLogo=Olivia+Rodrigo'] }),
         { status: 200, headers: corsHeaders }
       );
     }
@@ -148,13 +247,12 @@ export default {
       );
     }
 
-    // Normalized Edge cache key (strip query params like ?uo=4)
+    // Route 2: Apple Music Album Motion Artwork + Audio Badges + Editorial Note (7-day Edge cache)
     const cleanTarget = targetUrl.split('?')[0];
     const cacheKeyUrl = new URL(reqUrl.origin);
-    cacheKeyUrl.searchParams.set('v', '3');
+    cacheKeyUrl.searchParams.set('v', '4');
     cacheKeyUrl.searchParams.set('u', cleanTarget);
     const cacheKey = new Request(cacheKeyUrl.toString(), { method: 'GET' });
-    const cache = caches.default;
 
     const cached = await cache.match(cacheKey);
     if (cached) {
@@ -170,7 +268,7 @@ export default {
         status: 200,
         headers: {
           ...corsHeaders,
-          'Cache-Control': data.hasMotion ? 'public, max-age=604800' : 'public, max-age=3600'
+          'Cache-Control': (data.hasMotion || data.editorialNote) ? 'public, max-age=604800' : 'public, max-age=3600'
         }
       });
       if (data.found) {
