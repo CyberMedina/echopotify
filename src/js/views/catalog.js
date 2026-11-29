@@ -86,6 +86,7 @@ async function loadAllRealSpotifyData() {
         cover: imgs.length > 0 ? getSpotifyImage(imgs, 'medium') : DEFAULT_ALBUM_COVER,
         coverLarge: imgs.length > 0 ? getSpotifyImage(imgs, 'large') : DEFAULT_ALBUM_COVER,
         duration: Math.round((i.track.duration_ms || 200000) / 1000),
+        addedAt: i.added_at || '',
         popular: idx < 3
       };
     });
@@ -160,6 +161,7 @@ async function loadAllRealSpotifyData() {
                   cover: imgs.length > 0 ? getSpotifyImage(imgs, 'medium') : DEFAULT_ALBUM_COVER,
                   coverLarge: imgs.length > 0 ? getSpotifyImage(imgs, 'large') : DEFAULT_ALBUM_COVER,
                   duration: Math.round((i.track.duration_ms || 200000) / 1000),
+                  addedAt: i.added_at || '',
                   popular: false
                 };
               });

@@ -471,6 +471,12 @@ body.layout-mobile #view-album:not(.active) .album-back-btn {
   pointer-events: none;
 }
 
+/* Compact Liquid Glass Timeline Pill aligned symmetrically opposite the Back button */
+body.layout-mobile .album-timeline-pill {
+  top: calc(var(--safe-top) + 19px);
+  right: calc(16px + var(--safe-right));
+}
+
 /* Default Static Album Cover: Classic Apple Music iOS Rounded Square Card */
 body.layout-mobile .album-hero-media {
   width: min(64vw, 248px);

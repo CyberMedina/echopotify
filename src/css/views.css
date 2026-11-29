@@ -2919,6 +2919,50 @@ body.album-dark-active .mini-like-btn.liked {
   display: none !important;
 }
 
+/* Compact Apple Music / iOS Scroll Timeline Pill ("NOV 2025") */
+.album-timeline-pill {
+  position: fixed;
+  top: 24px;
+  right: 48px;
+  z-index: 26;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.94);
+  background: rgba(18, 20, 26, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(0, -4px, 0) scale(0.94);
+  transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.album-timeline-pill.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+#view-album:not(.active) .album-timeline-pill {
+  opacity: 0 !important;
+}
+
+body.album-light-active .album-timeline-pill {
+  color: #14171a;
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.10);
+}
+
 .editorial-sheet-backdrop {
   position: fixed;
   inset: 0;

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-build" content="2026.11.29-44" />
+  <meta name="app-build" content="2026.11.29-45" />
   <meta name="theme-color" content="#0c0f14" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -21,11 +21,11 @@
   <link rel="dns-prefetch" href="https://i.scdn.co" />
   <link rel="dns-prefetch" href="https://mosaic.scdn.co" />
   <link rel="stylesheet" href="src/css/base.css?v=7.4" />
-  <link rel="stylesheet" href="src/css/views.css?v=9.2" />
+  <link rel="stylesheet" href="src/css/views.css?v=9.3" />
   <link rel="stylesheet" href="src/css/now-playing.css?v=10.5" />
   <link rel="stylesheet" href="src/css/theme-modals.css?v=9.5" />
   <link rel="stylesheet" href="src/css/mobile-base.css?v=1.6" />
-  <link rel="stylesheet" href="src/css/mobile-views.css?v=2.8" />
+  <link rel="stylesheet" href="src/css/mobile-views.css?v=2.9" />
   <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=3.0" />
   <script src="https://cdn.html.games.alexa.a2z.com/alexa-html/latest/alexa-html.js"></script>
   <script src="https://sdk.scdn.co/spotify-player.js"></script>
@@ -174,6 +174,7 @@
            VIEW 2: ALBUM / PLAYLIST DETAIL
            ================================================================ -->
       <section class="screen-view" id="view-album">
+        <div class="album-timeline-pill" id="albumTimelinePill" aria-hidden="true"></div>
         <div class="album-layout">
           <!-- Left Column: Back button + Album Art & Actions (Sticky) -->
           <div class="album-left-col">
@@ -1085,13 +1086,13 @@
   <script src="src/js/services/mediaSession.js?v=1.1"></script>
 
   <!-- UI Views & Renderers -->
-  <script src="src/js/views/catalog.js?v=8.4"></script>
-  <script src="src/js/views/details.js?v=8.1"></script>
+  <script src="src/js/views/catalog.js?v=8.5"></script>
+  <script src="src/js/views/details.js?v=8.2"></script>
   <script src="src/js/views/player.js?v=11.5"></script>
 
   <!-- Controllers & Bootstrap -->
   <script src="src/js/controllers/navigation.js?v=9.1"></script>
-  <script src="src/js/controllers/events.js?v=11.6"></script>
+  <script src="src/js/controllers/events.js?v=11.7"></script>
   <script src="src/js/main.js?v=9.4"></script>
 </body>
 </html>

@@ -471,10 +471,73 @@ if (albumDetailArtistEl) {
   });
 }
 
+// Compact Apple-style Scroll Timeline Pill (e.g. "NOV 2025") for Liked Songs & Playlists
+let albumTimelineHideTimer = null;
+const TIMELINE_MONTHS_ES = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
+
+function formatAddedAtPill(isoStr) {
+  if (!isoStr || typeof isoStr !== 'string') return '';
+  const m = isoStr.match(/^(\d{4})-(\d{2})/);
+  if (!m) return '';
+  const year = m[1];
+  const monthIdx = Math.max(0, Math.min(11, (parseInt(m[2], 10) || 1) - 1));
+  return `${TIMELINE_MONTHS_ES[monthIdx]} ${year}`;
+}
+
+function updateAlbumTimelinePill(scrollEl) {
+  const pillEl = document.getElementById('albumTimelinePill');
+  if (!pillEl) return;
+  const currentEntity = liveCatalog.entities[state.selectedEntityId];
+  const isTimelineEligible = Boolean(
+    currentEntity &&
+    (currentEntity.type === 'liked' || currentEntity.type === 'playlist' || currentEntity.id === 'liked_songs')
+  );
+  if (!isTimelineEligible || !scrollEl || scrollEl.scrollTop < 36) {
+    pillEl.classList.remove('is-visible');
+    return;
+  }
+
+  const tracklistEl = document.getElementById('albumTracklistContainer');
+  if (!tracklistEl) return;
+  const rows = tracklistEl.children;
+  if (!rows || rows.length === 0) return;
+
+  // Binary search for the topmost visible track row (O(log N), 60fps smooth even with 1000+ songs)
+  const containerTop = scrollEl.getBoundingClientRect().top + 88;
+  let lo = 0;
+  let hi = rows.length - 1;
+  let matchIdx = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const rect = rows[mid].getBoundingClientRect();
+    if (rect.bottom >= containerTop) {
+      matchIdx = mid;
+      hi = mid - 1;
+    } else {
+      lo = mid + 1;
+    }
+  }
+
+  const targetRow = rows[matchIdx];
+  const addedAt = targetRow ? targetRow.getAttribute('data-added-at') : '';
+  const label = formatAddedAtPill(addedAt);
+  if (!label) return;
+
+  if (pillEl.textContent !== label) {
+    pillEl.textContent = label;
+  }
+  pillEl.classList.add('is-visible');
+  clearTimeout(albumTimelineHideTimer);
+  albumTimelineHideTimer = setTimeout(() => {
+    pillEl.classList.remove('is-visible');
+  }, 950);
+}
+
 // Progressive Scroll / Infinite Pagination trigger on Album/Playlist Tracklist
 // (Echo Show 8 scrolls #albumTracklistContainer; Mobile portrait scrolls #view-album)
 function handleTracklistPaginationScroll(scrollEl) {
   if (!scrollEl || state.activeScreen !== 'album') return;
+  updateAlbumTimelinePill(scrollEl);
   const scrollRemaining = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight;
   if (scrollRemaining < 520) {
     const currentEntity = liveCatalog.entities[state.selectedEntityId];

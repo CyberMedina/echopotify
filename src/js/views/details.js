@@ -814,6 +814,7 @@ async function openEntityDetail(entityId) {
                 cover: medUrl,
                 coverLarge: largeUrl,
                 duration: Math.round((i.track.duration_ms || 200000) / 1000),
+                addedAt: i.added_at || '',
                 popular: false
               };
             });
@@ -919,7 +920,8 @@ async function openEntityDetail(entityId) {
            data-track-album="${(track.album || entity.title).replace(/"/g, '&quot;')}"
            data-track-thumb="${track.thumb || track.cover || entity.cover}"
            data-track-cover="${track.coverLarge || track.cover || entity.coverLarge || entity.cover}"
-           data-track-duration="${track.duration || 210}">
+           data-track-duration="${track.duration || 210}"
+           data-added-at="${track.addedAt || ''}">
         <div class="track-num-cell">
           <span>${(typeof track.num === 'number' && !isNaN(track.num)) ? track.num : (idx + 1)}</span>
         </div>
@@ -997,6 +999,7 @@ async function loadMorePlaylistTracks(entity) {
           cover: medUrl,
           coverLarge: largeUrl,
           duration: Math.round((i.track.duration_ms || 200000) / 1000),
+          addedAt: i.added_at || '',
           popular: false
         };
       });
@@ -1025,7 +1028,8 @@ async function loadMorePlaylistTracks(entity) {
                data-track-album="${(track.album || entity.title).replace(/"/g, '&quot;')}"
                data-track-thumb="${track.thumb || track.cover || entity.cover}"
                data-track-cover="${track.coverLarge || track.cover || entity.coverLarge || entity.cover}"
-               data-track-duration="${track.duration || 210}">
+               data-track-duration="${track.duration || 210}"
+               data-added-at="${track.addedAt || ''}">
             <div class="track-num-cell">
               <span>${(typeof track.num === 'number' && !isNaN(track.num)) ? track.num : (globalIdx + 1)}</span>
             </div>
