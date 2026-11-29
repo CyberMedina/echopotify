@@ -2951,6 +2951,147 @@ if (transferPlaybackBtn) {
   });
 }
 
+// Apple Music Now Playing "More Options" (•••) Action Sheet
+(function initNowPlayingMoreSheet() {
+  const moreBtn = document.getElementById('npSwitchDemoTrackBtn');
+  const sheet = document.getElementById('npMoreSheet');
+  if (!moreBtn || !sheet) return;
+
+  function closeMoreSheet() {
+    sheet.classList.remove('open');
+  }
+
+  function openMoreSheet() {
+    const coverEl = document.getElementById('npMoreCover');
+    const titleEl = document.getElementById('npMoreTitle');
+    const artistEl = document.getElementById('npMoreArtist');
+    const likeLabel = document.getElementById('npMoreLikeLabel');
+    const likeIcon = document.getElementById('npMoreLikeIcon');
+
+    const thumb = state.playingThumb || state.playingCover || '';
+    if (coverEl && thumb) coverEl.src = thumb;
+    if (titleEl) titleEl.textContent = state.playingTrackTitle || 'Reproduciendo';
+    if (artistEl) artistEl.textContent = state.playingArtist || '';
+
+    const isLiked = Boolean(state.playingTrackId && liveCatalog.likedTrackIds && liveCatalog.likedTrackIds.has(state.playingTrackId));
+    if (likeLabel) likeLabel.textContent = isLiked ? 'Quitar de Tus me gusta' : 'Guardar en Tus me gusta';
+    if (likeIcon) {
+      likeIcon.setAttribute('fill', isLiked ? '#1ed760' : 'none');
+      likeIcon.setAttribute('stroke', isLiked ? '#1ed760' : 'currentColor');
+    }
+
+    sheet.classList.add('open');
+  }
+
+  async function navigateToPlayingAlbum() {
+    closeMoreSheet();
+    let albumId = state.playingAlbumId || null;
+    let albumObj = null;
+
+    if (!albumId && state.playingTrackId && typeof spotifyFetch === 'function') {
+      try {
+        const trackRes = await spotifyFetch(`/tracks/${encodeURIComponent(state.playingTrackId)}`);
+        if (trackRes && trackRes.album && trackRes.album.id) {
+          albumId = trackRes.album.id;
+          albumObj = trackRes.album;
+          state.playingAlbumId = albumId;
+        }
+      } catch (_) { }
+    }
+
+    if (!albumId && state.playingAlbumTitle && typeof spotifyFetch === 'function') {
+      try {
+        const q = `album:${state.playingAlbumTitle}${state.playingArtist ? ' artist:' + String(state.playingArtist).split(',')[0].trim() : ''}`;
+        const sRes = await spotifyFetch(`/search?q=${encodeURIComponent(q)}&type=album&limit=3`);
+        const firstAlb = sRes && sRes.albums && Array.isArray(sRes.albums.items) ? sRes.albums.items[0] : null;
+        if (firstAlb && firstAlb.id) {
+          albumId = firstAlb.id;
+          albumObj = firstAlb;
+          state.playingAlbumId = albumId;
+        }
+      } catch (_) { }
+    }
+
+    if (!albumId) {
+      if (typeof showToast === 'function') showToast('No se encontró el álbum de esta canción');
+      return;
+    }
+
+    const entityId = albumId.startsWith('alb_') ? albumId : `alb_${albumId}`;
+    const rawSpotifyId = entityId.replace(/^alb_/, '');
+    if (!liveCatalog.entities[entityId]) {
+      const imgs = albumObj && Array.isArray(albumObj.images) ? albumObj.images : [];
+      const coverMed = (imgs.length > 0 && typeof getSpotifyImage === 'function') ? getSpotifyImage(imgs, 'medium') : (state.playingCover || state.playingThumb || DEFAULT_ALBUM_COVER);
+      const coverLg = (imgs.length > 0 && typeof getSpotifyImage === 'function') ? getSpotifyImage(imgs, 'large') : (state.playingCover || coverMed);
+      const year = (albumObj && albumObj.release_date) ? String(albumObj.release_date).split('-')[0] : '';
+      const albType = (albumObj && albumObj.album_type === 'single') ? 'Sencillo' : 'Álbum';
+      liveCatalog.entities[entityId] = {
+        id: entityId,
+        spotifyId: rawSpotifyId,
+        type: 'album',
+        uri: `spotify:album:${rawSpotifyId}`,
+        title: (albumObj && albumObj.name) || state.playingAlbumTitle || 'Álbum',
+        artist: (albumObj && Array.isArray(albumObj.artists) && albumObj.artists.length > 0)
+          ? albumObj.artists.map(a => a.name).join(', ')
+          : (state.playingArtist || ''),
+        meta: year ? `${albType} • ${year}` : albType,
+        cover: coverMed,
+        coverLarge: coverLg,
+        tracks: null
+      };
+    }
+
+    if (typeof closeNowPlaying === 'function') closeNowPlaying();
+    if (typeof openEntityDetail === 'function') openEntityDetail(entityId);
+  }
+
+  moreBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openMoreSheet();
+  });
+
+  sheet.addEventListener('click', (e) => {
+    if (e.target === sheet) {
+      closeMoreSheet();
+      return;
+    }
+    const row = e.target && e.target.closest ? e.target.closest('[data-np-more-action]') : null;
+    if (!row) return;
+    e.stopPropagation();
+    const action = row.getAttribute('data-np-more-action');
+
+    if (action === 'album') {
+      navigateToPlayingAlbum();
+    } else if (action === 'artist') {
+      closeMoreSheet();
+      const firstArtist = Array.isArray(state.playingArtists) && state.playingArtists[0] ? state.playingArtists[0] : null;
+      const artId = (firstArtist && firstArtist.id) || state.playingArtistId || '';
+      const artName = (firstArtist && firstArtist.name) || (state.playingArtist ? String(state.playingArtist).split(',')[0].trim() : '');
+      if (typeof closeNowPlaying === 'function') closeNowPlaying();
+      if (typeof openArtistDetail === 'function' && (artId || artName)) {
+        openArtistDetail(artId || artName, artName);
+      }
+    } else if (action === 'like') {
+      closeMoreSheet();
+      const favBtn = document.getElementById('npFavBtn');
+      if (favBtn) favBtn.click();
+    } else if (action === 'lyrics') {
+      closeMoreSheet();
+      const lyricsBtn = document.getElementById('npLyricsBtn');
+      if (lyricsBtn) lyricsBtn.click();
+    } else if (action === 'queue') {
+      closeMoreSheet();
+      const queueBtn = document.getElementById('npQueueBtn');
+      if (queueBtn) queueBtn.click();
+    } else if (action === 'devices') {
+      closeMoreSheet();
+      const devBtn = document.getElementById('npDeviceIndicatorRow');
+      if (devBtn) devBtn.click();
+    }
+  });
+})();
+
 // Viewport scaling & lifecycle are managed by src/js/core/viewport.js (Viewport)
 // cards-scroll-row horizontal mouse wheel scrolling for PC browser testing
 document.addEventListener('wheel', (e) => {

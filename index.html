@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-build" content="2026.11.29-38" />
+  <meta name="app-build" content="2026.11.29-39" />
   <meta name="theme-color" content="#0c0f14" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -22,11 +22,11 @@
   <link rel="dns-prefetch" href="https://mosaic.scdn.co" />
   <link rel="stylesheet" href="src/css/base.css?v=7.4" />
   <link rel="stylesheet" href="src/css/views.css?v=9.2" />
-  <link rel="stylesheet" href="src/css/now-playing.css?v=10.3" />
+  <link rel="stylesheet" href="src/css/now-playing.css?v=10.4" />
   <link rel="stylesheet" href="src/css/theme-modals.css?v=9.4" />
   <link rel="stylesheet" href="src/css/mobile-base.css?v=1.6" />
   <link rel="stylesheet" href="src/css/mobile-views.css?v=2.6" />
-  <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=2.7" />
+  <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=2.8" />
   <script src="https://cdn.html.games.alexa.a2z.com/alexa-html/latest/alexa-html.js"></script>
   <script src="https://sdk.scdn.co/spotify-player.js"></script>
 </head>
@@ -972,6 +972,68 @@
       </div>
     </div>
 
+    <!-- Apple Music Now Playing "More Options" Action Sheet (•••) -->
+    <div class="np-more-sheet-backdrop" id="npMoreSheet" role="dialog" aria-modal="true" aria-label="Más opciones">
+      <div class="np-more-sheet-card">
+        <div class="np-more-sheet-header">
+          <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48'/>" alt="" class="np-more-cover" id="npMoreCover" crossorigin="anonymous" decoding="async" />
+          <div class="np-more-meta">
+            <div class="np-more-title" id="npMoreTitle">Canción</div>
+            <div class="np-more-artist" id="npMoreArtist">Artista</div>
+          </div>
+        </div>
+        <div class="np-more-actions" id="npMoreActions">
+          <button type="button" class="np-more-row" data-np-more-action="album" id="npMoreGoAlbumBtn">
+            <span class="np-more-row-label">Ir al álbum</span>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"></circle>
+              <circle cx="12" cy="12" r="2.6"></circle>
+            </svg>
+          </button>
+          <button type="button" class="np-more-row" data-np-more-action="artist" id="npMoreGoArtistBtn">
+            <span class="np-more-row-label">Ir al artista</span>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+              <circle cx="12" cy="7" r="4"></circle>
+            </svg>
+          </button>
+          <button type="button" class="np-more-row" data-np-more-action="like" id="npMoreLikeBtn">
+            <span class="np-more-row-label" id="npMoreLikeLabel">Guardar en Tus me gusta</span>
+            <svg id="npMoreLikeIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+            </svg>
+          </button>
+          <button type="button" class="np-more-row" data-np-more-action="lyrics">
+            <span class="np-more-row-label">Ver letra</span>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            </svg>
+          </button>
+          <button type="button" class="np-more-row" data-np-more-action="queue">
+            <span class="np-more-row-label">Ver cola</span>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="8" y1="6" x2="21" y2="6"></line>
+              <line x1="8" y1="12" x2="21" y2="12"></line>
+              <line x1="8" y1="18" x2="21" y2="18"></line>
+              <circle cx="4" cy="6" r="1" fill="currentColor"></circle>
+              <circle cx="4" cy="12" r="1" fill="currentColor"></circle>
+              <circle cx="4" cy="18" r="1" fill="currentColor"></circle>
+            </svg>
+          </button>
+          <button type="button" class="np-more-row" data-np-more-action="devices">
+            <span class="np-more-row-label">Dispositivos</span>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10 16H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v1"></path>
+              <line x1="6" y1="20" x2="10" y2="20"></line>
+              <line x1="8" y1="16" x2="8" y2="20"></line>
+              <rect x="13" y="9" width="9" height="12" rx="2"></rect>
+              <circle cx="17.5" cy="16.5" r="2.2"></circle>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
     <audio id="nativeAudioPlayer" preload="auto"></audio>
 
     <!-- Spotify Toast Feedback Notification -->
@@ -1018,11 +1080,11 @@
   <!-- UI Views & Renderers -->
   <script src="src/js/views/catalog.js?v=8.4"></script>
   <script src="src/js/views/details.js?v=8.0"></script>
-  <script src="src/js/views/player.js?v=11.4"></script>
+  <script src="src/js/views/player.js?v=11.5"></script>
 
   <!-- Controllers & Bootstrap -->
   <script src="src/js/controllers/navigation.js?v=9.0"></script>
-  <script src="src/js/controllers/events.js?v=11.3"></script>
+  <script src="src/js/controllers/events.js?v=11.4"></script>
   <script src="src/js/main.js?v=9.4"></script>
 </body>
 </html>

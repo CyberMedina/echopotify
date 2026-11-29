@@ -533,6 +533,12 @@ function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = '
       }
     }
   }
+  const rawAlbId = trackObj.albumId
+    || (trackObj.album && typeof trackObj.album === 'object' && trackObj.album.id)
+    || (trackObj.album && typeof trackObj.album === 'object' && typeof trackObj.album.uri === 'string' && trackObj.album.uri.startsWith('spotify:album:')
+      ? trackObj.album.uri.slice('spotify:album:'.length)
+      : null);
+  state.playingAlbumId = rawAlbId || (trackChanged ? null : state.playingAlbumId);
   state.playingAlbumTitle = albumName;
   state.playingCover = coverUrl;
   state.playingThumb = thumbUrl;

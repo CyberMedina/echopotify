@@ -712,3 +712,24 @@ body.layout-mobile .np-queue-heading {
 body.layout-mobile .np-queue-scroll-area {
   padding-bottom: 24px;
 }
+
+/* Apple Music iOS Floating Bottom Action Sheet for Now Playing (•••) */
+body.layout-mobile .np-more-sheet-backdrop {
+  align-items: flex-end;
+  padding: 0 14px calc(max(16px, var(--safe-bottom)) + 6px) 14px;
+}
+
+body.layout-mobile .np-more-sheet-card {
+  max-width: 420px;
+  border-radius: 24px;
+  transform: translate3d(0, 36px, 0) scale(0.97);
+}
+
+body.layout-mobile .np-more-sheet-backdrop.open .np-more-sheet-card {
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+body.layout-mobile .np-more-row {
+  min-height: 52px;
+  font-size: 16px;
+}
