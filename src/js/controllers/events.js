@@ -3052,7 +3052,7 @@ if (transferPlaybackBtn) {
   });
 
   sheet.addEventListener('click', (e) => {
-    if (e.target === sheet) {
+    if (e.target === sheet || (e.target && e.target.closest && e.target.closest('#npMoreSheetClose'))) {
       closeMoreSheet();
       return;
     }

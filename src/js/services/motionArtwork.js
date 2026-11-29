@@ -673,7 +673,6 @@ const MotionArtwork = (() => {
 
     if (key === albumCurrentKey && albumCurrentData && (albumCurrentData.hasMotion || !entity.upc)) {
       renderAlbumEditorialUI(albumCurrentData, true);
-      if (albumCurrentData.colors) applyAppleAlbumTheme(albumCurrentData.colors);
       syncAlbumPlayback();
       return;
     }
@@ -688,7 +687,6 @@ const MotionArtwork = (() => {
       albumCurrentKey = key;
       albumCurrentData = cachedEntry;
       renderAlbumEditorialUI(cachedEntry, true);
-      if (cachedEntry.colors) applyAppleAlbumTheme(cachedEntry.colors);
       syncAlbumPlayback();
       return;
     }
@@ -707,9 +705,7 @@ const MotionArtwork = (() => {
 
     albumCurrentData = data;
     renderAlbumEditorialUI(data, false);
-    if (data && data.colors) {
-      applyAppleAlbumTheme(data.colors);
-    }
+    // Keep our own instant 0ms color.js palette so Album tint never jumps or flips light/dark after loading
     syncAlbumPlayback();
   }
 

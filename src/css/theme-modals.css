@@ -2209,3 +2209,85 @@ body:not(.theme-dark) .devices-spinner {
   border-color: rgba(23, 26, 29, 0.14);
   border-top-color: #171a1d;
 }
+
+/* ==========================================================================
+   UNIFIED DEVICES-STYLE ACTION SHEET (#npMoreSheet) & EDITORIAL SHEET (#albumEditorialSheet)
+   Supports Dark Mode & Light Mode automatically via .devices-flyout-card
+   ========================================================================== */
+.editorial-flyout-card {
+  width: 520px;
+}
+
+.editorial-sheet-body {
+  padding: 2px 2px 6px 2px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.editorial-sheet-text {
+  font-size: 15.5px;
+  line-height: 1.66;
+  color: rgba(255, 255, 255, 0.88);
+  white-space: pre-line;
+}
+
+body:not(.theme-dark) .editorial-sheet-text {
+  color: rgba(23, 26, 29, 0.86);
+}
+
+.np-more-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.np-more-row {
+  width: 100%;
+  min-height: 50px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.14s ease, transform 0.12s ease;
+}
+
+.np-more-row:hover {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.np-more-row:active {
+  background: rgba(255, 255, 255, 0.16);
+  transform: scale(0.985);
+}
+
+.np-more-row svg {
+  color: rgba(255, 255, 255, 0.82);
+  flex-shrink: 0;
+}
+
+body:not(.theme-dark) .np-more-row {
+  background: rgba(23, 26, 29, 0.05);
+  color: #171a1d;
+}
+
+body:not(.theme-dark) .np-more-row:hover {
+  background: rgba(23, 26, 29, 0.09);
+}
+
+body:not(.theme-dark) .np-more-row:active {
+  background: rgba(23, 26, 29, 0.14);
+}
+
+body:not(.theme-dark) .np-more-row svg {
+  color: rgba(23, 26, 29, 0.72);
+}

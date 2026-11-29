@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-build" content="2026.11.29-40" />
+  <meta name="app-build" content="2026.11.29-41" />
   <meta name="theme-color" content="#0c0f14" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -22,11 +22,11 @@
   <link rel="dns-prefetch" href="https://mosaic.scdn.co" />
   <link rel="stylesheet" href="src/css/base.css?v=7.4" />
   <link rel="stylesheet" href="src/css/views.css?v=9.2" />
-  <link rel="stylesheet" href="src/css/now-playing.css?v=10.4" />
-  <link rel="stylesheet" href="src/css/theme-modals.css?v=9.4" />
+  <link rel="stylesheet" href="src/css/now-playing.css?v=10.5" />
+  <link rel="stylesheet" href="src/css/theme-modals.css?v=9.5" />
   <link rel="stylesheet" href="src/css/mobile-base.css?v=1.6" />
-  <link rel="stylesheet" href="src/css/mobile-views.css?v=2.7" />
-  <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=2.8" />
+  <link rel="stylesheet" href="src/css/mobile-views.css?v=2.8" />
+  <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=2.9" />
   <script src="https://cdn.html.games.alexa.a2z.com/alexa-html/latest/alexa-html.js"></script>
   <script src="https://sdk.scdn.co/spotify-player.js"></script>
 </head>
@@ -947,42 +947,49 @@
       </div>
     </div>
 
-    <!-- Dedicated Apple Music Editorial Notes Sheet ("Notas del editor") -->
-    <div class="editorial-sheet-backdrop" id="albumEditorialSheet" role="dialog" aria-modal="true" aria-labelledby="albumEditorialSheetTitle">
-      <div class="editorial-sheet-card">
-        <div class="editorial-sheet-header">
-          <div class="editorial-sheet-meta">
-            <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='56' height='56'/>" alt="" class="editorial-sheet-cover" id="albumEditorialSheetCover" crossorigin="anonymous" decoding="async" />
-            <div class="editorial-sheet-titles">
-              <div class="editorial-sheet-overline">NOTAS DEL EDITOR</div>
-              <h2 class="editorial-sheet-title" id="albumEditorialSheetTitle">Álbum</h2>
-              <div class="editorial-sheet-artist" id="albumEditorialSheetArtist">Artista</div>
+    <!-- Dedicated Apple Music Editorial Notes Sheet ("Notas del editor") using unified Devices Sheet UI -->
+    <div class="spotify-modal-backdrop devices-backdrop" id="albumEditorialSheet" role="dialog" aria-modal="true" aria-labelledby="albumEditorialSheetTitle">
+      <div class="devices-flyout-card editorial-flyout-card">
+        <div class="devices-flyout-header">
+          <div class="devices-header-left">
+            <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48'/>" alt="" class="devices-np-thumb" id="albumEditorialSheetCover" crossorigin="anonymous" decoding="async" />
+            <div class="devices-header-titles">
+              <div class="devices-header-title" id="albumEditorialSheetTitle">Notas del editor</div>
+              <div class="devices-header-subtitle" id="albumEditorialSheetArtist">Artista</div>
             </div>
           </div>
-          <button type="button" class="editorial-sheet-close" id="albumEditorialSheetClose" aria-label="Cerrar">
+          <button type="button" class="devices-flyout-close" id="albumEditorialSheetClose" aria-label="Cerrar" title="Cerrar">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
               <line x1="18" y1="6" x2="6" y2="18"></line>
               <line x1="6" y1="6" x2="18" y2="18"></line>
             </svg>
           </button>
         </div>
-        <div class="editorial-sheet-body">
+        <div class="devices-content-body editorial-sheet-body">
           <p class="editorial-sheet-text" id="albumEditorialSheetText"></p>
         </div>
       </div>
     </div>
 
-    <!-- Apple Music Now Playing "More Options" Action Sheet (•••) -->
-    <div class="np-more-sheet-backdrop" id="npMoreSheet" role="dialog" aria-modal="true" aria-label="Más opciones">
-      <div class="np-more-sheet-card">
-        <div class="np-more-sheet-header">
-          <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48'/>" alt="" class="np-more-cover" id="npMoreCover" crossorigin="anonymous" decoding="async" />
-          <div class="np-more-meta">
-            <div class="np-more-title" id="npMoreTitle">Canción</div>
-            <div class="np-more-artist" id="npMoreArtist">Artista</div>
+    <!-- Apple Music Now Playing "More Options" Action Sheet (•••) using unified Devices Sheet UI -->
+    <div class="spotify-modal-backdrop devices-backdrop" id="npMoreSheet" role="dialog" aria-modal="true" aria-label="Más opciones">
+      <div class="devices-flyout-card np-more-flyout-card">
+        <div class="devices-flyout-header">
+          <div class="devices-header-left">
+            <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48'/>" alt="" class="devices-np-thumb" id="npMoreCover" crossorigin="anonymous" decoding="async" />
+            <div class="devices-header-titles">
+              <div class="devices-header-title" id="npMoreTitle">Canción</div>
+              <div class="devices-header-subtitle" id="npMoreArtist">Artista</div>
+            </div>
           </div>
+          <button type="button" class="devices-flyout-close" id="npMoreSheetClose" aria-label="Cerrar" title="Cerrar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
         </div>
-        <div class="np-more-actions" id="npMoreActions">
+        <div class="devices-content-body np-more-actions" id="npMoreActions">
           <button type="button" class="np-more-row" data-np-more-action="album" id="npMoreGoAlbumBtn">
             <span class="np-more-row-label">Ir al álbum</span>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -1074,7 +1081,7 @@
   <script src="src/js/services/radio.js?v=7.2"></script>
   <script src="src/js/services/homeFeed.js?v=1.5"></script>
   <script src="src/js/services/lyrics.js?v=7.9"></script>
-  <script src="src/js/services/motionArtwork.js?v=2.5"></script>
+  <script src="src/js/services/motionArtwork.js?v=2.6"></script>
   <script src="src/js/services/mediaSession.js?v=1.1"></script>
 
   <!-- UI Views & Renderers -->
@@ -1084,7 +1091,7 @@
 
   <!-- Controllers & Bootstrap -->
   <script src="src/js/controllers/navigation.js?v=9.1"></script>
-  <script src="src/js/controllers/events.js?v=11.4"></script>
+  <script src="src/js/controllers/events.js?v=11.5"></script>
   <script src="src/js/main.js?v=9.4"></script>
 </body>
 </html>

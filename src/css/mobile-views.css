@@ -1019,36 +1019,6 @@ body.layout-mobile .artist-track-album-sub {
   max-width: 100%;
 }
 
-/* Dedicated Mobile Full-Height Editorial Notes Sheet */
-body.layout-mobile .editorial-sheet-backdrop {
-  align-items: flex-end;
-  padding: 0;
-}
-
-body.layout-mobile .editorial-sheet-card {
-  max-width: 100%;
-  height: 86dvh;
-  max-height: 86dvh;
-  border-radius: 26px 26px 0 0;
-  border-bottom: none;
-  border-left: none;
-  border-right: none;
-  transform: translate3d(0, 100%, 0);
-}
-
-body.layout-mobile .editorial-sheet-backdrop.open .editorial-sheet-card {
-  transform: translate3d(0, 0, 0);
-}
-
-body.layout-mobile .editorial-sheet-body {
-  padding: 20px 22px calc(28px + var(--safe-bottom)) 22px;
-}
-
-body.layout-mobile .editorial-sheet-text {
-  font-size: 16.5px;
-  line-height: 1.66;
-}
-
 body.layout-mobile .artist-inicio-grid {
   display: flex;
   flex-direction: column;
