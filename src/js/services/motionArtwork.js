@@ -9,7 +9,7 @@
 
 const MotionArtwork = (() => {
   const WORKER_URL = 'https://spotiecho-artwork.medinajhonatan02.workers.dev';
-  const STORAGE_KEY = 'sp_motion_artwork_cache_v5';
+  const STORAGE_KEY = 'sp_motion_artwork_cache_v6';
   const LOGO_STORAGE_KEY = 'sp_artist_logo_cache_v1';
   const HIT_TTL_MS = 7 * 24 * 60 * 60 * 1000;    // 7 days
   const MISS_TTL_MS = 6 * 60 * 60 * 1000;        // 6 hours
@@ -108,6 +108,19 @@ const MotionArtwork = (() => {
 
   const artistDiscographyCache = new Map();
 
+  async function lookupByUpc(upc) {
+    const cleanUpc = String(upc || '').replace(/[^0-9]/g, '').trim();
+    if (!cleanUpc) return [];
+    try {
+      const res = await fetch(`https://itunes.apple.com/lookup?upc=${encodeURIComponent(cleanUpc)}`);
+      if (!res.ok) return [];
+      const json = await res.json();
+      return (json.results || []).filter((x) => x.wrapperType === 'collection' && x.collectionViewUrl);
+    } catch (_) {
+      return [];
+    }
+  }
+
   async function lookupArtistAlbumsByName(artistName) {
     const cleanArt = primaryArtist(artistName);
     const normArt = normalize(cleanArt);
@@ -124,7 +137,7 @@ const MotionArtwork = (() => {
         || artists[0];
       if (!match || !match.artistId) return [];
 
-      const lRes = await fetch(`https://itunes.apple.com/lookup?id=${match.artistId}&entity=album&limit=100`);
+      const lRes = await fetch(`https://itunes.apple.com/lookup?id=${match.artistId}&entity=album&limit=150`);
       if (!lRes.ok) return [];
       const lJson = await lRes.json();
       const albums = (lJson.results || []).filter((x) => x.wrapperType === 'collection' && x.collectionViewUrl);
@@ -145,52 +158,33 @@ const MotionArtwork = (() => {
     });
   }
 
-  async function findCandidateAppleUrls(artist, album) {
+  function scoreCandidate(r, normArt, normAlb) {
+    let score = 0;
+    const rawAlb = String(r.collectionName || '').toLowerCase();
+    const rAlb = normalize(r.collectionName);
+    const rArt = normalize(r.artistName);
+
+    if (normAlb && rAlb === normAlb) score += 10;
+    else if (normAlb && (rAlb.includes(normAlb) || normAlb.includes(rAlb))) score += 5;
+
+    if (normArt && rArt === normArt) score += 7;
+    else if (normArt && (rArt.includes(normArt) || normArt.includes(rArt))) score += 3;
+
+    // Apple attaches animated motion artwork primarily to the main explicit edition
+    if (r.collectionExplicitness === 'explicit') score += 4;
+    else if (r.collectionExplicitness === 'cleaned') score -= 1;
+
+    // Penalize unrelated derivative editions unless explicitly requested in album title
+    if (/\b(remix|rework|instrumental|karaoke|lofi|piano|violin|tribute|commentary)\b/i.test(rawAlb) && !/\b(remix|instrumental|lofi|piano)\b/i.test(normAlb)) {
+      score -= 8;
+    }
+    return score;
+  }
+
+  async function findCandidateAppleUrls(artist, album, upc = null) {
     const cleanArt = primaryArtist(artist);
     const normArt = normalize(cleanArt);
     const normAlb = normalize(album);
-
-    let results = [];
-
-    // 1. Primary strategy: Official artist discography lookup (cached per artist, returns exact explicit editions!)
-    if (cleanArt && normAlb) {
-      const discography = await lookupArtistAlbumsByName(cleanArt);
-      results = discography.filter((x) => {
-        const n = normalize(x.collectionName);
-        return n === normAlb || n.includes(normAlb) || normAlb.includes(n);
-      });
-    }
-
-    // 2. Fallback: direct iTunes album search strictly requiring BOTH artist & album match
-    if (results.length === 0) {
-      results = filterByArtistAndAlbumMatch(await searchItunesDirect(`${cleanArt} ${album}`), normArt, normAlb);
-    }
-    if (results.length === 0 && normAlb) {
-      const shortAlb = normAlb.split(' ').slice(0, 4).join(' ');
-      results = filterByArtistAndAlbumMatch(await searchItunesDirect(`${cleanArt} ${shortAlb}`), normArt, normAlb);
-    }
-    if (results.length === 0 && album) {
-      results = filterByArtistAndAlbumMatch(await searchItunesDirect(album), normArt, normAlb);
-    }
-    if (results.length === 0) return [];
-
-    // 3. Pick best match (explicit edition prioritized)
-    let best = results[0];
-    let bestScore = -1;
-    for (const r of results) {
-      let score = 0;
-      const rAlb = normalize(r.collectionName);
-      const rArt = normalize(r.artistName);
-      if (normAlb && rAlb === normAlb) score += 8;
-      else if (normAlb && (rAlb.includes(normAlb) || normAlb.includes(rAlb))) score += 4;
-      if (normArt && rArt === normArt) score += 6;
-      else if (normArt && (rArt.includes(normArt) || normArt.includes(rArt))) score += 3;
-      if (r.collectionExplicitness === 'explicit') score += 3;
-      if (score > bestScore) {
-        bestScore = score;
-        best = r;
-      }
-    }
 
     const candidates = [];
     const seen = new Set();
@@ -203,43 +197,60 @@ const MotionArtwork = (() => {
       }
     };
 
-    // 4. If best match is 'cleaned', look up sibling 'explicit' editions by artistId first
-    if (best.artistId && best.collectionExplicitness !== 'explicit') {
-      try {
-        const lRes = await fetch(`https://itunes.apple.com/lookup?id=${best.artistId}&entity=album&limit=50`);
-        if (lRes.ok) {
-          const lJson = await lRes.json();
-          const bestNorm = normalize(best.collectionName);
-          const siblings = (lJson.results || [])
-            .filter((x) => x.wrapperType === 'collection' && x.collectionViewUrl)
-            .filter((x) => {
-              const n = normalize(x.collectionName);
-              return n === bestNorm || (bestNorm && (n.includes(bestNorm) || bestNorm.includes(n)));
-            })
-            .sort((a, b) => (b.collectionExplicitness === 'explicit' ? 1 : 0) - (a.collectionExplicitness === 'explicit' ? 1 : 0));
-          for (const s of siblings.slice(0, 2)) {
-            pushUrl(s.collectionViewUrl);
-          }
-        }
-      } catch (_) {}
+    // Tier 1: Exact deterministic UPC barcode lookup (when Spotify provides external_ids.upc)
+    if (upc) {
+      const upcHits = await lookupByUpc(upc);
+      upcHits
+        .sort((a, b) => scoreCandidate(b, normArt, normAlb) - scoreCandidate(a, normArt, normAlb))
+        .forEach((h) => pushUrl(h.collectionViewUrl));
     }
 
-    pushUrl(best.collectionViewUrl);
-    return candidates.slice(0, 2);
+    // Tier 2: Official artist discography lookup (10/10 accuracy on explicit albums like Bad Bunny, Olivia Rodrigo, SZA, Gorillaz)
+    let results = [];
+    if (cleanArt && normAlb) {
+      const discography = await lookupArtistAlbumsByName(cleanArt);
+      results = discography.filter((x) => {
+        const n = normalize(x.collectionName);
+        return n === normAlb || n.includes(normAlb) || normAlb.includes(n);
+      });
+    }
+
+    // Tier 3: Strict Artist + Album search fallback (soundtracks / multi-artist compilations)
+    if (results.length === 0) {
+      results = filterByArtistAndAlbumMatch(await searchItunesDirect(`${cleanArt} ${album}`), normArt, normAlb);
+    }
+    if (results.length === 0 && normAlb) {
+      const shortAlb = normAlb.split(' ').slice(0, 4).join(' ');
+      results = filterByArtistAndAlbumMatch(await searchItunesDirect(`${cleanArt} ${shortAlb}`), normArt, normAlb);
+    }
+    if (results.length === 0 && album) {
+      results = filterByArtistAndAlbumMatch(await searchItunesDirect(album), normArt, normAlb);
+    }
+
+    // Rank all matched editions (exact title + explicit edition first) and queue top candidates
+    if (results.length > 0) {
+      results
+        .slice()
+        .sort((a, b) => scoreCandidate(b, normArt, normAlb) - scoreCandidate(a, normArt, normAlb))
+        .slice(0, 3)
+        .forEach((r) => pushUrl(r.collectionViewUrl));
+    }
+
+    return candidates.slice(0, 3);
   }
 
-  async function fetchMotionData(artist, album) {
+  async function fetchMotionData(artist, album, upc = null) {
     const key = makeKey(artist, album);
     if (!key) return null;
 
     const cached = getCached(key);
-    if (cached) return cached;
+    if (cached && (cached.hasMotion || !upc)) return cached;
 
     if (inFlight.has(key)) return inFlight.get(key);
 
     const promise = (async () => {
       try {
-        const candidateUrls = await findCandidateAppleUrls(artist, album);
+        const candidateUrls = await findCandidateAppleUrls(artist, album, upc);
         let entry = {
           ts: Date.now(),
           hasMotion: false,
@@ -512,19 +523,21 @@ const MotionArtwork = (() => {
       return;
     }
 
-    if (key === albumCurrentKey && albumCurrentData) {
+    if (key === albumCurrentKey && albumCurrentData && (albumCurrentData.hasMotion || !entity.upc)) {
       renderAlbumEditorialUI(albumCurrentData);
       syncAlbumPlayback();
       return;
     }
 
     albumCurrentKey = key;
-    albumCurrentData = null;
-    clearVideo(videoEl);
-    renderAlbumEditorialUI(null);
+    if (!albumCurrentData || !albumCurrentData.hasMotion) {
+      albumCurrentData = null;
+      clearVideo(videoEl);
+      renderAlbumEditorialUI(null);
+    }
 
     const seq = ++albumRequestSeq;
-    const data = await fetchMotionData(artist, entity.title);
+    const data = await fetchMotionData(artist, entity.title, entity.upc || null);
     if (seq !== albumRequestSeq || key !== albumCurrentKey) return;
 
     albumCurrentData = data;

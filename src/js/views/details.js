@@ -650,6 +650,12 @@ async function openEntityDetail(entityId) {
     } else if (entity.type === 'album') {
       const albData = await spotifyFetch(`/albums/${entity.spotifyId}`);
       if (albData) {
+        if (albData.external_ids && albData.external_ids.upc) {
+          entity.upc = String(albData.external_ids.upc).trim();
+          if (state.activeScreen === 'album' && state.selectedEntityId === entity.id && typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncAlbumDetail === 'function') {
+            MotionArtwork.syncAlbumDetail(entity);
+          }
+        }
         if (Array.isArray(albData.artists) && albData.artists.length > 0) {
           entity.artists = albData.artists.map(a => {
             const rawId = a.id || (a.uri ? a.uri.replace('spotify:artist:', '') : null);
