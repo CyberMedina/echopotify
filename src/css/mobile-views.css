@@ -853,6 +853,9 @@ body.layout-mobile .artist-tab-panel {
 body.layout-mobile .artist-inicio-grid {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
   gap: 24px;
   height: auto;
 }
@@ -899,15 +902,25 @@ body.layout-mobile .artist-more-tracks-btn {
 }
 
 body.layout-mobile .artist-albums-col {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow: visible;
 }
 
 body.layout-mobile .artist-albums-rail {
+  width: calc(100% + (var(--mobile-gutter) * 2));
   margin-left: calc(var(--mobile-gutter) * -1);
   margin-right: calc(var(--mobile-gutter) * -1);
   padding: 2px var(--mobile-gutter) 12px var(--mobile-gutter);
   gap: 14px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
   scroll-snap-type: x proximity;
+  scroll-padding-left: var(--mobile-gutter);
 }
 
 body.layout-mobile .artist-album-card,
