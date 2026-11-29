@@ -206,6 +206,7 @@
   overflow-y: hidden;
   padding: 4px 0 10px 0;
   scroll-behavior: smooth;
+  scroll-snap-type: x proximity;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
 }
@@ -513,6 +514,7 @@
   padding-bottom: 12px;
   padding-top: 4px;
   scroll-behavior: smooth;
+  scroll-snap-type: x proximity;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -821,9 +823,10 @@
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  border: none;
+  border: 1px solid rgba(255, 255, 255, 0.16);
   background: var(--album-circle-bg);
   color: var(--album-circle-fg);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1021,14 +1024,14 @@
 
 .artist-hero-logo {
   display: block;
-  max-height: 54px;
-  max-width: 300px;
+  max-height: 76px;
+  max-width: 440px;
   width: auto;
   height: auto;
   object-fit: contain;
   object-position: left center;
-  margin: 2px 0 4px 0;
-  filter: drop-shadow(0 4px 16px rgba(0, 0, 0, 0.42));
+  margin: 2px 0 6px 0;
+  filter: drop-shadow(0 6px 22px rgba(0, 0, 0, 0.52));
   opacity: 0;
   transition: opacity 0.28s ease;
 }
@@ -1078,9 +1081,10 @@
   width: 50px;
   height: 50px;
   border-radius: 50%;
-  border: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   background: var(--album-circle-bg);
   color: var(--album-circle-fg);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.14);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1239,14 +1243,18 @@ body.artist-view-active .ambient-bg {
 }
 
 body.artist-view-active .mini-player-v1 {
-  top: 110px;
-  bottom: auto;
+  top: auto;
+  bottom: 22px;
   right: 48px;
-  width: 384px;
-  background: rgba(14, 18, 16, 0.72);
-  border-color: rgba(255, 255, 255, 0.16);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+  width: 396px;
+  background: rgba(18, 22, 26, 0.78);
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   color: #ffffff;
+}
+
+body.album-view-active:not(.layout-mobile) .mini-player-v1 {
+  bottom: 22px;
 }
 
 body.artist-view-active .mini-player-title {
@@ -1262,80 +1270,130 @@ body.artist-view-active .mini-ctrl-btn {
 }
 
 /* ==========================================================================
-   SCREEN 2B: ARTIST VIEW (ECHO SHOW LANDSCAPE - CLEAN TINT, INDEPENDENT SCROLL)
+   SCREEN 2B: ARTIST VIEW (ECHO SHOW LANDSCAPE — IPADOS/TVOS WIDESCREEN HERO)
    ========================================================================== */
 #view-artist {
   background: transparent;
-  overflow: hidden;
-  /* Screen remains fixed: NO full-page scroll */
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
   height: 100%;
-  padding: 18px 48px 0 48px;
-  display: flex;
-  flex-direction: column;
+  padding: 0 0 112px 0;
+  display: block;
+  scrollbar-width: none;
 }
 
 #view-artist::-webkit-scrollbar {
   display: none;
 }
 
-/* Top Navigation Bar: Clean transparent (No dark strips) */
+/* Sticky Floating Liquid Glass Top Navigation Bar over Widescreen Hero */
 .artist-top-bar {
+  position: sticky;
+  top: 18px;
+  height: 0;
+  overflow: visible;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  padding: 0;
-  margin-bottom: 10px;
+  padding: 0 36px;
+  margin-bottom: 0;
   background: transparent;
-  flex-shrink: 0;
+  z-index: 25;
+  pointer-events: none;
 }
 
 .artist-nav-btn {
-  width: 48px;
-  height: 48px;
+  pointer-events: auto;
+  width: 46px;
+  height: 46px;
   border-radius: 50%;
-  border: none;
-  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(16, 18, 22, 0.42);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18);
   color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  transition: background 0.15s ease, transform 0.12s ease;
 }
 
 .artist-nav-btn:hover {
-  background: rgba(255, 255, 255, 0.26);
+  background: rgba(24, 28, 34, 0.62);
 }
 
 .artist-nav-btn:active {
   transform: scale(0.93);
 }
 
-/* Artist Hero Section */
+/* Widescreen Full-Bleed Artist Hero Banner (16:9 Video + PNG Logo + Dynamic Melt) */
 .artist-hero-row {
+  position: relative;
   display: flex;
-  align-items: center;
-  gap: 22px;
-  margin-bottom: 12px;
-  padding-right: 404px;
-  flex-shrink: 0;
+  align-items: flex-end;
+  width: 100%;
+  height: 332px;
+  margin-bottom: 18px;
+  padding: 0 48px 22px 48px;
+  box-sizing: border-box;
+}
+
+body.phone-landscape .artist-hero-row {
+  height: 274px;
+  padding-bottom: 18px;
 }
 
 .artist-hero-media {
-  position: relative;
-  width: 136px;
-  height: 136px;
-  border-radius: 20px;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
   overflow: hidden;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
-  flex-shrink: 0;
-  background: rgba(255, 255, 255, 0.05);
+  box-shadow: none;
+  background: rgba(255, 255, 255, 0.04);
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000000 0%,
+    #000000 54%,
+    rgba(0, 0, 0, 0.84) 72%,
+    rgba(0, 0, 0, 0.28) 89%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000000 0%,
+    #000000 54%,
+    rgba(0, 0, 0, 0.84) 72%,
+    rgba(0, 0, 0, 0.28) 89%,
+    transparent 100%
+  );
+}
+
+.artist-hero-media::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.16) 0%,
+    rgba(0, 0, 0, 0.04) 38%,
+    rgba(0, 0, 0, 0.42) 78%,
+    rgba(0, 0, 0, 0.62) 100%
+  );
 }
 
 .artist-hero-avatar {
   width: 100%;
   height: 100%;
-  border-radius: inherit;
+  border-radius: 0;
   object-fit: cover;
+  object-position: center 22%;
   display: block;
 }
 
@@ -1345,10 +1403,12 @@ body.artist-view-active .mini-ctrl-btn {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: inherit;
+  object-position: center 24%;
+  border-radius: 0;
+  z-index: 1;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.45s ease;
+  transition: opacity 0.48s ease;
 }
 
 .artist-hero-video.is-ready {
@@ -1356,46 +1416,53 @@ body.artist-view-active .mini-ctrl-btn {
 }
 
 .artist-hero-info {
+  position: relative;
+  z-index: 6;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-end;
+  align-items: flex-start;
   gap: 4px;
   min-width: 0;
+  max-width: 680px;
 }
 
 .artist-verified-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
-  color: #ffffff;
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.42);
 }
 
 .artist-verified-pill svg {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
   flex-shrink: 0;
 }
 
 .artist-hero-title {
-  font-size: 38px;
+  font-size: 46px;
   font-weight: 900;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.032em;
   color: #ffffff;
-  line-height: 1.08;
+  line-height: 1.04;
   margin: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 740px;
+  max-width: 760px;
+  text-shadow: 0 4px 22px rgba(0, 0, 0, 0.42);
 }
 
 .artist-hero-listeners {
-  font-size: 15px;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.78);
-  margin-bottom: 6px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.84);
+  margin-bottom: 8px;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.36);
 }
 
 .artist-hero-actions {
@@ -1409,8 +1476,8 @@ body.artist-view-active .mini-ctrl-btn {
   height: 46px;
   padding: 0 28px;
   border-radius: 999px;
-  background: #ffffff;
-  color: var(--album-play-fg, #08110c);
+  background: var(--artist-play-bg, #ffffff);
+  color: var(--artist-play-fg, #0a0b0d);
   border: none;
   font-size: 15.5px;
   font-weight: 800;
@@ -1418,8 +1485,8 @@ body.artist-view-active .mini-ctrl-btn {
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
-  transition: transform 0.15s ease, background 0.2s ease;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+  transition: transform 0.15s ease, background 0.28s ease, color 0.28s ease;
 }
 
 .btn-artist-play svg {
@@ -1439,13 +1506,17 @@ body.artist-view-active .mini-ctrl-btn {
   width: 46px;
   height: 46px;
   border-radius: 50%;
-  border: none;
-  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  transition: background 0.15s ease, transform 0.12s ease;
 }
 
 .btn-artist-circle svg {
@@ -1461,16 +1532,15 @@ body.artist-view-active .mini-ctrl-btn {
   transform: scale(0.93);
 }
 
-/* Tabs Bar: Clean transparent (No dark background) */
+/* Tabs Bar: Clean transparent aligned with content gutter */
 .artist-tabs-bar {
   display: flex;
   align-items: center;
   gap: 28px;
   padding: 0 0 8px 0;
-  margin-bottom: 12px;
+  margin: 0 48px 16px 48px;
   background: transparent;
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-  flex-shrink: 0;
 }
 
 .artist-tab {
@@ -1508,8 +1578,7 @@ body.artist-view-active .mini-ctrl-btn {
 /* Tab Panels */
 .artist-tab-panel {
   display: none;
-  flex: 1;
-  min-height: 0;
+  padding: 0 48px;
 }
 
 .artist-tab-panel.active {
@@ -1523,9 +1592,6 @@ body.artist-view-active .mini-ctrl-btn {
   grid-template-columns: 450px 1fr;
   gap: 36px;
   align-items: start;
-  flex: 1;
-  min-height: 0;
-  height: 100%;
 }
 
 .artist-col-heading {
@@ -1537,28 +1603,19 @@ body.artist-view-active .mini-ctrl-btn {
   flex-shrink: 0;
 }
 
-/* Left Column: Populares with INDEPENDENT SCROLL */
+/* Left Column: Populares flowing naturally with vertical page scroll */
 .artist-populares-col {
   display: flex;
   flex-direction: column;
-  min-height: 0;
-  height: 100%;
-  max-height: calc(var(--viewport-h) - 278px);
+  min-width: 0;
 }
 
 .artist-tracklist {
-  flex: 1;
-  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-  padding-right: 6px;
-  padding-bottom: 28px;
-  /* Mini-player docked in artist header; clean bottom breathing room */
+  padding-right: 4px;
+  padding-bottom: 12px;
 }
 
 .artist-tracklist::-webkit-scrollbar {
@@ -1614,8 +1671,10 @@ body.artist-view-active .mini-ctrl-btn {
 
 .artist-track-info {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
   min-width: 0;
   overflow: hidden;
 }
@@ -1704,10 +1763,10 @@ body.artist-view-active .mini-ctrl-btn {
   gap: 16px;
   overflow-x: auto;
   overflow-y: hidden;
+  scroll-snap-type: x proximity;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
-  padding-bottom: 108px;
-  /* clearance for bottom dock */
+  padding-bottom: 24px;
 }
 
 .artist-albums-rail::-webkit-scrollbar {
@@ -1833,10 +1892,7 @@ body.artist-view-active .mini-ctrl-btn {
   grid-template-columns: 310px 1fr;
   gap: 24px;
   align-items: start;
-  overflow-y: auto;
-  scrollbar-width: none;
-  max-height: calc(var(--viewport-h) - 278px);
-  padding-bottom: 108px;
+  padding-bottom: 24px;
 }
 
 .artist-info-card {
@@ -2882,10 +2938,104 @@ body.album-dark-active .mini-like-btn.liked {
 }
 
 /* ==========================================================================
-   ARTIST LOGO SKELETON, LATEST RELEASE BASE & DEDICATED EDITORIAL NOTES SHEET
+   ARTIST LOGO SKELETON, LATEST RELEASE GLASS CARD & DEDICATED EDITORIAL SHEET
    ========================================================================== */
 .artist-latest-release-wrap {
+  display: block;
+  margin: 0 0 20px 0;
+  max-width: 450px;
+}
+
+.artist-latest-release-wrap.hidden {
   display: none;
+}
+
+.artist-latest-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px 10px 10px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.11);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.16s ease;
+}
+
+.artist-latest-card:hover {
+  background: rgba(255, 255, 255, 0.16);
+  transform: translateY(-2px);
+}
+
+.artist-latest-card:active {
+  transform: scale(0.985);
+}
+
+.artist-latest-cover-wrap,
+.artist-latest-card.is-skeleton .artist-latest-cover {
+  width: 72px;
+  height: 72px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.30);
+}
+
+.artist-latest-cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.artist-latest-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+
+.artist-latest-date {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.64);
+}
+
+.artist-latest-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.22;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.artist-latest-sub {
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.68);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.artist-latest-action {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .artist-track-title-row {
@@ -2893,10 +3043,18 @@ body.album-dark-active .mini-like-btn.liked {
   align-items: center;
   gap: 6px;
   min-width: 0;
+  max-width: 100%;
 }
 
 .artist-track-album-sub {
-  display: none;
+  display: block;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.56);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .artist-hero-logo-skeleton {

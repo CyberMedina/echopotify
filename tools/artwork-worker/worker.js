@@ -137,7 +137,7 @@ async function extractDirectH264Mp4(masterM3u8Url) {
   if (variants.length === 0) return null;
 
   variants.sort((a, b) => b.w - a.w);
-  const chosen = variants.find((v) => v.w <= 1080) || variants[variants.length - 1];
+  const chosen = variants.find((v) => v.w <= 1280 && v.h <= 1440) || variants[variants.length - 1];
 
   const subRes = await fetch(chosen.url);
   if (!subRes.ok) return null;
@@ -166,14 +166,14 @@ async function resolveFromAppleUrl(pageUrl) {
   let tall = null;
   let wide = null;
 
-  for (const masterUrl of m3u8Matches.slice(0, 5)) {
+  for (const masterUrl of m3u8Matches.slice(0, 10)) {
     try {
       const info = await extractDirectH264Mp4(masterUrl);
       if (!info) continue;
       if (info.height > info.width && !tall) tall = info;
       else if (info.width === info.height && !square) square = info;
       else if (info.width > info.height && !wide) wide = info;
-      if (tall && square) break;
+      if (tall && square && wide) break;
     } catch (_) {}
   }
 
@@ -276,7 +276,7 @@ export default {
     // Route 2: Apple Music Album/Artist Motion Artwork + Metadata (7-day Edge cache)
     const cleanTarget = targetUrl.split('?')[0];
     const cacheKeyUrl = new URL(reqUrl.origin);
-    cacheKeyUrl.searchParams.set('v', '6');
+    cacheKeyUrl.searchParams.set('v', '7');
     cacheKeyUrl.searchParams.set('u', cleanTarget);
     const cacheKey = new Request(cacheKeyUrl.toString(), { method: 'GET' });
 

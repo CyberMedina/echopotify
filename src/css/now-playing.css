@@ -8,10 +8,12 @@
   z-index: 20;
   width: 416px;
   height: 68px;
-  border-radius: 18px;
+  border-radius: 20px;
   background: var(--glass-miniplayer);
   border: 1px solid rgba(255, 255, 255, 0.72);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.14);
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.58);
   padding: 0 12px 0 10px;
   display: flex;
   align-items: center;
@@ -119,7 +121,9 @@
   border-radius: var(--radius-pill);
   background: var(--glass-dock);
   border: 1px solid rgba(255, 255, 255, 0.72);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.12);
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.58);
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   padding: 6px 12px;
@@ -235,6 +239,46 @@ body.np-fully-open .now-playing-overlay {
 .np-lava-blob {
   display: none !important;
   animation: none !important;
+}
+
+/* 0-Blur GPU-Safe Rotating Liquid Mesh for Landscape / Echo Show Lyrics Mode
+   Uses pre-softened 12x12 canvas texture (hardware bilinear upscaling = 0 live blur shader cost) */
+@keyframes echoMeshSpinZeroBlur {
+  0% {
+    transform: rotate(0deg) scale(1.08) translateZ(0);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.14) translateZ(0);
+  }
+  100% {
+    transform: rotate(360deg) scale(1.08) translateZ(0);
+  }
+}
+
+body:not(.layout-mobile) .now-playing-overlay.np-mode-lyrics .np-lava-blob.blob-1 {
+  display: block !important;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 210%;
+  height: 210%;
+  margin-top: -105%;
+  margin-left: -105%;
+  border-radius: 0;
+  z-index: 1;
+  opacity: 0.72;
+  background-image: var(--np-mesh-img);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  pointer-events: none;
+  will-change: transform;
+  animation: echoMeshSpinZeroBlur 48s linear infinite !important;
+  animation-play-state: paused !important;
+}
+
+body:not(.layout-mobile) .now-playing-overlay.open.is-playing.np-mode-lyrics .np-lava-blob.blob-1 {
+  animation-play-state: running !important;
 }
 
 /* Organic orbital wave motions scaled to 320x200 coordinate space (no rotation needed for circular radial gradients) */
@@ -745,6 +789,77 @@ body.np-fully-open .now-playing-overlay {
   opacity: 0;
   transform: translate3d(70px, 0, 0);
   pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+   LANDSCAPE CINEMA MODE (Centered Now Playing + 16:9 Wide Motion Artwork)
+   Activates automatically only when Apple Music provides a real wideUrl
+   -------------------------------------------------------------------------- */
+body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion {
+  padding: 0;
+  align-items: flex-end;
+  justify-content: flex-start;
+}
+
+body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-left-player {
+  position: static;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  padding: 0 56px 38px 56px;
+  box-sizing: border-box;
+  transform: none;
+  animation: none;
+}
+
+body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-cover-stage.has-wide-motion {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+  z-index: 1;
+  transform: scale(1) translateZ(0);
+}
+
+body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-cover-stage.has-wide-motion::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    rgba(8, 10, 14, 0.86) 0%,
+    rgba(8, 10, 14, 0.44) 36%,
+    rgba(8, 10, 14, 0.08) 68%,
+    rgba(8, 10, 14, 0.24) 100%
+  );
+}
+
+body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-cover-stage.has-wide-motion::after {
+  display: none;
+}
+
+body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-cover-stage.has-wide-motion.is-paused {
+  transform: scale(1) translateZ(0);
+  box-shadow: none;
+}
+
+body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-cover-stage.has-wide-motion.is-paused .np-cover-art,
+body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-cover-stage.has-wide-motion.is-paused .np-cover-video {
+  filter: brightness(0.84) saturate(0.92);
+}
+
+body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-controls-stack {
+  position: relative;
+  z-index: 6;
+  width: min(560px, calc(100% - 140px));
 }
 
 .np-meta-row {

@@ -9,9 +9,9 @@
 
 const MotionArtwork = (() => {
   const WORKER_URL = 'https://spotiecho-artwork.medinajhonatan02.workers.dev';
-  const STORAGE_KEY = 'sp_motion_artwork_cache_v7';
+  const STORAGE_KEY = 'sp_motion_artwork_cache_v8';
   const LOGO_STORAGE_KEY = 'sp_artist_logo_cache_v1';
-  const ARTIST_VIDEO_STORAGE_KEY = 'sp_artist_video_cache_v1';
+  const ARTIST_VIDEO_STORAGE_KEY = 'sp_artist_video_cache_v2';
   const HIT_TTL_MS = 7 * 24 * 60 * 60 * 1000;    // 7 days
   const MISS_TTL_MS = 6 * 60 * 60 * 1000;        // 6 hours
   const LOGO_HIT_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
@@ -262,6 +262,7 @@ const MotionArtwork = (() => {
           hasMotion: false,
           tallUrl: null,
           squareUrl: null,
+          wideUrl: null,
           audioBadges: null,
           editorialNote: null,
           colors: null
@@ -275,10 +276,11 @@ const MotionArtwork = (() => {
             if (!entry.audioBadges && json.audioBadges) entry.audioBadges = json.audioBadges;
             if (!entry.editorialNote && json.editorialNote) entry.editorialNote = json.editorialNote;
             if (!entry.colors && json.colors && json.colors.bgColor) entry.colors = json.colors;
-            if (json.hasMotion && (json.tallUrl || json.squareUrl)) {
+            if (json.hasMotion && (json.tallUrl || json.squareUrl || json.wideUrl)) {
               entry.hasMotion = true;
               entry.tallUrl = json.tallUrl || null;
               entry.squareUrl = json.squareUrl || null;
+              entry.wideUrl = json.wideUrl || null;
               break;
             }
           }
@@ -302,27 +304,52 @@ const MotionArtwork = (() => {
     return typeof state !== 'undefined' && state.motionArtworkEnabled !== false;
   }
 
-  function pickVariantUrl(data, preferTall) {
+  function pickVariantUrl(data, mode) {
     if (!data || !data.hasMotion) return null;
-    return preferTall ? (data.tallUrl || data.squareUrl) : (data.squareUrl || data.tallUrl);
+    if (mode === true || mode === 'tall') {
+      return data.tallUrl || data.squareUrl || data.wideUrl || null;
+    }
+    if (mode === 'wide') {
+      return data.wideUrl || data.squareUrl || data.tallUrl || null;
+    }
+    return data.squareUrl || data.wideUrl || data.tallUrl || null;
   }
 
-  function setStageMotionFlag(videoEl, active) {
+  function setStageMotionFlag(videoEl, active, variantKind = '') {
     if (!videoEl) return;
+    const isActive = Boolean(active);
+    const isWide = isActive && variantKind === 'wide';
     if (videoEl.id === 'npCoverVideo') {
       const stage = document.getElementById('npCoverStage');
       const grid = document.querySelector('.np-main-grid');
-      if (stage) stage.classList.toggle('has-motion-artwork', Boolean(active));
-      if (grid) grid.classList.toggle('has-motion-artwork', Boolean(active));
+      if (stage) {
+        stage.classList.toggle('has-motion-artwork', isActive);
+        stage.classList.toggle('has-wide-motion', isWide);
+      }
+      if (grid) {
+        grid.classList.toggle('has-motion-artwork', isActive);
+        grid.classList.toggle('has-wide-motion', isWide);
+      }
     } else if (videoEl.id === 'albumHeroVideo') {
       const media = videoEl.closest('.album-hero-media');
       const view = document.getElementById('view-album');
-      if (media) media.classList.toggle('has-motion-artwork', Boolean(active));
-      if (view) view.classList.toggle('has-motion-artwork', Boolean(active));
+      if (media) media.classList.toggle('has-motion-artwork', isActive);
+      if (view) view.classList.toggle('has-motion-artwork', isActive);
+    } else if (videoEl.id === 'artistHeroVideo') {
+      const media = videoEl.closest('.artist-hero-media');
+      const view = document.getElementById('view-artist');
+      if (media) {
+        media.classList.toggle('has-motion-artwork', isActive);
+        media.classList.toggle('has-wide-motion', isWide);
+      }
+      if (view) {
+        view.classList.toggle('has-motion-artwork', isActive);
+        view.classList.toggle('has-wide-motion', isWide);
+      }
     }
   }
 
-  function bindVideoSource(videoEl, mp4Url, shouldPlayFn) {
+  function bindVideoSource(videoEl, mp4Url, shouldPlayFn, variantKind = '') {
     if (!videoEl) return;
     if (!mp4Url) {
       clearVideo(videoEl);
@@ -330,11 +357,12 @@ const MotionArtwork = (() => {
     }
 
     const wantPlay = typeof shouldPlayFn === 'function' ? Boolean(shouldPlayFn()) : Boolean(shouldPlayFn);
+    videoEl.dataset.variantKind = variantKind || '';
 
     if (videoEl.dataset.activeSrc === mp4Url) {
       if (videoEl.readyState >= 2) {
         videoEl.classList.add('is-ready');
-        setStageMotionFlag(videoEl, true);
+        setStageMotionFlag(videoEl, true, variantKind);
       }
       if (wantPlay) {
         videoEl.play().catch(() => { });
@@ -345,7 +373,7 @@ const MotionArtwork = (() => {
     }
 
     videoEl.classList.remove('is-ready');
-    setStageMotionFlag(videoEl, false);
+    setStageMotionFlag(videoEl, false, '');
     videoEl.dataset.activeSrc = mp4Url;
     videoEl.muted = true;
     videoEl.defaultMuted = true;
@@ -358,7 +386,7 @@ const MotionArtwork = (() => {
     const onReady = () => {
       if (videoEl.dataset.activeSrc !== mp4Url) return;
       videoEl.classList.add('is-ready');
-      setStageMotionFlag(videoEl, true);
+      setStageMotionFlag(videoEl, true, videoEl.dataset.variantKind || '');
       const playNow = typeof shouldPlayFn === 'function' ? Boolean(shouldPlayFn()) : Boolean(shouldPlayFn);
       if (playNow) {
         videoEl.play().catch(() => { });
@@ -526,9 +554,12 @@ const MotionArtwork = (() => {
     }
 
     if (npCurrentData && npCurrentData.hasMotion) {
-      const preferTall = (typeof Viewport !== 'undefined' && Viewport.isMobilePortrait());
-      const url = pickVariantUrl(npCurrentData, preferTall);
-      bindVideoSource(videoEl, url, shouldNowPlayingPlay);
+      const isMobilePortrait = (typeof Viewport !== 'undefined' && Viewport.isMobilePortrait());
+      const isCenteredLandscape = !isMobilePortrait && typeof state !== 'undefined' && state.nowPlayingMode === 'centered';
+      const useWideCinema = Boolean(isCenteredLandscape && npCurrentData.wideUrl);
+      const mode = isMobilePortrait ? 'tall' : (useWideCinema ? 'wide' : 'square');
+      const url = pickVariantUrl(npCurrentData, mode);
+      bindVideoSource(videoEl, url, shouldNowPlayingPlay, useWideCinema ? 'wide' : mode);
     } else if (videoEl.dataset.activeSrc) {
       clearVideo(videoEl);
     }
@@ -765,8 +796,14 @@ const MotionArtwork = (() => {
     }
 
     if (artistVideoCurrentData && artistVideoCurrentData.hasMotion) {
-      const url = artistVideoCurrentData.squareUrl || artistVideoCurrentData.tallUrl || artistVideoCurrentData.wideUrl;
-      bindVideoSource(videoEl, url, shouldArtistVideoPlay);
+      const isMobilePortrait = (typeof Viewport !== 'undefined' && Viewport.isMobilePortrait());
+      const url = isMobilePortrait
+        ? (artistVideoCurrentData.tallUrl || artistVideoCurrentData.squareUrl || artistVideoCurrentData.wideUrl)
+        : (artistVideoCurrentData.wideUrl || artistVideoCurrentData.squareUrl || artistVideoCurrentData.tallUrl);
+      const variantKind = (!isMobilePortrait && artistVideoCurrentData.wideUrl && url === artistVideoCurrentData.wideUrl)
+        ? 'wide'
+        : (isMobilePortrait ? 'tall' : 'square');
+      bindVideoSource(videoEl, url, shouldArtistVideoPlay, variantKind);
     } else {
       clearVideo(videoEl);
     }

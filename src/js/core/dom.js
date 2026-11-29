@@ -134,6 +134,7 @@ function cssColorToHex(raw) {
 // Syncs Android/iOS PWA status bar (<meta name="theme-color">), seamless top-edge fade (--status-bar-color)
 // and edge-to-edge bottom navigation bar color
 function syncSystemBarsColor() {
+  if (typeof getComputedStyle !== 'function') return;
   const isDark = document.body && document.body.classList.contains('theme-dark');
   const rootStyle = getComputedStyle(document.documentElement);
   let topColor = isDark ? '#0f1217' : '#c4d4dd';
