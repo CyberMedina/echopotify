@@ -1,0 +1,803 @@
+/* ==========================================================================
+   MOBILE VIEWS LAYER — Apple Music iOS Portrait (< 600px)
+   Covers: Login, Home, Search, Library, Album/Playlist Detail, Artist Detail
+   Strictly scoped under body.layout-mobile (Zero impact on Echo Show / Landscape)
+   ========================================================================== */
+
+/* ==========================================================================
+   VIEW 0: LOGIN LANDING (Mobile Portrait)
+   ========================================================================== */
+body.layout-mobile .login-landing-view {
+  padding:
+    calc(var(--safe-top) + 28px)
+    calc(20px + var(--safe-right))
+    calc(var(--safe-bottom) + 28px)
+    calc(20px + var(--safe-left));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+body.layout-mobile .landing-content {
+  width: 100%;
+  max-width: 390px;
+  gap: 14px;
+}
+
+body.layout-mobile .landing-title {
+  font-size: 30px;
+  line-height: 1.1;
+}
+
+body.layout-mobile .landing-subtitle {
+  font-size: 14.5px;
+  line-height: 1.4;
+}
+
+body.layout-mobile .landing-card-glass {
+  width: 100%;
+  padding: 22px 18px;
+  border-radius: 24px;
+}
+
+body.layout-mobile .btn-spotify-landing {
+  width: 100%;
+  min-height: 52px;
+  font-size: 16px;
+}
+
+/* ==========================================================================
+   VIEW 1: HOME — Apple Music iOS Personalized Feed
+   ========================================================================== */
+body.layout-mobile .home-top-header {
+  margin-bottom: 12px;
+}
+
+body.layout-mobile .home-header-titles {
+  padding-right: 10px;
+}
+
+body.layout-mobile .home-sections-stack {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+body.layout-mobile .home-filter-pills {
+  width: calc(100% + (var(--mobile-gutter) * 2));
+  margin: 0 calc(var(--mobile-gutter) * -1) 16px calc(var(--mobile-gutter) * -1);
+  padding: 0 var(--mobile-gutter) 4px var(--mobile-gutter);
+  gap: 8px;
+}
+
+body.layout-mobile .home-filter-pill {
+  height: 38px;
+  min-height: 38px;
+  padding: 0 15px;
+  font-size: 13.5px;
+}
+
+/* Section 1: Quick Access -> 2-Column Compact Grid */
+body.layout-mobile .quick-access-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+body.layout-mobile .quick-tile,
+body.layout-mobile .skeleton-quick-tile {
+  height: 56px;
+  border-radius: 12px;
+  padding: 0 8px 0 0;
+}
+
+body.layout-mobile .quick-tile-cover,
+body.layout-mobile .skeleton-quick-cover {
+  width: 56px;
+  height: 56px;
+}
+
+body.layout-mobile .quick-tile-meta,
+body.layout-mobile .skeleton-quick-meta {
+  padding: 0 6px 0 10px;
+}
+
+body.layout-mobile .quick-tile-title {
+  font-size: 13.5px;
+}
+
+body.layout-mobile .quick-tile-sub {
+  font-size: 11.5px;
+}
+
+body.layout-mobile .quick-tile-play,
+body.layout-mobile .skeleton-quick-btn {
+  display: none;
+}
+
+/* Section 2: Dynamic Mixes & Stations -> Edge-to-Edge Horizontal Snap Rail */
+body.layout-mobile .mixes-scroll-row {
+  width: calc(100% + (var(--mobile-gutter) * 2));
+  margin-left: calc(var(--mobile-gutter) * -1);
+  margin-right: calc(var(--mobile-gutter) * -1);
+  padding: 4px var(--mobile-gutter) 10px var(--mobile-gutter);
+  gap: 12px;
+  scroll-snap-type: x proximity;
+  scroll-padding-left: var(--mobile-gutter);
+}
+
+body.layout-mobile .mix-card,
+body.layout-mobile .skeleton-mix-card {
+  flex: 0 0 min(312px, 84vw);
+  width: min(312px, 84vw);
+  height: 98px;
+  border-radius: 18px;
+  padding: 0 12px;
+  gap: 12px;
+  scroll-snap-align: start;
+}
+
+body.layout-mobile .mix-card-art-wrap,
+body.layout-mobile .mix-card-collage {
+  width: 72px;
+  height: 72px;
+  border-radius: 12px;
+}
+
+body.layout-mobile .mix-card-title {
+  font-size: 15.5px;
+}
+
+body.layout-mobile .mix-card-sub {
+  font-size: 12.5px;
+}
+
+body.layout-mobile .mix-card-play {
+  width: 44px;
+  height: 44px;
+}
+
+/* Section 3: Quick Picks -> Single-Column Clean Track List */
+body.layout-mobile .quick-picks-grid {
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  max-width: 100%;
+  gap: 8px;
+}
+
+body.layout-mobile .quick-pick-row,
+body.layout-mobile .skeleton-pick-row {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: 60px;
+  border-radius: 13px;
+  padding: 0 10px 0 8px;
+  gap: 12px;
+}
+
+body.layout-mobile .quick-pick-title {
+  font-size: 14.5px;
+}
+
+body.layout-mobile .quick-pick-artist {
+  font-size: 12.5px;
+}
+
+/* Section 4-8: Horizontal Card & Artist Rails (~2.2 visible cards, Apple Music iOS) */
+body.layout-mobile .cards-scroll-row {
+  width: calc(100% + (var(--mobile-gutter) * 2));
+  margin-left: calc(var(--mobile-gutter) * -1);
+  margin-right: calc(var(--mobile-gutter) * -1);
+  padding: 4px var(--mobile-gutter) 12px var(--mobile-gutter);
+  gap: 14px;
+  scroll-snap-type: x proximity;
+  scroll-padding-left: var(--mobile-gutter);
+}
+
+body.layout-mobile .cards-scroll-row .media-card,
+body.layout-mobile .cards-scroll-row .skeleton-card {
+  flex: 0 0 152px;
+  width: 152px;
+  min-width: 152px;
+  max-width: 152px;
+  scroll-snap-align: start;
+}
+
+body.layout-mobile .cards-scroll-row .artist-card,
+body.layout-mobile .cards-scroll-row .skeleton-artist-card {
+  flex: 0 0 132px;
+  width: 132px;
+  min-width: 132px;
+  max-width: 132px;
+  scroll-snap-align: start;
+}
+
+body.layout-mobile .media-card-title,
+body.layout-mobile .artist-card-name {
+  font-size: 14px;
+}
+
+body.layout-mobile .media-card-subtitle,
+body.layout-mobile .artist-card-meta {
+  font-size: 12.5px;
+}
+
+body.layout-mobile .grid-4-cols,
+body.layout-mobile .grid-5-cols {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+/* ==========================================================================
+   VIEW 3: SEARCH — Sticky Translucent Search Bar + Mobile Grids
+   ========================================================================== */
+body.layout-mobile #view-search,
+body.layout-mobile #view-library {
+  padding-top: 0;
+}
+
+body.layout-mobile #view-search > .top-header,
+body.layout-mobile #view-library > .top-header {
+  padding-top: calc(var(--safe-top) + 14px);
+}
+
+body.layout-mobile .search-sticky-header,
+body.layout-mobile .library-sticky-header {
+  margin: -8px calc(var(--mobile-gutter) * -1) 14px calc(var(--mobile-gutter) * -1);
+  padding: calc(var(--safe-top) + 8px) var(--mobile-gutter) 10px var(--mobile-gutter);
+}
+
+body.layout-mobile .search-sticky-header:not(.is-stuck),
+body.layout-mobile .library-sticky-header:not(.is-stuck) {
+  padding-top: 8px;
+}
+
+body.layout-mobile #view-search .search-section > .search-sub-heading,
+body.layout-mobile #searchBrowseState .section-header {
+  margin-left: calc(var(--mobile-gutter) * -1);
+  margin-right: calc(var(--mobile-gutter) * -1);
+  padding: 8px var(--mobile-gutter) 10px var(--mobile-gutter);
+}
+
+body.layout-mobile .search-bar-wrap {
+  height: 48px;
+  padding: 0 14px;
+  gap: 10px;
+}
+
+body.layout-mobile .search-input {
+  font-size: 16px; /* Prevents iOS Safari auto-zoom on focus */
+}
+
+body.layout-mobile .search-clear-btn {
+  width: 34px;
+  height: 34px;
+}
+
+body.layout-mobile .search-filter-pills {
+  margin-top: 10px;
+  gap: 6px;
+}
+
+body.layout-mobile .search-filter-pill {
+  height: 36px;
+  padding: 0 14px;
+  font-size: 13.5px;
+}
+
+body.layout-mobile .recent-chips-row {
+  gap: 8px;
+}
+
+body.layout-mobile .recent-chip {
+  height: 44px;
+  padding: 4px 12px 4px 6px;
+}
+
+body.layout-mobile .chip-avatar {
+  width: 32px;
+  height: 32px;
+}
+
+body.layout-mobile .chip-label {
+  font-size: 13.5px;
+}
+
+/* Browse Categories -> 2x2 Grid */
+body.layout-mobile .category-grid-4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+body.layout-mobile .category-card {
+  height: 82px;
+  border-radius: 16px;
+  padding: 0 12px;
+  gap: 10px;
+}
+
+body.layout-mobile .cat-icon-circle {
+  width: 38px;
+  height: 38px;
+}
+
+body.layout-mobile .cat-title {
+  font-size: 14.5px;
+}
+
+body.layout-mobile .cat-sub {
+  font-size: 11.5px;
+}
+
+/* Search Live Results -> Single Column Stack */
+body.layout-mobile .search-top-grid {
+  grid-template-columns: 1fr;
+  gap: 18px;
+  margin-bottom: 20px;
+}
+
+body.layout-mobile .search-top-result-card {
+  min-height: 168px;
+  padding: 16px;
+  border-radius: 18px;
+}
+
+body.layout-mobile .search-top-art {
+  width: 76px;
+  height: 76px;
+}
+
+body.layout-mobile .search-top-title {
+  font-size: 20px;
+  margin-top: 10px;
+}
+
+/* ==========================================================================
+   VIEW 4: LIBRARY — Stacked Toolbar + 2-Column Apple Music Grid
+   ========================================================================== */
+body.layout-mobile .library-toolbar {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+body.layout-mobile .library-toolbar.library-sticky-header {
+  margin: -8px calc(var(--mobile-gutter) * -1) 14px calc(var(--mobile-gutter) * -1);
+  padding: 8px var(--mobile-gutter) 10px var(--mobile-gutter);
+}
+
+body.layout-mobile .library-toolbar.library-sticky-header.is-stuck {
+  padding-top: calc(var(--safe-top) + 8px);
+}
+
+body.layout-mobile .segmented-control {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 3px;
+  gap: 2px;
+}
+
+body.layout-mobile .seg-btn {
+  height: 38px;
+  padding: 0 6px;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.layout-mobile .library-tools-right {
+  justify-content: space-between;
+  gap: 10px;
+}
+
+body.layout-mobile .lib-icon-btn {
+  width: 44px;
+  height: 44px;
+}
+
+body.layout-mobile .lib-sort-pill {
+  height: 44px;
+  padding: 0 14px;
+  font-size: 13.5px;
+  flex: 1;
+  justify-content: space-between;
+}
+
+body.layout-mobile .grid-6-cols {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 14px;
+  row-gap: 18px;
+}
+
+@media (min-width: 480px) {
+  body.layout-mobile .grid-6-cols {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* ==========================================================================
+   VIEW 2: ALBUM / PLAYLIST DETAIL — Apple Music iOS 26 Full-Bleed Immersion
+   ========================================================================== */
+body.layout-mobile #view-album {
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 0 calc(max(12px, var(--safe-bottom)) + var(--mobile-mini-h) + 28px) 0;
+}
+
+body.layout-mobile .album-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: auto;
+}
+
+body.layout-mobile .album-left-col {
+  width: 100%;
+  padding: 0;
+  align-items: center;
+  text-align: center;
+  position: relative;
+}
+
+/* Floating Liquid Glass Back Button over Full-Bleed Artwork */
+body.layout-mobile .album-back-btn {
+  position: fixed;
+  top: calc(var(--safe-top) + 12px);
+  left: calc(16px + var(--safe-left));
+  z-index: 25;
+  width: 42px;
+  height: 42px;
+  margin: 0;
+  background: rgba(18, 20, 24, 0.36);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+}
+
+body.layout-mobile.album-light-active .album-back-btn {
+  background: rgba(255, 255, 255, 0.72);
+  color: #14171a;
+  border-color: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.10);
+}
+
+/* Hide fixed back button when Album view is not active */
+body.layout-mobile #view-album:not(.active) .album-back-btn {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Full-Bleed Edge-to-Edge Artwork with Seamless Bottom Melt */
+body.layout-mobile .album-hero-cover {
+  width: 100%;
+  height: min(104vw, 420px);
+  border-radius: 0;
+  margin: 0;
+  object-fit: cover;
+  object-position: center 22%;
+  box-shadow: none;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000000 0%,
+    #000000 52%,
+    rgba(0, 0, 0, 0.84) 70%,
+    rgba(0, 0, 0, 0.30) 86%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000000 0%,
+    #000000 52%,
+    rgba(0, 0, 0, 0.84) 70%,
+    rgba(0, 0, 0, 0.30) 86%,
+    transparent 100%
+  );
+}
+
+body.layout-mobile .album-hero-title {
+  position: relative;
+  z-index: 4;
+  width: 100%;
+  margin-top: -66px;
+  padding: 0 24px;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  text-align: center;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.24);
+}
+
+body.layout-mobile.album-light-active .album-hero-title {
+  text-shadow: none;
+}
+
+body.layout-mobile .album-hero-artist {
+  position: relative;
+  z-index: 4;
+  width: 100%;
+  padding: 0 24px;
+  font-size: 17px;
+  font-weight: 600;
+  text-align: center;
+  margin-top: 4px;
+}
+
+body.layout-mobile .album-hero-meta {
+  position: relative;
+  z-index: 4;
+  width: 100%;
+  padding: 0 24px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-align: center;
+  margin-top: 4px;
+  opacity: 0.82;
+}
+
+/* Symmetrical Apple Music iOS Action Row: [ Shuffle ]  [ ▶ Play ]  [ + ] */
+body.layout-mobile .album-actions-row {
+  position: relative;
+  z-index: 4;
+  width: 100%;
+  padding: 0 24px;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+body.layout-mobile #albumShuffleBtn {
+  order: 1;
+}
+
+body.layout-mobile #albumPlayAllBtn {
+  order: 2;
+  flex: 1;
+  max-width: 196px;
+  justify-content: center;
+  height: 48px;
+  padding: 0 24px;
+  font-size: 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.20);
+}
+
+body.layout-mobile .album-actions-row .btn-circle-action:not(#albumShuffleBtn) {
+  order: 3;
+}
+
+body.layout-mobile .btn-circle-action {
+  width: 48px;
+  height: 48px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+body.layout-mobile.album-light-active .btn-circle-action {
+  border-color: rgba(0, 0, 0, 0.06);
+}
+
+body.layout-mobile .album-tracklist {
+  height: auto;
+  overflow: visible;
+  padding: 8px calc(16px + var(--safe-right)) 12px calc(16px + var(--safe-left));
+}
+
+body.layout-mobile .track-row {
+  grid-template-columns: 30px minmax(0, 1fr) 40px 40px;
+  height: 52px;
+  padding: 0 4px;
+  border-radius: 10px;
+}
+
+body.layout-mobile .track-num-cell {
+  font-size: 13.5px;
+  font-weight: 500;
+  opacity: 0.68;
+}
+
+body.layout-mobile .track-name {
+  font-size: 15.5px;
+  font-weight: 500;
+}
+
+body.layout-mobile .track-row-like-btn,
+body.layout-mobile .track-more-btn {
+  width: 40px;
+  height: 40px;
+  opacity: 0.78;
+}
+
+/* ==========================================================================
+   VIEW 2B: ARTIST DETAIL — Vertical Hero + Stacked Populares & Álbumes Rail
+   ========================================================================== */
+body.layout-mobile #view-artist {
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  display: block;
+  height: 100%;
+  padding:
+    calc(var(--safe-top) + 12px)
+    calc(var(--mobile-gutter) + var(--safe-right))
+    var(--mobile-content-bottom)
+    calc(var(--mobile-gutter) + var(--safe-left));
+}
+
+body.layout-mobile .artist-top-bar {
+  margin-bottom: 14px;
+}
+
+body.layout-mobile .artist-nav-btn {
+  width: 44px;
+  height: 44px;
+}
+
+body.layout-mobile .artist-hero-row {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding-right: 0;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+body.layout-mobile .artist-hero-avatar {
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+}
+
+body.layout-mobile .artist-hero-info {
+  align-items: center;
+  width: 100%;
+}
+
+body.layout-mobile .artist-hero-title {
+  font-size: 30px;
+  max-width: 100%;
+  text-align: center;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+body.layout-mobile .artist-hero-listeners {
+  font-size: 13.5px;
+  margin-bottom: 10px;
+}
+
+body.layout-mobile .artist-hero-actions {
+  width: 100%;
+  justify-content: center;
+  gap: 10px;
+}
+
+body.layout-mobile .btn-artist-play {
+  height: 46px;
+  padding: 0 26px;
+  font-size: 15px;
+}
+
+body.layout-mobile .btn-artist-circle {
+  width: 46px;
+  height: 46px;
+}
+
+body.layout-mobile .artist-tabs-bar {
+  gap: 24px;
+  margin-bottom: 16px;
+}
+
+body.layout-mobile .artist-tab {
+  font-size: 16px;
+  min-height: 44px;
+}
+
+body.layout-mobile .artist-tab-panel {
+  flex: none;
+  height: auto;
+}
+
+body.layout-mobile .artist-inicio-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  height: auto;
+}
+
+body.layout-mobile .artist-populares-col {
+  height: auto;
+  max-height: none;
+}
+
+body.layout-mobile .artist-tracklist {
+  overflow: visible;
+  padding-right: 0;
+  padding-bottom: 4px;
+}
+
+body.layout-mobile .artist-track-item {
+  grid-template-columns: 20px 42px minmax(0, 1fr) 44px 44px;
+  gap: 8px;
+  height: 56px;
+  padding: 0 4px;
+}
+
+body.layout-mobile .artist-track-duration {
+  display: none;
+}
+
+body.layout-mobile .artist-track-thumb {
+  width: 42px;
+  height: 42px;
+}
+
+body.layout-mobile .artist-track-title {
+  font-size: 15px;
+}
+
+body.layout-mobile .artist-track-like-btn,
+body.layout-mobile .artist-track-more-btn {
+  width: 44px;
+  height: 44px;
+}
+
+body.layout-mobile .artist-more-tracks-btn {
+  min-height: 44px;
+}
+
+body.layout-mobile .artist-albums-col {
+  overflow: visible;
+}
+
+body.layout-mobile .artist-albums-rail {
+  margin-left: calc(var(--mobile-gutter) * -1);
+  margin-right: calc(var(--mobile-gutter) * -1);
+  padding: 2px var(--mobile-gutter) 12px var(--mobile-gutter);
+  gap: 14px;
+  scroll-snap-type: x proximity;
+}
+
+body.layout-mobile .artist-album-card,
+body.layout-mobile .artist-skeleton-album-card {
+  flex: 0 0 150px;
+  width: 150px;
+  scroll-snap-align: start;
+}
+
+body.layout-mobile .artist-album-cover-wrap,
+body.layout-mobile .artist-skeleton-album-cover {
+  width: 150px;
+  height: 150px;
+  border-radius: 14px;
+}
+
+body.layout-mobile .artist-info-grid {
+  grid-template-columns: 1fr;
+  gap: 14px;
+  max-height: none;
+  overflow: visible;
+  padding-bottom: 12px;
+}
+
+body.layout-mobile .artist-info-card {
+  padding: 20px;
+  border-radius: 18px;
+}
+
+body.layout-mobile .artist-big-number {
+  font-size: 32px;
+}

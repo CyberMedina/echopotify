@@ -594,11 +594,7 @@ syncDevModeUI();
     });
   }
 
-  const lockLandscapeIfMobile = () => {
-    const isTouchDevice = (navigator.maxTouchPoints || 0) > 0 || /Android|iPhone|iPad/i.test(navigator.userAgent || '');
-    if (isTouchDevice && screen.orientation && typeof screen.orientation.lock === 'function') {
-      screen.orientation.lock('landscape').catch(() => { });
-    }
+  const syncViewportOnOrientation = () => {
     if (typeof isTextInputFocused !== 'function' || !isTextInputFocused()) {
       if (typeof scheduleFitViewport === 'function') {
         scheduleFitViewport();
@@ -608,14 +604,20 @@ syncDevModeUI();
     }
   };
 
+  if (typeof Viewport !== 'undefined' && typeof Viewport.onChange === 'function') {
+    Viewport.onChange(() => {
+      syncFullscreenSwitchUI();
+    });
+  }
+
   // En modo PWA instalada (Android WebAPK / iOS Home Screen / Desktop PWA) o Echo Show nativo,
-  // el sistema ya administra la pantalla completa vía manifest.webmanifest ("display": "fullscreen").
+  // el sistema ya administra la pantalla completa vía manifest.webmanifest.
   // Nunca invocar DOM requestFullscreen() encima de la PWA para evitar doble fullscreen y fallos con el teclado.
   if (isFullscreenManagedByHost()) {
-    lockLandscapeIfMobile();
+    syncViewportOnOrientation();
     const onPwaResume = () => {
       syncFullscreenSwitchUI();
-      lockLandscapeIfMobile();
+      syncViewportOnOrientation();
     };
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') onPwaResume();
@@ -624,11 +626,13 @@ syncDevModeUI();
     return;
   }
 
-  // En navegador estándar (Silk Browser / Chrome móvil en pestaña), usar auto-fullscreen en el primer gesto
+  // En navegador estándar (Silk Browser / Chrome en landscape), usar auto-fullscreen en el primer gesto
+  // En modo móvil retrato (Apple Music iOS), respetar la barra de estado y safe areas sin forzar DOM fullscreen.
   let needsAutoFullscreen = true;
   const armAutoFullscreen = () => {
     if (userManuallyExitedFullscreen) return;
     if (isDomFullscreenActive()) return;
+    if (typeof Viewport !== 'undefined' && Viewport.isMobilePortrait()) return;
     needsAutoFullscreen = true;
   };
 
@@ -639,6 +643,7 @@ syncDevModeUI();
 
   const requestAutoFullscreen = (e) => {
     if (!needsAutoFullscreen || userManuallyExitedFullscreen) return;
+    if (typeof Viewport !== 'undefined' && Viewport.isMobilePortrait()) return;
     // Don't hijack clicks on the manual fullscreen toggle in Settings or text inputs (virtual keyboard)
     if (e && e.target && e.target.closest && e.target.closest('#fullscreenSettingRow, #fullscreenToggleSwitch, #fullscreenBtn')) {
       return;
@@ -649,7 +654,7 @@ syncDevModeUI();
     needsAutoFullscreen = false;
 
     if (isDomFullscreenActive()) {
-      lockLandscapeIfMobile();
+      syncViewportOnOrientation();
       return;
     }
 
@@ -659,7 +664,7 @@ syncDevModeUI();
       : (root.webkitRequestFullscreen ? Promise.resolve(root.webkitRequestFullscreen()) : null);
 
     if (req && typeof req.then === 'function') {
-      req.then(lockLandscapeIfMobile).catch(() => { });
+      req.then(syncViewportOnOrientation).catch(() => { });
     }
   };
 
@@ -669,8 +674,7 @@ syncDevModeUI();
   // Re-calibrate viewport & re-arm sticky fullscreen whenever returning from phone lock / app switch
   const onResumeApp = () => {
     if (typeof isTextInputFocused === 'function' && isTextInputFocused()) return;
-    if (typeof scheduleFitViewport === 'function') scheduleFitViewport();
-    lockLandscapeIfMobile();
+    syncViewportOnOrientation();
     armAutoFullscreen();
   };
   document.addEventListener('visibilitychange', () => {

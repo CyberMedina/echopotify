@@ -71,6 +71,7 @@ const liveCatalog = {
 };
 
 const state = {
+  layoutMode: 'echo-landscape',
   activeScreen: 'home',
   navStack: [{ screen: 'home' }],
   selectedEntityId: null,

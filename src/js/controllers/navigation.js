@@ -199,6 +199,13 @@ function openNowPlaying(opts = {}) {
     }
   }
 
+  // En móvil retrato (Apple Music iOS), abrir siempre en vista Portada completa;
+  // el usuario alterna a Letras o Cola con los botones inferiores.
+  if (typeof Viewport !== 'undefined' && Viewport.isMobilePortrait()) {
+    state.userForcedCentered = true;
+    state.nowPlayingMode = 'centered';
+  }
+
   if (typeof updateNowPlayingRightPanelMode === 'function') {
     updateNowPlayingRightPanelMode();
   }
@@ -324,6 +331,10 @@ function closeNowPlaying(opts = {}) {
     if (!isSplitRightPanelOpen) return false;
     if (el && el.closest && (el.closest('#npRightLyrics') || el.closest('#npRightColumn') || el.closest('#npRightQueue'))) {
       return true;
+    }
+    // En móvil retrato no existe división horizontal 40%/60%: permitir swipe-down desde el header compacto
+    if (typeof Viewport !== 'undefined' && Viewport.isMobilePortrait()) {
+      return false;
     }
     if (typeof clientX === 'number') {
       const rect = overlay.getBoundingClientRect();

@@ -890,6 +890,14 @@ const LYRICS_RESUME_SNAP_BACK_DELAY_MS = 2500;
 const LYRICS_DRAG_THRESHOLD_PX = 8;
 const LYRICS_OVERSCROLL_MAX_PX = 84;
 
+function getLyricsAnchorOffset() {
+  if (typeof Viewport !== 'undefined' && Viewport.isMobilePortrait()) {
+    const viewH = (npRightLyrics && npRightLyrics.clientHeight) ? npRightLyrics.clientHeight : 360;
+    return Math.max(84, Math.round(viewH * 0.26));
+  }
+  return LYRICS_ANCHOR_OFFSET;
+}
+
 let lyricsSnapBackTimer = null;
 let lyricsSnapBackClassTimer = null;
 let lyricsInertiaRaf = null;
@@ -899,8 +907,9 @@ let isLyricsPointerDragging = false;
 function cacheLyricLineOffsets() {
   const cache = state.lyricDOMCache;
   if (!cache || cache.length === 0) return;
+  const anchorOffset = getLyricsAnchorOffset();
   for (let i = 0; i < cache.length; i++) {
-    cache[i].targetOffset = Math.max(0, cache[i].el.offsetTop - LYRICS_ANCHOR_OFFSET);
+    cache[i].targetOffset = Math.max(0, cache[i].el.offsetTop - anchorOffset);
     const words = cache[i].words;
     if (words) {
       for (let w = 0; w < words.length; w++) {
@@ -922,7 +931,7 @@ function getLyricsActiveTargetOffset() {
   if (!active) return 0;
   return typeof active.targetOffset === 'number'
     ? active.targetOffset
-    : Math.max(0, active.el.offsetTop - LYRICS_ANCHOR_OFFSET);
+    : Math.max(0, active.el.offsetTop - getLyricsAnchorOffset());
 }
 
 function getLyricsMaxScrollOffset() {
@@ -2611,6 +2620,8 @@ function updateNowPlayingRightPanelMode() {
   // 2. 60fps GPU Hardware-Accelerated Centered Mode (slide & scale)
   if (npMainGrid) {
     npMainGrid.classList.toggle('centered-layout', isCentered);
+    npMainGrid.classList.toggle('np-mode-lyrics', showLyrics);
+    npMainGrid.classList.toggle('np-mode-queue', showQueue);
   }
   if (state.lastCenteredLayoutState !== isCentered) {
     state.lastCenteredLayoutState = isCentered;
@@ -2654,6 +2665,29 @@ function updateNowPlayingRightPanelMode() {
   } else if (showQueue) {
     renderQueuePanelUI();
   }
+}
+
+// React to Portrait <-> Landscape rotations seamlessly
+if (typeof Viewport !== 'undefined' && typeof Viewport.onChange === 'function') {
+  Viewport.onChange(({ mode }) => {
+    if (mode === 'mobile-portrait') {
+      if (state.isNowPlayingOpen && state.nowPlayingMode === 'centered') {
+        state.userForcedCentered = true;
+      }
+    } else {
+      // Rotating to Landscape / Echo Show restores split-screen lyrics/queue automatically
+      state.userForcedCentered = false;
+    }
+    if (state.isNowPlayingOpen) {
+      updateNowPlayingRightPanelMode();
+      requestAnimationFrame(() => {
+        cacheLyricLineOffsets();
+        if (!state.lyricsManualScrolling) {
+          updateScrubberAndLyricsUI(true);
+        }
+      });
+    }
+  });
 }
 
 // --------------------------------------------------------------------------

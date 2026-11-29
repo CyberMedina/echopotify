@@ -4,9 +4,9 @@
   "description": "Spotify Web Player & Karaoke Lyrics Edition",
   "start_url": "./index.html",
   "scope": "./",
-  "display": "fullscreen",
-  "display_override": ["fullscreen", "standalone"],
-  "orientation": "landscape",
+  "display": "standalone",
+  "display_override": ["standalone", "fullscreen"],
+  "orientation": "any",
   "background_color": "#0c0f14",
   "theme_color": "#0c0f14",
   "icons": [
