@@ -856,15 +856,40 @@
   user-select: none;
 }
 
-.album-hero-cover {
+.album-hero-media {
+  position: relative;
   width: 272px;
   height: 272px;
   border-radius: 18px;
-  object-fit: cover;
+  overflow: hidden;
   box-shadow: 0 24px 54px var(--album-cover-shadow);
   margin-bottom: 14px;
   transition: box-shadow 0.45s ease;
   flex-shrink: 0;
+}
+
+.album-hero-cover {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  display: block;
+}
+
+.album-hero-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s ease;
+}
+
+.album-hero-video.is-ready {
+  opacity: 1;
 }
 
 .album-hero-title {

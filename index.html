@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-build" content="2026.11.28-03" />
+  <meta name="app-build" content="2026.11.28-04" />
   <meta name="theme-color" content="#0c0f14" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -21,12 +21,12 @@
   <link rel="dns-prefetch" href="https://i.scdn.co" />
   <link rel="dns-prefetch" href="https://mosaic.scdn.co" />
   <link rel="stylesheet" href="src/css/base.css?v=7.4" />
-  <link rel="stylesheet" href="src/css/views.css?v=8.4" />
-  <link rel="stylesheet" href="src/css/now-playing.css?v=10.0" />
+  <link rel="stylesheet" href="src/css/views.css?v=8.5" />
+  <link rel="stylesheet" href="src/css/now-playing.css?v=10.1" />
   <link rel="stylesheet" href="src/css/theme-modals.css?v=9.4" />
   <link rel="stylesheet" href="src/css/mobile-base.css?v=1.2" />
-  <link rel="stylesheet" href="src/css/mobile-views.css?v=1.3" />
-  <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=1.5" />
+  <link rel="stylesheet" href="src/css/mobile-views.css?v=1.4" />
+  <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=1.6" />
   <script src="https://cdn.html.games.alexa.a2z.com/alexa-html/latest/alexa-html.js"></script>
   <script src="https://sdk.scdn.co/spotify-player.js"></script>
 </head>
@@ -182,7 +182,10 @@
                 <polyline points="15 18 9 12 15 6"></polyline>
               </svg>
             </button>
-            <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'/>" alt="Album Cover" class="album-hero-cover" id="albumDetailCover" crossorigin="anonymous" decoding="async" />
+            <div class="album-hero-media">
+              <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'/>" alt="Album Cover" class="album-hero-cover" id="albumDetailCover" crossorigin="anonymous" decoding="async" />
+              <video class="album-hero-video" id="albumHeroVideo" autoplay muted loop playsinline preload="auto" aria-hidden="true"></video>
+            </div>
             <h1 class="album-hero-title" id="albumDetailTitle">Album</h1>
             <div class="album-hero-artist" id="albumDetailArtist">Artist</div>
             <div class="album-hero-meta" id="albumDetailMeta"></div>
@@ -568,6 +571,7 @@
             </div>
             <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='500' height='500'/>" alt="" class="np-cover-art np-cover-ghost" id="npCoverGhost" crossorigin="anonymous" decoding="async" aria-hidden="true" draggable="false" />
             <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='500' height='500'/>" alt="Now Playing" class="np-cover-art" id="npCoverArt" crossorigin="anonymous" decoding="async" draggable="false" />
+            <video class="np-cover-video" id="npCoverVideo" autoplay muted loop playsinline preload="auto" aria-hidden="true"></video>
           </div>
 
           <div class="np-controls-stack">
@@ -841,6 +845,25 @@
                   <span class="apple-switch-thumb"></span>
                 </button>
               </div>
+
+              <!-- Apple Music Animated Artwork toggle row -->
+              <div class="modal-setting-row" id="motionArtworkSettingRow">
+                <div class="modal-setting-left">
+                  <div class="modal-setting-icon">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="2" y="2" width="20" height="20" rx="4"></rect>
+                      <polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"></polygon>
+                    </svg>
+                  </div>
+                  <div class="modal-setting-text">
+                    <div class="modal-setting-label">Portadas animadas</div>
+                    <div class="modal-setting-desc">Muestra carátulas en movimiento de Apple Music en Now Playing y Álbumes.</div>
+                  </div>
+                </div>
+                <button type="button" class="apple-switch" id="motionArtworkSwitch" role="switch" aria-checked="true" aria-label="Portadas animadas">
+                  <span class="apple-switch-thumb"></span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -949,16 +972,17 @@
   <script src="src/js/services/radio.js?v=7.2"></script>
   <script src="src/js/services/homeFeed.js?v=1.5"></script>
   <script src="src/js/services/lyrics.js?v=7.9"></script>
+  <script src="src/js/services/motionArtwork.js?v=1.0"></script>
 
   <!-- UI Views & Renderers -->
   <script src="src/js/views/catalog.js?v=8.4"></script>
-  <script src="src/js/views/details.js?v=7.2"></script>
-  <script src="src/js/views/player.js?v=10.6"></script>
+  <script src="src/js/views/details.js?v=7.3"></script>
+  <script src="src/js/views/player.js?v=10.7"></script>
 
   <!-- Controllers & Bootstrap -->
-  <script src="src/js/controllers/navigation.js?v=8.6"></script>
+  <script src="src/js/controllers/navigation.js?v=8.7"></script>
   <script src="src/js/controllers/events.js?v=10.8"></script>
-  <script src="src/js/main.js?v=9.1"></script>
+  <script src="src/js/main.js?v=9.2"></script>
 </body>
 </html>
 

@@ -384,6 +384,48 @@ if (lyricsRow) {
 
 syncLyricsModeUI();
 
+// --------------------------------------------------------------------------
+// MOTION ARTWORK CONTROLLER: APPLE MUSIC ANIMATED COVERS
+// --------------------------------------------------------------------------
+function syncMotionArtworkUI() {
+  const isEnabled = (state.motionArtworkEnabled !== false);
+  const sw = document.getElementById('motionArtworkSwitch');
+  if (sw) {
+    sw.classList.toggle('active', isEnabled);
+    sw.setAttribute('aria-checked', isEnabled ? 'true' : 'false');
+  }
+}
+
+function toggleMotionArtwork() {
+  state.motionArtworkEnabled = (state.motionArtworkEnabled === false) ? true : false;
+  safeStorage.setItem('sp_motion_artwork', state.motionArtworkEnabled ? 'true' : 'false');
+  syncMotionArtworkUI();
+  if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.refreshAll === 'function') {
+    MotionArtwork.refreshAll();
+  }
+  if (typeof showToast === 'function') {
+    showToast(state.motionArtworkEnabled ? 'Portadas animadas activadas' : 'Portadas animadas desactivadas');
+  }
+}
+
+const motionSwitch = document.getElementById('motionArtworkSwitch');
+if (motionSwitch) {
+  motionSwitch.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleMotionArtwork();
+  });
+}
+
+const motionRow = document.getElementById('motionArtworkSettingRow');
+if (motionRow) {
+  motionRow.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleMotionArtwork();
+  });
+}
+
+syncMotionArtworkUI();
+
 // Botón de Login en Landing Page (OAuth 2.0 PKCE)
 const landingLoginBtn = document.getElementById('landingLoginBtn');
 if (landingLoginBtn) {

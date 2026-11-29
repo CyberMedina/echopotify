@@ -398,6 +398,24 @@ body.np-fully-open .now-playing-overlay {
   z-index: 4;
 }
 
+/* Apple Music Motion Artwork Video Layer (fades over static cover on canplay) */
+.np-cover-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  z-index: 3;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s ease;
+}
+
+.np-cover-video.is-ready {
+  opacity: 1;
+}
+
 /* Apple Music Paused State: symmetrical centered recession + tight resting shadow */
 .np-cover-stage.is-paused {
   transform: scale(0.84) translateZ(0);

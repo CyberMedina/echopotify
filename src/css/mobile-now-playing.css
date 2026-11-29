@@ -109,8 +109,14 @@ body.layout-mobile .np-main-grid.centered-layout .np-cover-stage::after {
   display: none;
 }
 
-body.layout-mobile .np-main-grid.centered-layout .np-cover-art {
+body.layout-mobile .np-main-grid.centered-layout .np-cover-art,
+body.layout-mobile .np-main-grid.centered-layout .np-cover-video {
   object-position: center 22%;
+}
+
+/* Keep mini-header static in Lyrics/Queue mode on mobile portrait */
+body.layout-mobile .np-main-grid:not(.centered-layout) .np-cover-video {
+  display: none;
 }
 
 /* Controls Stack Resting Smoothly Over Melted Bottom of Artwork */

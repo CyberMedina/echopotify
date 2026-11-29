@@ -133,6 +133,7 @@ const state = {
   discoveryTracks: [],
   startupPlaybackChecked: false,
   wordByWordLyrics: safeStorage.getItem('sp_lyrics_word_by_word') !== 'false',
+  motionArtworkEnabled: safeStorage.getItem('sp_motion_artwork') !== 'false',
   devModeEnabled: safeStorage.getItem('sp_dev_mode') === 'true'
 };
 

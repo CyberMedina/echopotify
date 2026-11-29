@@ -440,6 +440,9 @@ function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = '
   const isFirstTrack = !state.playingTrackId && Boolean(nextId || nextTitle);
   const trackChanged = isFirstTrack || (state.playingTrackId !== nextId) || (state.playingTrackTitle !== nextTitle);
   const shouldAnimateTransition = trackChanged && !isFirstTrack && Boolean(state.isNowPlayingOpen);
+  if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncNowPlaying === 'function') {
+    MotionArtwork.syncNowPlaying(artistName, albumName);
+  }
   state.isCachedPlaceholderTrack = (source === 'cache');
   if (source === 'cache' && trackObj) {
     if (trackObj.contextType) state.activeContextType = trackObj.contextType;
@@ -1919,6 +1922,9 @@ function updatePlayPauseIcons() {
   if (nowPlayingOverlay) nowPlayingOverlay.classList.toggle('is-playing', !!state.isPlaying);
   if (npQueueEq) npQueueEq.classList.toggle('playing', !!state.isPlaying);
   if (npCoverStage) npCoverStage.classList.toggle('is-paused', !state.isPlaying);
+  if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncNowPlayingPlayback === 'function') {
+    MotionArtwork.syncNowPlayingPlayback();
+  }
   const pauseMarkup = `
     <rect x="5" y="3" width="5.2" height="18" rx="1.4"></rect>
     <rect x="13.8" y="3" width="5.2" height="18" rx="1.4"></rect>
@@ -2664,6 +2670,9 @@ function updateNowPlayingRightPanelMode() {
     }
   } else if (showQueue) {
     renderQueuePanelUI();
+  }
+  if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncNowPlayingPlayback === 'function') {
+    MotionArtwork.syncNowPlayingPlayback();
   }
 }
 

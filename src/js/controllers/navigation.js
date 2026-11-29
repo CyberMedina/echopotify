@@ -101,6 +101,10 @@ function switchScreen(screenName, opts = {}) {
     }
   }
 
+  if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncAlbumPlayback === 'function') {
+    MotionArtwork.syncAlbumPlayback();
+  }
+
   if (typeof uiLog === 'function') {
     const stackStr = (state.navStack || []).map(s => typeof s === 'object' ? `${s.screen}:${s.entityId || s.artistId || ''}` : s).join(' > ');
     uiLog('NAV', `switchScreen(${screenName})${isBack ? ' [BACK]' : ''} | stack: ${stackStr}`);
@@ -222,6 +226,10 @@ function openNowPlaying(opts = {}) {
 
   cacheLyricLineOffsets();
   updateScrubberAndLyricsUI(true);
+  if (typeof MotionArtwork !== 'undefined') {
+    if (typeof MotionArtwork.syncNowPlayingPlayback === 'function') MotionArtwork.syncNowPlayingPlayback();
+    if (typeof MotionArtwork.syncAlbumPlayback === 'function') MotionArtwork.syncAlbumPlayback();
+  }
 }
 
 function closeNowPlaying(opts = {}) {
@@ -235,6 +243,10 @@ function closeNowPlaying(opts = {}) {
   state.isNowPlayingOpen = false;
   clearTimeout(npOpenTimer);
   clearTimeout(npCloseAnimationTimer);
+  if (typeof MotionArtwork !== 'undefined') {
+    if (typeof MotionArtwork.syncNowPlayingPlayback === 'function') MotionArtwork.syncNowPlayingPlayback();
+    if (typeof MotionArtwork.syncAlbumPlayback === 'function') MotionArtwork.syncAlbumPlayback();
+  }
 
   // Revelar de inmediato las vistas subyacentes, miniplayer y dock para ver el fondo al bajar
   document.body.classList.remove('np-fully-open');

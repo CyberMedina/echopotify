@@ -575,6 +575,9 @@ async function openEntityDetail(entityId) {
 
   // switchScreen('album') sets state.activeScreen='album' and extracts palette synchronously (0ms) from cached DOM <img> or paletteCache
   switchScreen('album');
+  if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncAlbumDetail === 'function') {
+    MotionArtwork.syncAlbumDetail(entity);
+  }
 
   const tracklistEl = document.getElementById('albumTracklistContainer');
 

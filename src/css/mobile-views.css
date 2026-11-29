@@ -473,14 +473,12 @@ body.layout-mobile #view-album:not(.active) .album-back-btn {
   pointer-events: none;
 }
 
-/* Full-Bleed Edge-to-Edge Artwork with Seamless Bottom Melt */
-body.layout-mobile .album-hero-cover {
+/* Full-Bleed Edge-to-Edge Artwork (Static + Motion Video) with Seamless Bottom Melt */
+body.layout-mobile .album-hero-media {
   width: 100%;
   height: min(104vw, 420px);
   border-radius: 0;
   margin: 0;
-  object-fit: cover;
-  object-position: center 22%;
   box-shadow: none;
   -webkit-mask-image: linear-gradient(
     to bottom,
@@ -498,6 +496,17 @@ body.layout-mobile .album-hero-cover {
     rgba(0, 0, 0, 0.30) 86%,
     transparent 100%
   );
+}
+
+body.layout-mobile .album-hero-cover,
+body.layout-mobile .album-hero-video {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  margin: 0;
+  object-fit: cover;
+  object-position: center 22%;
+  box-shadow: none;
 }
 
 body.layout-mobile .album-hero-title {
