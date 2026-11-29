@@ -189,8 +189,11 @@ function renderArtistTracks(tracks) {
         <span class="artist-track-num">${idx + 1}</span>
         ${renderOptImg(thumbUrl, track.title, 'artist-track-thumb')}
         <div class="artist-track-info">
-          <span class="artist-track-title">${track.title}</span>
-          ${track.explicit ? '<span class="explicit-badge">E</span>' : ''}
+          <div class="artist-track-title-row">
+            <span class="artist-track-title">${track.title}</span>
+            ${track.explicit ? '<span class="explicit-badge">E</span>' : ''}
+          </div>
+          ${track.album ? `<span class="artist-track-album-sub">${escapeHtml(track.album)}</span>` : ''}
         </div>
         <span class="artist-track-duration">${durationStr}</span>
         <button class="artist-track-like-btn ${isLiked ? 'liked' : ''}" data-track-id="${track.id || ''}" data-track-title="${track.title.replace(/"/g, '&quot;')}" title="${isLiked ? 'Eliminar de Tus me gusta' : 'Guardar en Tus me gusta'}">
@@ -217,10 +220,85 @@ function renderArtistTracks(tracks) {
   }
 }
 
+function formatReleaseDateShort(rawDate) {
+  const s = String(rawDate || '').trim();
+  if (!s) return 'ÚLTIMO LANZAMIENTO';
+  const parts = s.split('-');
+  if (parts.length === 1) return parts[0];
+  const year = parts[0];
+  const monthIdx = Math.max(0, Math.min(11, (parseInt(parts[1], 10) || 1) - 1));
+  const day = parts[2] ? parseInt(parts[2], 10) : null;
+  const months = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
+  return day ? `${day} ${months[monthIdx]} ${year}` : `${months[monthIdx]} ${year}`;
+}
+
+function buildArtistLatestReleaseSkeletonHTML() {
+  return `
+    <div class="artist-latest-card is-skeleton" aria-hidden="true">
+      <div class="artist-latest-cover skeleton-shimmer"></div>
+      <div class="artist-latest-meta">
+        <div class="skeleton-line skeleton-shimmer" style="width:38%;height:11px;margin-bottom:7px;"></div>
+        <div class="skeleton-line skeleton-shimmer" style="width:76%;height:15px;margin-bottom:6px;"></div>
+        <div class="skeleton-line skeleton-shimmer" style="width:46%;height:12px;"></div>
+      </div>
+    </div>
+  `;
+}
+
+function renderArtistLatestRelease(albums) {
+  const wrapEl = document.getElementById('artistLatestReleaseWrap');
+  if (!wrapEl) return;
+  const list = Array.isArray(albums) ? albums : [];
+  if (list.length === 0) {
+    wrapEl.innerHTML = '';
+    wrapEl.classList.add('hidden');
+    return;
+  }
+
+  // Pick the newest release by ISO releaseDate descending (fallback to first item)
+  const sorted = [...list].sort((a, b) => {
+    const da = String(a.releaseDate || a.year || '');
+    const db = String(b.releaseDate || b.year || '');
+    return db.localeCompare(da);
+  });
+  const latest = sorted[0];
+  if (!latest) {
+    wrapEl.innerHTML = '';
+    wrapEl.classList.add('hidden');
+    return;
+  }
+
+  const dateLabel = formatReleaseDateShort(latest.releaseDate || latest.year);
+  const typeLabel = latest.albumType === 'single' ? 'Sencillo' : 'Álbum';
+  const countLabel = latest.totalTracks > 1 ? ` · ${latest.totalTracks} canciones` : '';
+
+  wrapEl.innerHTML = `
+    <div class="artist-latest-card" data-open-entity="${escapeHtml(latest.id)}" role="button" tabindex="0">
+      <div class="artist-latest-cover-wrap">
+        ${renderOptImg(latest.cover, latest.title, 'artist-latest-cover')}
+      </div>
+      <div class="artist-latest-meta">
+        <div class="artist-latest-date">${escapeHtml(dateLabel)}</div>
+        <div class="artist-latest-title">${escapeHtml(latest.title)}</div>
+        <div class="artist-latest-sub">${escapeHtml(typeLabel + countLabel)}</div>
+      </div>
+      <div class="artist-latest-action" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="9 18 15 12 9 6"></polyline>
+        </svg>
+      </div>
+    </div>
+  `;
+  wrapEl.classList.remove('hidden');
+  hydrateImages(wrapEl);
+}
+
 function renderArtistAlbums(albums) {
   const railEl = document.getElementById('artistAlbumsRail');
   if (!railEl) return;
   const list = albums || [];
+
+  renderArtistLatestRelease(list);
 
   railEl.innerHTML = list.map(album => {
     return `
@@ -418,9 +496,14 @@ async function openArtistDetail(entityId, artistHint = null) {
     if (seeMoreBtn) seeMoreBtn.style.display = 'none';
   }
 
+  const latestWrapEl = document.getElementById('artistLatestReleaseWrap');
   if (artist.albums && artist.albums.length > 0) {
     renderArtistAlbums(artist.albums);
   } else {
+    if (latestWrapEl) {
+      latestWrapEl.innerHTML = buildArtistLatestReleaseSkeletonHTML();
+      latestWrapEl.classList.remove('hidden');
+    }
     if (railEl) railEl.innerHTML = buildArtistSkeletonAlbumsHTML(5);
   }
 
@@ -582,6 +665,9 @@ async function openArtistDetail(entityId, artistHint = null) {
               id: albEntityId,
               title: alb.name,
               year: year,
+              releaseDate: alb.release_date || '',
+              albumType: alb.album_type || 'album',
+              totalTracks: alb.total_tracks || 0,
               cover: albCover,
               coverLarge: albCoverLarge,
               uri: alb.uri

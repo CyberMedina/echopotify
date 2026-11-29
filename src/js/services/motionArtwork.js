@@ -596,50 +596,42 @@ const MotionArtwork = (() => {
     }
   }
 
+  let currentAlbumEditorialNote = '';
+
+  function closeAlbumEditorialSheet() {
+    const sheet = document.getElementById('albumEditorialSheet');
+    if (sheet) sheet.classList.remove('open');
+  }
+
+  function openAlbumEditorialSheet() {
+    if (!currentAlbumEditorialNote) return;
+    const sheet = document.getElementById('albumEditorialSheet');
+    if (!sheet) return;
+    const coverEl = document.getElementById('albumEditorialSheetCover');
+    const titleEl = document.getElementById('albumEditorialSheetTitle');
+    const artistEl = document.getElementById('albumEditorialSheetArtist');
+    const textEl = document.getElementById('albumEditorialSheetText');
+
+    const srcCover = document.getElementById('albumDetailCover');
+    const srcTitle = document.getElementById('albumDetailTitle');
+    const srcArtist = document.getElementById('albumDetailArtist');
+
+    if (coverEl && srcCover && srcCover.src) coverEl.src = srcCover.src;
+    if (titleEl && srcTitle) titleEl.textContent = srcTitle.textContent || 'Álbum';
+    if (artistEl && srcArtist) artistEl.textContent = srcArtist.textContent || '';
+    if (textEl) textEl.textContent = currentAlbumEditorialNote;
+
+    sheet.classList.add('open');
+  }
+
   function renderAlbumEditorialUI(data) {
-    const badgesEl = document.getElementById('albumAudioBadges');
-    const wrapEl = document.getElementById('albumEditorialWrap');
-    const textEl = document.getElementById('albumEditorialText');
-    const moreBtn = document.getElementById('albumEditorialMoreBtn');
-
-    if (badgesEl) {
-      const b = data && data.audioBadges ? data.audioBadges : null;
-      const pills = [];
-      if (b && b.dolbyAtmos) {
-        pills.push('<span class="audio-badge-pill">Dolby Atmos</span>');
-      }
-      if (b && b.hiResLossless) {
-        pills.push('<span class="audio-badge-pill">Hi-Res Lossless</span>');
-      } else if (b && b.lossless) {
-        pills.push('<span class="audio-badge-pill">Lossless</span>');
-      }
-      if (b && b.digitalMaster) {
-        pills.push('<span class="audio-badge-pill">Digital Master</span>');
-      }
-      if (pills.length > 0) {
-        badgesEl.innerHTML = pills.join('');
-        badgesEl.classList.remove('hidden');
-      } else {
-        badgesEl.innerHTML = '';
-        badgesEl.classList.add('hidden');
-      }
+    const note = (data && data.editorialNote) ? String(data.editorialNote).trim() : '';
+    currentAlbumEditorialNote = note;
+    const btn = document.getElementById('albumEditorialBtn');
+    if (btn) {
+      btn.classList.toggle('hidden', !note);
     }
-
-    if (wrapEl && textEl) {
-      const note = (data && data.editorialNote) ? String(data.editorialNote).trim() : '';
-      wrapEl.classList.remove('is-expanded');
-      if (note) {
-        textEl.textContent = note;
-        wrapEl.classList.remove('hidden');
-        if (moreBtn) {
-          moreBtn.textContent = 'MÁS';
-          moreBtn.classList.toggle('hidden', note.length < 110);
-        }
-      } else {
-        textEl.textContent = '';
-        wrapEl.classList.add('hidden');
-      }
-    }
+    if (!note) closeAlbumEditorialSheet();
   }
 
   async function syncAlbumDetail(entity) {
@@ -850,6 +842,7 @@ const MotionArtwork = (() => {
 
     const logoEl = document.getElementById('artistHeroLogo');
     const titleEl = document.getElementById('artistHeroTitle');
+    const skelEl = document.getElementById('artistHeroLogoSkeleton');
     if (!logoEl || !titleEl) return;
 
     const cleanName = primaryArtist(artistName);
@@ -867,6 +860,7 @@ const MotionArtwork = (() => {
 
     if (!artistName || !key || hasCachedMiss) {
       // Confirmed no logo: show text title immediately as fallback
+      if (skelEl) skelEl.classList.add('hidden');
       logoEl.classList.add('hidden');
       logoEl.classList.remove('is-loaded');
       titleEl.classList.remove('has-artist-logo');
@@ -878,12 +872,15 @@ const MotionArtwork = (() => {
       titleEl.classList.add('has-artist-logo');
       logoEl.classList.remove('hidden');
       if (logoEl.src === cachedLogo.logoUrl && logoEl.complete && logoEl.naturalWidth > 0) {
+        if (skelEl) skelEl.classList.add('hidden');
         logoEl.classList.add('is-loaded');
         return;
       }
+      if (skelEl) skelEl.classList.remove('hidden');
       logoEl.classList.remove('is-loaded');
     } else {
-      // Unknown yet: prefer logo first — hold text title briefly so it never flashes if logo arrives fast
+      // Unknown yet: show sleek skeleton pill while resolving logo so text never flashes then jumps
+      if (skelEl) skelEl.classList.remove('hidden');
       logoEl.classList.add('hidden');
       logoEl.classList.remove('is-loaded');
       titleEl.classList.add('has-artist-logo');
@@ -894,15 +891,17 @@ const MotionArtwork = (() => {
     if (!hasCachedLogo) {
       fallbackTimer = setTimeout(() => {
         if (seq === artistLogoSeq && !logoEl.classList.contains('is-loaded')) {
+          if (skelEl) skelEl.classList.add('hidden');
           titleEl.classList.remove('has-artist-logo');
         }
-      }, 420);
+      }, 950);
     }
 
     const data = await fetchArtistLogoData(artistName);
     if (seq !== artistLogoSeq || !data || !data.logoUrl) {
       if (fallbackTimer) clearTimeout(fallbackTimer);
       if (seq === artistLogoSeq) {
+        if (skelEl) skelEl.classList.add('hidden');
         logoEl.classList.add('hidden');
         logoEl.classList.remove('is-loaded');
         titleEl.classList.remove('has-artist-logo');
@@ -914,6 +913,7 @@ const MotionArtwork = (() => {
     logoEl.onload = () => {
       if (fallbackTimer) clearTimeout(fallbackTimer);
       if (seq !== artistLogoSeq || !logoEl.naturalWidth) return;
+      if (skelEl) skelEl.classList.add('hidden');
       logoEl.classList.remove('hidden');
       logoEl.classList.add('is-loaded');
       titleEl.classList.add('has-artist-logo');
@@ -921,6 +921,7 @@ const MotionArtwork = (() => {
     logoEl.onerror = () => {
       if (fallbackTimer) clearTimeout(fallbackTimer);
       if (seq !== artistLogoSeq) return;
+      if (skelEl) skelEl.classList.add('hidden');
       logoEl.classList.add('hidden');
       logoEl.classList.remove('is-loaded');
       titleEl.classList.remove('has-artist-logo');
@@ -928,15 +929,23 @@ const MotionArtwork = (() => {
     logoEl.src = data.logoUrl;
   }
 
-  // Editorial "MÁS / MENOS" toggle listener
+  // Dedicated Album Editorial Notes Sheet ("Notas del editor") triggers
   document.addEventListener('click', (e) => {
-    const btn = e.target && e.target.closest ? e.target.closest('#albumEditorialMoreBtn') : null;
-    if (!btn) return;
-    e.stopPropagation();
-    const wrap = document.getElementById('albumEditorialWrap');
-    if (!wrap) return;
-    const expanded = wrap.classList.toggle('is-expanded');
-    btn.textContent = expanded ? 'MENOS' : 'MÁS';
+    if (!e.target || !e.target.closest) return;
+    if (e.target.closest('#albumEditorialBtn')) {
+      e.stopPropagation();
+      openAlbumEditorialSheet();
+      return;
+    }
+    if (e.target.closest('#albumEditorialSheetClose')) {
+      e.stopPropagation();
+      closeAlbumEditorialSheet();
+      return;
+    }
+    const sheet = document.getElementById('albumEditorialSheet');
+    if (sheet && e.target === sheet) {
+      closeAlbumEditorialSheet();
+    }
   });
 
   function pauseAll() {

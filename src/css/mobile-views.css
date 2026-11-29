@@ -794,6 +794,13 @@ body.layout-mobile .artist-verified-pill {
   display: none;
 }
 
+body.layout-mobile .artist-hero-logo-skeleton {
+  width: 196px;
+  height: 46px;
+  border-radius: 14px;
+  margin: 8px auto 10px auto;
+}
+
 body.layout-mobile .artist-hero-logo {
   max-height: 76px;
   max-width: 78vw;
@@ -868,20 +875,163 @@ body.layout-mobile .btn-artist-circle {
   -webkit-backdrop-filter: blur(18px);
 }
 
+/* Apple Music iOS 26 Single-Scroll Artist Flow (Hide Tabs, Stack Latest Release -> Top Songs -> Albums -> Info) */
 body.layout-mobile .artist-tabs-bar {
-  gap: 24px;
-  margin: 0 calc(var(--mobile-gutter) + var(--safe-right)) 16px calc(var(--mobile-gutter) + var(--safe-left));
-}
-
-body.layout-mobile .artist-tab {
-  font-size: 16px;
-  min-height: 44px;
+  display: none;
 }
 
 body.layout-mobile .artist-tab-panel {
+  display: block !important;
   flex: none;
   height: auto;
   padding: 0 calc(var(--mobile-gutter) + var(--safe-right)) 0 calc(var(--mobile-gutter) + var(--safe-left));
+}
+
+body.layout-mobile #artistTabInfo {
+  margin-top: 24px;
+}
+
+/* Apple Music iOS 26 Featured Latest Release Glass Card */
+body.layout-mobile .artist-latest-release-wrap {
+  display: block;
+  margin: 6px 0 22px 0;
+}
+
+body.layout-mobile .artist-latest-release-wrap.hidden {
+  display: none;
+}
+
+body.layout-mobile .artist-latest-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px 10px 10px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+  cursor: pointer;
+  transition: transform 0.14s ease, background 0.16s ease;
+}
+
+body.layout-mobile .artist-latest-card:active {
+  transform: scale(0.985);
+  background: rgba(255, 255, 255, 0.15);
+}
+
+body.layout-mobile .artist-latest-cover-wrap,
+body.layout-mobile .artist-latest-card.is-skeleton .artist-latest-cover {
+  width: 74px;
+  height: 74px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.30);
+}
+
+body.layout-mobile .artist-latest-cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+body.layout-mobile .artist-latest-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+
+body.layout-mobile .artist-latest-date {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+body.layout-mobile .artist-latest-title {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.22;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.layout-mobile .artist-latest-sub {
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.66);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.layout-mobile .artist-latest-action {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.10);
+  color: rgba(255, 255, 255, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+body.layout-mobile .artist-track-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+body.layout-mobile .artist-track-album-sub {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.56);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* Dedicated Mobile Full-Height Editorial Notes Sheet */
+body.layout-mobile .editorial-sheet-backdrop {
+  align-items: flex-end;
+  padding: 0;
+}
+
+body.layout-mobile .editorial-sheet-card {
+  max-width: 100%;
+  height: 86dvh;
+  max-height: 86dvh;
+  border-radius: 26px 26px 0 0;
+  border-bottom: none;
+  border-left: none;
+  border-right: none;
+  transform: translate3d(0, 100%, 0);
+}
+
+body.layout-mobile .editorial-sheet-backdrop.open .editorial-sheet-card {
+  transform: translate3d(0, 0, 0);
+}
+
+body.layout-mobile .editorial-sheet-body {
+  padding: 20px 22px calc(28px + var(--safe-bottom)) 22px;
+}
+
+body.layout-mobile .editorial-sheet-text {
+  font-size: 16.5px;
+  line-height: 1.66;
 }
 
 body.layout-mobile .artist-inicio-grid {

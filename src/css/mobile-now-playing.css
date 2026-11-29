@@ -125,12 +125,13 @@ body.layout-mobile .np-main-grid {
    ========================================================================== */
 body.layout-mobile .np-main-grid.centered-layout {
   padding:
-    calc(var(--safe-top) + 28px) calc(26px + var(--safe-right)) calc(var(--mobile-bottom-offset) + 68px) calc(26px + var(--safe-left));
+    calc(var(--safe-top) + 12px) calc(26px + var(--safe-right)) calc(var(--mobile-bottom-offset) + 96px) calc(26px + var(--safe-left));
   justify-content: center;
 }
 
 body.layout-mobile .np-main-grid.centered-layout.has-motion-artwork {
   padding-top: 0;
+  padding-bottom: calc(var(--mobile-bottom-offset) + 92px);
   justify-content: flex-end;
 }
 
@@ -409,7 +410,7 @@ body.layout-mobile .np-main-grid.np-mode-lyrics .np-transport-row {
   pointer-events: none;
 }
 
-body.layout-mobile .np-main-grid.np-mode-lyrics .np-transport-btn:not(#npDeviceIndicatorRow) {
+body.layout-mobile .np-main-grid.np-mode-lyrics .np-transport-btn {
   display: none;
 }
 
@@ -522,9 +523,11 @@ body.layout-mobile .np-transport-btn.play-pause-main svg {
 body.layout-mobile #npRepeatBtn {
   position: absolute;
   right: 0;
+  top: 50%;
+  transform: translateY(-50%);
   width: 40px;
   height: 40px;
-  opacity: 0.68;
+  opacity: 0.72;
 }
 
 body.layout-mobile #npRepeatBtn svg {
@@ -532,48 +535,50 @@ body.layout-mobile #npRepeatBtn svg {
   height: 19px;
 }
 
-/* Audio Output (Spotify Connect) anchored dead-center in the 3-icon bottom bar */
+/* Audio Output (Spotify Connect) tucked symmetrically on the left of Prev in transport row */
 body.layout-mobile #npDeviceIndicatorRow {
-  position: fixed;
-  left: 50%;
-  bottom: var(--mobile-bottom-offset);
-  transform: translateX(-50%);
-  z-index: 20;
-  width: 44px;
-  min-width: 44px;
-  height: 44px;
+  position: absolute;
+  left: 0;
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+  z-index: 8;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
   padding: 0;
   border-radius: 50%;
   background: transparent;
   border: none;
   box-shadow: none;
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(255, 255, 255, 0.78);
+  opacity: 0.78;
   justify-content: center;
   pointer-events: auto;
 }
 
 body.layout-mobile #npDeviceIndicatorRow .np-device-icon {
-  width: 22px;
-  height: 22px;
+  width: 21px;
+  height: 21px;
 }
 
 body.layout-mobile .np-device-text-group {
   display: none;
 }
 
-/* Bottom 3-Icon Bar: [ Lyrics ]   [ Device ]   [ Queue ] — No Pill Box */
+/* Bottom 2-Icon Bar: [ Lyrics ]      [ Queue ] — Clean Apple Music iOS Symmetry */
 body.layout-mobile .np-dock-controls,
 body.layout-mobile:not(.theme-dark) .np-dock-controls {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: var(--mobile-bottom-offset);
+  bottom: calc(var(--mobile-bottom-offset) + 6px);
   transform: none;
   width: 100%;
   height: 44px;
-  padding: 0 54px;
-  gap: 0;
-  justify-content: space-between;
+  padding: 0 24px;
+  gap: 84px;
+  justify-content: center;
   z-index: 18;
   background: transparent;
   border: none;

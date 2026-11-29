@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-build" content="2026.11.29-35" />
+  <meta name="app-build" content="2026.11.29-36" />
   <meta name="theme-color" content="#0c0f14" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -21,12 +21,12 @@
   <link rel="dns-prefetch" href="https://i.scdn.co" />
   <link rel="dns-prefetch" href="https://mosaic.scdn.co" />
   <link rel="stylesheet" href="src/css/base.css?v=7.4" />
-  <link rel="stylesheet" href="src/css/views.css?v=9.0" />
+  <link rel="stylesheet" href="src/css/views.css?v=9.1" />
   <link rel="stylesheet" href="src/css/now-playing.css?v=10.3" />
   <link rel="stylesheet" href="src/css/theme-modals.css?v=9.4" />
   <link rel="stylesheet" href="src/css/mobile-base.css?v=1.6" />
-  <link rel="stylesheet" href="src/css/mobile-views.css?v=2.3" />
-  <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=2.6" />
+  <link rel="stylesheet" href="src/css/mobile-views.css?v=2.4" />
+  <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=2.7" />
   <script src="https://cdn.html.games.alexa.a2z.com/alexa-html/latest/alexa-html.js"></script>
   <script src="https://sdk.scdn.co/spotify-player.js"></script>
 </head>
@@ -189,7 +189,6 @@
             <h1 class="album-hero-title" id="albumDetailTitle">Album</h1>
             <div class="album-hero-artist" id="albumDetailArtist">Artist</div>
             <div class="album-hero-meta" id="albumDetailMeta"></div>
-            <div class="album-audio-badges hidden" id="albumAudioBadges"></div>
 
             <div class="album-actions-row">
               <button class="btn-play-pill" id="albumPlayAllBtn">
@@ -211,11 +210,14 @@
                   <line x1="5" y1="12" x2="19" y2="12"></line>
                 </svg>
               </button>
-            </div>
-
-            <div class="album-editorial-wrap hidden" id="albumEditorialWrap">
-              <p class="album-editorial-text" id="albumEditorialText"></p>
-              <button type="button" class="album-editorial-more" id="albumEditorialMoreBtn">MÁS</button>
+              <button type="button" class="btn-circle-action album-editorial-btn hidden" id="albumEditorialBtn" title="Notas del editor" aria-label="Notas del editor">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                  <polyline points="14 2 14 8 20 8"></polyline>
+                  <line x1="16" y1="13" x2="8" y2="13"></line>
+                  <line x1="16" y1="17" x2="8" y2="17"></line>
+                </svg>
+              </button>
             </div>
           </div>
 
@@ -257,6 +259,7 @@
               </svg>
               <span>Artista verificado</span>
             </div>
+            <div class="artist-hero-logo-skeleton hidden" id="artistHeroLogoSkeleton" aria-hidden="true"></div>
             <img class="artist-hero-logo hidden" id="artistHeroLogo" alt="" decoding="async" />
             <h1 class="artist-hero-title" id="artistHeroTitle">Artista</h1>
             <div class="artist-hero-listeners" id="artistHeroListeners">Oyentes mensuales en Spotify</div>
@@ -293,6 +296,9 @@
 
         <!-- TAB 1: INICIO (Side-by-side Populares & Álbumes Scroll) -->
         <div class="artist-tab-panel active" id="artistTabInicio">
+          <!-- Mobile Apple Music iOS 26: Latest Release Featured Card -->
+          <div class="artist-latest-release-wrap hidden" id="artistLatestReleaseWrap"></div>
+
           <div class="artist-inicio-grid">
             <!-- Left: Populares -->
             <div class="artist-populares-col">
@@ -942,6 +948,31 @@
       </div>
     </div>
 
+    <!-- Dedicated Apple Music Editorial Notes Sheet ("Notas del editor") -->
+    <div class="editorial-sheet-backdrop" id="albumEditorialSheet" role="dialog" aria-modal="true" aria-labelledby="albumEditorialSheetTitle">
+      <div class="editorial-sheet-card">
+        <div class="editorial-sheet-header">
+          <div class="editorial-sheet-meta">
+            <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='56' height='56'/>" alt="" class="editorial-sheet-cover" id="albumEditorialSheetCover" crossorigin="anonymous" decoding="async" />
+            <div class="editorial-sheet-titles">
+              <div class="editorial-sheet-overline">NOTAS DEL EDITOR</div>
+              <h2 class="editorial-sheet-title" id="albumEditorialSheetTitle">Álbum</h2>
+              <div class="editorial-sheet-artist" id="albumEditorialSheetArtist">Artista</div>
+            </div>
+          </div>
+          <button type="button" class="editorial-sheet-close" id="albumEditorialSheetClose" aria-label="Cerrar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+        <div class="editorial-sheet-body">
+          <p class="editorial-sheet-text" id="albumEditorialSheetText"></p>
+        </div>
+      </div>
+    </div>
+
     <audio id="nativeAudioPlayer" preload="auto"></audio>
 
     <!-- Spotify Toast Feedback Notification -->
@@ -982,12 +1013,12 @@
   <script src="src/js/services/radio.js?v=7.2"></script>
   <script src="src/js/services/homeFeed.js?v=1.5"></script>
   <script src="src/js/services/lyrics.js?v=7.9"></script>
-  <script src="src/js/services/motionArtwork.js?v=2.2"></script>
+  <script src="src/js/services/motionArtwork.js?v=2.3"></script>
   <script src="src/js/services/mediaSession.js?v=1.1"></script>
 
   <!-- UI Views & Renderers -->
   <script src="src/js/views/catalog.js?v=8.4"></script>
-  <script src="src/js/views/details.js?v=7.8"></script>
+  <script src="src/js/views/details.js?v=7.9"></script>
   <script src="src/js/views/player.js?v=11.4"></script>
 
   <!-- Controllers & Bootstrap -->

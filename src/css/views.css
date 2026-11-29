@@ -2861,3 +2861,166 @@ body.album-dark-active .mini-like-btn.liked {
   font-size: 13px;
   margin-left: 3px;
 }
+
+/* ==========================================================================
+   ARTIST LOGO SKELETON, LATEST RELEASE BASE & DEDICATED EDITORIAL NOTES SHEET
+   ========================================================================== */
+.artist-latest-release-wrap {
+  display: none;
+}
+
+.artist-track-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.artist-track-album-sub {
+  display: none;
+}
+
+.artist-hero-logo-skeleton {
+  width: 210px;
+  height: 52px;
+  border-radius: 14px;
+  margin: 6px 0 8px 0;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.08) 25%,
+    rgba(255, 255, 255, 0.20) 50%,
+    rgba(255, 255, 255, 0.08) 75%
+  );
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.3s ease-in-out infinite;
+}
+
+.artist-hero-logo-skeleton.hidden,
+.album-editorial-btn.hidden {
+  display: none !important;
+}
+
+.editorial-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  background: rgba(8, 10, 14, 0.68);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.24s ease;
+}
+
+.editorial-sheet-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.editorial-sheet-card {
+  width: 100%;
+  max-width: 600px;
+  max-height: 82%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 26px;
+  background: rgba(24, 26, 32, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.52);
+  overflow: hidden;
+  transform: translate3d(0, 18px, 0) scale(0.98);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.editorial-sheet-backdrop.open .editorial-sheet-card {
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.editorial-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 20px 22px 16px 22px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  flex-shrink: 0;
+}
+
+.editorial-sheet-meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1;
+}
+
+.editorial-sheet-cover {
+  width: 54px;
+  height: 54px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.editorial-sheet-titles {
+  min-width: 0;
+  flex: 1;
+}
+
+.editorial-sheet-overline {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.56);
+  margin-bottom: 2px;
+}
+
+.editorial-sheet-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.editorial-sheet-artist {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.68);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.editorial-sheet-close {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.editorial-sheet-body {
+  padding: 20px 24px 28px 24px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.editorial-sheet-text {
+  font-size: 16px;
+  line-height: 1.68;
+  color: rgba(255, 255, 255, 0.88);
+  white-space: pre-line;
+}
