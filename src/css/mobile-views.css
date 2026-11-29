@@ -588,13 +588,6 @@ body.layout-mobile .album-editorial-text {
   -webkit-line-clamp: 2;
 }
 
-body.layout-mobile .artist-hero-logo {
-  max-height: 52px;
-  max-width: 78vw;
-  object-position: center center;
-  margin: 4px auto 6px auto;
-}
-
 /* Symmetrical Apple Music iOS Action Row: [ Shuffle ]  [ ▶ Play ]  [ + ] */
 body.layout-mobile .album-actions-row {
   position: relative;

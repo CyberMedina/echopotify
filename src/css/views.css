@@ -1019,7 +1019,7 @@
 }
 
 .artist-hero-title.has-artist-logo {
-  display: none;
+  display: none !important;
 }
 
 .album-actions-row {

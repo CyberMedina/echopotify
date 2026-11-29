@@ -85,7 +85,7 @@ const MotionArtwork = (() => {
       if (typeof safeStorage !== 'undefined') {
         safeStorage.setItem(storageKey, JSON.stringify(map));
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   function getCached(key) {
@@ -337,7 +337,7 @@ const MotionArtwork = (() => {
         setStageMotionFlag(videoEl, true);
       }
       if (wantPlay) {
-        videoEl.play().catch(() => {});
+        videoEl.play().catch(() => { });
       } else {
         videoEl.pause();
       }
@@ -361,7 +361,7 @@ const MotionArtwork = (() => {
       setStageMotionFlag(videoEl, true);
       const playNow = typeof shouldPlayFn === 'function' ? Boolean(shouldPlayFn()) : Boolean(shouldPlayFn);
       if (playNow) {
-        videoEl.play().catch(() => {});
+        videoEl.play().catch(() => { });
       } else {
         videoEl.pause();
       }
@@ -384,11 +384,11 @@ const MotionArtwork = (() => {
     videoEl.onloadeddata = null;
     videoEl.oncanplay = null;
     videoEl.onerror = null;
-    try { videoEl.pause(); } catch (_) {}
+    try { videoEl.pause(); } catch (_) { }
     if (videoEl.dataset.activeSrc) {
       delete videoEl.dataset.activeSrc;
       videoEl.removeAttribute('src');
-      try { videoEl.load(); } catch (_) {}
+      try { videoEl.load(); } catch (_) { }
     }
   }
 
@@ -852,18 +852,45 @@ const MotionArtwork = (() => {
     const titleEl = document.getElementById('artistHeroTitle');
     if (!logoEl || !titleEl) return;
 
-    // Always restore text title immediately (0ms fallback, zero flash)
-    logoEl.classList.add('hidden');
-    logoEl.classList.remove('is-loaded');
+    const key = normalize(primaryArtist(artistName));
+    const cachedLogo = key ? artistLogoCacheMap[key] : null;
+    const hasCachedLogo = Boolean(
+      cachedLogo &&
+      cachedLogo.logoUrl &&
+      (Date.now() - (cachedLogo.ts || 0) <= LOGO_TTL_MS)
+    );
+
     logoEl.onload = null;
     logoEl.onerror = null;
-    titleEl.classList.remove('has-artist-logo');
+
+    if (hasCachedLogo) {
+      // Cached logo: hide text title immediately (0ms, no text flash)
+      titleEl.classList.add('has-artist-logo');
+      logoEl.classList.remove('hidden');
+      if (logoEl.src === cachedLogo.logoUrl && logoEl.complete && logoEl.naturalWidth > 0) {
+        logoEl.classList.add('is-loaded');
+        return;
+      }
+      logoEl.classList.remove('is-loaded');
+    } else {
+      // Unknown or no logo: show text title as fallback until/unless a logo loads
+      logoEl.classList.add('hidden');
+      logoEl.classList.remove('is-loaded');
+      titleEl.classList.remove('has-artist-logo');
+    }
 
     if (!artistName) return;
 
     const seq = ++artistLogoSeq;
     const data = await fetchArtistLogoData(artistName);
-    if (seq !== artistLogoSeq || !data || !data.logoUrl) return;
+    if (seq !== artistLogoSeq || !data || !data.logoUrl) {
+      if (seq === artistLogoSeq) {
+        logoEl.classList.add('hidden');
+        logoEl.classList.remove('is-loaded');
+        titleEl.classList.remove('has-artist-logo');
+      }
+      return;
+    }
 
     logoEl.alt = artistName;
     logoEl.onload = () => {
@@ -875,6 +902,7 @@ const MotionArtwork = (() => {
     logoEl.onerror = () => {
       if (seq !== artistLogoSeq) return;
       logoEl.classList.add('hidden');
+      logoEl.classList.remove('is-loaded');
       titleEl.classList.remove('has-artist-logo');
     };
     logoEl.src = data.logoUrl;
@@ -895,8 +923,8 @@ const MotionArtwork = (() => {
     const npVid = document.getElementById('npCoverVideo');
     const albVid = document.getElementById('albumHeroVideo');
     const artVid = document.getElementById('artistHeroVideo');
-    if (npVid) try { npVid.pause(); } catch (_) {}
-    if (albVid) try { albVid.pause(); } catch (_) {}
+    if (npVid) try { npVid.pause(); } catch (_) { }
+    if (albVid) try { albVid.pause(); } catch (_) { }
     if (artVid) try { artVid.pause(); } catch (_) {}
   }
 
