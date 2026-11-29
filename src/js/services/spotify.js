@@ -360,7 +360,8 @@ function initWebPlayer() {
         }
         cb(spotifyAuth.accessToken);
       },
-      volume: 0.85
+      volume: 0.85,
+      enableMediaSession: true
     });
 
     webPlayer.addListener('ready', ({ device_id }) => {
