@@ -2915,7 +2915,8 @@ body.album-dark-active .mini-like-btn.liked {
 }
 
 .artist-hero-logo-skeleton.hidden,
-.album-editorial-btn.hidden {
+.album-editorial-btn.hidden,
+.mobile-detail-fab {
   display: none !important;
 }
 

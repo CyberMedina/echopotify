@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-build" content="2026.11.29-45" />
+  <meta name="app-build" content="2026.11.29-46" />
   <meta name="theme-color" content="#0c0f14" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -21,10 +21,10 @@
   <link rel="dns-prefetch" href="https://i.scdn.co" />
   <link rel="dns-prefetch" href="https://mosaic.scdn.co" />
   <link rel="stylesheet" href="src/css/base.css?v=7.4" />
-  <link rel="stylesheet" href="src/css/views.css?v=9.3" />
+  <link rel="stylesheet" href="src/css/views.css?v=9.4" />
   <link rel="stylesheet" href="src/css/now-playing.css?v=10.5" />
   <link rel="stylesheet" href="src/css/theme-modals.css?v=9.5" />
-  <link rel="stylesheet" href="src/css/mobile-base.css?v=1.6" />
+  <link rel="stylesheet" href="src/css/mobile-base.css?v=1.7" />
   <link rel="stylesheet" href="src/css/mobile-views.css?v=2.9" />
   <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=3.0" />
   <script src="https://cdn.html.games.alexa.a2z.com/alexa-html/latest/alexa-html.js"></script>
@@ -530,6 +530,19 @@
         </button>
       </div>
     </div>
+
+    <!-- Mobile iOS 26 Liquid Glass Detail Bar Side Circles (Home & Search flanking compact Mini-Player on Album/Artist) -->
+    <button type="button" class="mobile-detail-fab mobile-detail-home-btn" id="mobileDetailHomeBtn" data-nav="home" aria-label="Inicio" title="Inicio">
+      <svg width="23" height="23" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 3.2L4.2 9.4c-.45.36-.7.9-.7 1.48V19c0 1.1.9 2 2 2h3.5v-5.5c0-.83.67-1.5 1.5-1.5h3c.83 0 1.5.67 1.5 1.5V21H18.5c1.1 0 2-.9 2-2v-8.12c0-.58-.25-1.12-.7-1.48L12 3.2z"/>
+      </svg>
+    </button>
+    <button type="button" class="mobile-detail-fab mobile-detail-search-btn" id="mobileDetailSearchBtn" data-nav="search" aria-label="Buscar" title="Buscar">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="11" r="7"></circle>
+        <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
+      </svg>
+    </button>
 
     <!-- ==================================================================
          BOTTOM FLOATING NAVIGATION DOCK (Home | Library | Search)

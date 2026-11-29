@@ -178,7 +178,9 @@ body.layout-mobile .dock-tab span {
 
 /* Hide bottom chrome cleanly while soft keyboard is open */
 body.layout-mobile.keyboard-open .bottom-dock,
-body.layout-mobile.keyboard-open .mini-player-v1 {
+body.layout-mobile.keyboard-open .mini-player-v1,
+body.layout-mobile.keyboard-open .mobile-detail-fab,
+body.layout-mobile.np-fully-open .mobile-detail-fab {
   opacity: 0;
   pointer-events: none;
   transform: translate3d(0, 24px, 0);
@@ -219,14 +221,122 @@ body.layout-mobile.artist-view-active .mini-player-v1 {
     inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
-/* On Album & Artist views the bottom dock is hidden, so seat the mini-player right above the Home Indicator */
+/* On Album & Artist views: iOS 26 Apple Music Liquid Glass Bottom Bar [ (Home)  (Compact Mini-Player Pill)  (Search) ] */
+body.layout-mobile.album-view-active .mobile-detail-fab,
+body.layout-mobile.artist-view-active .mobile-detail-fab {
+  display: flex !important;
+  position: fixed;
+  bottom: max(12px, var(--safe-bottom));
+  z-index: 26;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  background: rgba(252, 250, 246, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(32px) saturate(185%);
+  -webkit-backdrop-filter: blur(32px) saturate(185%);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  color: #14171a;
+  transition: transform 0.14s ease, opacity 0.2s ease, background 0.2s ease;
+}
+
+body.layout-mobile.album-view-active .mobile-detail-fab:active,
+body.layout-mobile.artist-view-active .mobile-detail-fab:active {
+  transform: scale(0.92);
+}
+
+body.layout-mobile.album-view-active .mobile-detail-home-btn,
+body.layout-mobile.artist-view-active .mobile-detail-home-btn {
+  left: calc(14px + var(--safe-left));
+  color: #fa2d48;
+}
+
+body.layout-mobile.album-view-active .mobile-detail-search-btn,
+body.layout-mobile.artist-view-active .mobile-detail-search-btn {
+  right: calc(14px + var(--safe-right));
+}
+
+body.layout-mobile.theme-dark.album-view-active:not(.album-light-active) .mobile-detail-fab,
+body.layout-mobile.album-dark-active .mobile-detail-fab,
+body.layout-mobile.artist-view-active .mobile-detail-fab {
+  background: rgba(26, 28, 34, 0.78);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+body.layout-mobile.theme-dark.album-view-active:not(.album-light-active) .mobile-detail-home-btn,
+body.layout-mobile.album-dark-active .mobile-detail-home-btn,
+body.layout-mobile.artist-view-active .mobile-detail-home-btn {
+  color: #fa2d48;
+}
+
 body.layout-mobile.album-view-active .mini-player-v1,
 body.layout-mobile.artist-view-active .mini-player-v1 {
   top: auto;
   bottom: max(12px, var(--safe-bottom));
-  left: calc(12px + var(--safe-left));
-  right: calc(12px + var(--safe-right));
+  left: calc(14px + 52px + 10px + var(--safe-left));
+  right: calc(14px + 52px + 10px + var(--safe-right));
   width: auto;
+  max-width: none;
+  height: 52px;
+  border-radius: 999px;
+  padding: 0 6px 0 8px;
+  gap: 6px;
+}
+
+body.layout-mobile.album-light-active .mini-player-v1 {
+  background: rgba(252, 250, 246, 0.88);
+  border-color: rgba(255, 255, 255, 0.82);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+body.layout-mobile.album-light-active .mini-player-title,
+body.layout-mobile.album-light-active .mini-ctrl-btn {
+  color: #14171a;
+}
+
+body.layout-mobile.album-light-active .mini-player-artist {
+  color: rgba(20, 23, 26, 0.62);
+}
+
+body.layout-mobile.album-view-active .mini-player-thumb,
+body.layout-mobile.artist-view-active .mini-player-thumb {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+}
+
+body.layout-mobile.album-view-active .mini-player-title,
+body.layout-mobile.artist-view-active .mini-player-title {
+  font-size: 13.5px;
+}
+
+body.layout-mobile.album-view-active .mini-player-artist,
+body.layout-mobile.artist-view-active .mini-player-artist {
+  font-size: 12px;
+}
+
+body.layout-mobile.album-view-active .mini-like-btn,
+body.layout-mobile.album-view-active #miniNextBtn,
+body.layout-mobile.artist-view-active .mini-like-btn,
+body.layout-mobile.artist-view-active #miniNextBtn {
+  display: none;
+}
+
+body.layout-mobile.album-view-active .mini-ctrl-btn,
+body.layout-mobile.artist-view-active .mini-ctrl-btn {
+  width: 40px;
+  height: 40px;
 }
 
 body.layout-mobile .mini-player-v1:hover {
