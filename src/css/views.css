@@ -2953,7 +2953,8 @@ body.album-dark-active .mini-like-btn.liked {
   transform: translate3d(0, 0, 0) scale(1);
 }
 
-#view-album:not(.active) .album-timeline-pill {
+body:not(.album-view-active) .album-timeline-pill,
+body.np-fully-open .album-timeline-pill {
   opacity: 0 !important;
 }
 

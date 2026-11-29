@@ -518,8 +518,21 @@ function updateAlbumTimelinePill(scrollEl) {
     }
   }
 
-  const targetRow = rows[matchIdx];
-  const addedAt = targetRow ? targetRow.getAttribute('data-added-at') : '';
+  let addedAt = '';
+  for (let delta = 0; delta <= 3 && !addedAt; delta++) {
+    const idxA = matchIdx + delta;
+    const idxB = matchIdx - delta;
+    if (idxA < rows.length) {
+      addedAt = rows[idxA].getAttribute('data-added-at')
+        || (Array.isArray(currentEntity.tracks) && currentEntity.tracks[idxA] && currentEntity.tracks[idxA].addedAt)
+        || '';
+    }
+    if (!addedAt && idxB >= 0) {
+      addedAt = rows[idxB].getAttribute('data-added-at')
+        || (Array.isArray(currentEntity.tracks) && currentEntity.tracks[idxB] && currentEntity.tracks[idxB].addedAt)
+        || '';
+    }
+  }
   const label = formatAddedAtPill(addedAt);
   if (!label) return;
 
