@@ -463,8 +463,10 @@ if (albumDetailArtistEl) {
     }
     const entity = liveCatalog.entities[state.selectedEntityId];
     if (entity && entity.artist && entity.type !== 'playlist' && entity.type !== 'liked') {
-      const targetId = entity.artistId || (entity.artists && entity.artists[0] && entity.artists[0].id) || null;
-      navigateToArtist(targetId, entity.artist);
+      const firstArt = (Array.isArray(entity.artists) && entity.artists[0]) ? entity.artists[0] : null;
+      const targetId = (firstArt && firstArt.id) || entity.artistId || null;
+      const targetName = (firstArt && firstArt.name) || String(entity.artist).split(/\s*,\s*|\s+feat\.?\s+|\s+ft\.?\s+/i)[0].trim();
+      navigateToArtist(targetId, targetName);
     }
   });
 }
@@ -1806,39 +1808,41 @@ if (npRepeatBtn) {
 }
 
 // Click on Artist in Now Playing -> Open specific artist screen (handles multiple artists)
+function resolveClickedPlayingArtist(artistLink) {
+  if (artistLink) {
+    const idx = parseInt(artistLink.getAttribute('data-artist-index'), 10) || 0;
+    const art = (state.playingArtists && state.playingArtists[idx]) ? state.playingArtists[idx] : null;
+    const domId = artistLink.getAttribute('data-artist-id') || '';
+    const stateId = (art && art.id) ? art.id : '';
+    const targetId = (typeof isValidSpotifyArtistRef === 'function' && isValidSpotifyArtistRef(stateId))
+      ? stateId
+      : (domId || stateId || null);
+    const targetName = artistLink.getAttribute('data-artist-name') || (art ? art.name : null);
+    return { targetId, targetName };
+  }
+  const first = (state.playingArtists && state.playingArtists[0]) ? state.playingArtists[0] : null;
+  const fallbackName = first
+    ? first.name
+    : String(state.playingArtist || '').split(/\s*,\s*|\s+feat\.?\s+|\s+ft\.?\s+/i)[0].trim();
+  return {
+    targetId: first ? first.id : state.playingArtistId,
+    targetName: fallbackName
+  };
+}
+
 if (npTrackArtist) {
   npTrackArtist.addEventListener('click', (e) => {
     e.stopPropagation();
-    const artistLink = e.target.closest('.np-artist-link');
-    if (artistLink) {
-      const idx = parseInt(artistLink.getAttribute('data-artist-index'), 10) || 0;
-      const art = (state.playingArtists && state.playingArtists[idx]) ? state.playingArtists[idx] : null;
-      const targetId = artistLink.getAttribute('data-artist-id') || (art ? art.id : null);
-      const targetName = artistLink.getAttribute('data-artist-name') || (art ? art.name : null);
-      navigateToArtist(targetId, targetName);
-      return;
-    }
-    const first = (state.playingArtists && state.playingArtists[0]) ? state.playingArtists[0] : null;
-    navigateToArtist(first ? first.id : state.playingArtistId, first ? first.name : state.playingArtist);
+    const { targetId, targetName } = resolveClickedPlayingArtist(e.target.closest('.np-artist-link'));
+    navigateToArtist(targetId, targetName);
   });
 }
-
-
 
 if (npQueueCurrentArtist) {
   npQueueCurrentArtist.addEventListener('click', (e) => {
     e.stopPropagation();
-    const artistLink = e.target.closest('.np-artist-link');
-    if (artistLink) {
-      const idx = parseInt(artistLink.getAttribute('data-artist-index'), 10) || 0;
-      const art = (state.playingArtists && state.playingArtists[idx]) ? state.playingArtists[idx] : null;
-      const targetId = artistLink.getAttribute('data-artist-id') || (art ? art.id : null);
-      const targetName = artistLink.getAttribute('data-artist-name') || (art ? art.name : null);
-      navigateToArtist(targetId, targetName);
-      return;
-    }
-    const first = (state.playingArtists && state.playingArtists[0]) ? state.playingArtists[0] : null;
-    navigateToArtist(first ? first.id : state.playingArtistId, first ? first.name : state.playingArtist);
+    const { targetId, targetName } = resolveClickedPlayingArtist(e.target.closest('.np-artist-link'));
+    navigateToArtist(targetId, targetName);
   });
 }
 

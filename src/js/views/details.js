@@ -236,36 +236,102 @@ function renderArtistAlbums(albums) {
   hydrateImages(railEl);
 }
 
+function normalizeArtistCompareName(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function extractRealSpotifyArtistId(ref) {
+  if (typeof ref !== 'string') return null;
+  const trimmed = ref.trim();
+  if (/^[0-9A-Za-z]{22}$/.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('art_')) {
+    const raw = trimmed.slice(4);
+    if (/^[0-9A-Za-z]{22}$/.test(raw)) return raw;
+  }
+  if (trimmed.startsWith('spotify:artist:')) {
+    const raw = trimmed.slice('spotify:artist:'.length);
+    if (/^[0-9A-Za-z]{22}$/.test(raw)) return raw;
+  }
+  return null;
+}
+
+function pickBestArtistSearchMatch(items, targetName) {
+  if (!Array.isArray(items) || items.length === 0) return null;
+  const targetNorm = normalizeArtistCompareName(targetName);
+  if (!targetNorm) return items[0];
+
+  const sortByPopularity = (a, b) => {
+    const fa = (a.followers && a.followers.total) || 0;
+    const fb = (b.followers && b.followers.total) || 0;
+    if (fb !== fa) return fb - fa;
+    return (b.popularity || 0) - (a.popularity || 0);
+  };
+
+  // 1. Exact normalized name match (picking highest followers/popularity among homonyms)
+  const exactMatches = items.filter(it => it && normalizeArtistCompareName(it.name) === targetNorm);
+  if (exactMatches.length > 0) {
+    exactMatches.sort(sortByPopularity);
+    return exactMatches[0];
+  }
+
+  // 2. Clean prefix/contains match
+  const partialMatches = items.filter(it => {
+    if (!it || !it.name) return false;
+    const norm = normalizeArtistCompareName(it.name);
+    return norm.startsWith(targetNorm) || targetNorm.startsWith(norm);
+  });
+  if (partialMatches.length > 0) {
+    partialMatches.sort(sortByPopularity);
+    return partialMatches[0];
+  }
+
+  return items[0];
+}
+
 async function openArtistDetail(entityId, artistHint = null) {
   if (state.isNowPlayingOpen) {
     closeNowPlaying();
   }
 
   const cleanEntityId = entityId;
+  const directSpotifyId = extractRealSpotifyArtistId(cleanEntityId);
+  const normHint = artistHint ? normalizeArtistCompareName(artistHint) : '';
+
+  const isCachedArtistCompatible = (cand) => {
+    if (!cand) return false;
+    if (directSpotifyId) return true;
+    if (!normHint) return true;
+    const candNorm = normalizeArtistCompareName(cand.name || cand.title || '');
+    return !candNorm || candNorm === normHint;
+  };
 
   let artist = liveCatalog.entities[cleanEntityId] || liveCatalog.entities[entityId] || null;
+  if (artist && !isCachedArtistCompatible(artist)) artist = null;
 
   if (!artist && typeof cleanEntityId === 'string') {
     const slug = cleanEntityId.toLowerCase().replace(/[^a-z0-9]/g, '_');
-    artist = liveCatalog.entities[slug] || null;
+    const slugCand = liveCatalog.entities[slug] || null;
+    if (isCachedArtistCompatible(slugCand)) artist = slugCand;
   }
 
   if (!artist && artistHint) {
     const hintSlug = resolveArtistIdByName(artistHint);
     if (hintSlug) {
-      artist = liveCatalog.entities[hintSlug] || null;
+      const hintCand = liveCatalog.entities[hintSlug] || null;
+      if (isCachedArtistCompatible(hintCand)) artist = hintCand;
     }
   }
 
-  let spotifyId = (artist && artist.spotifyId) ||
-    (typeof cleanEntityId === 'string' && cleanEntityId.startsWith('art_') ? cleanEntityId.replace('art_', '') : null) ||
-    (typeof cleanEntityId === 'string' && /^[0-9A-Za-z]{22}$/.test(cleanEntityId) ? cleanEntityId : null);
+  let spotifyId = directSpotifyId || extractRealSpotifyArtistId(artist && artist.spotifyId);
 
   if (!spotifyId && artistHint) {
     const resolved = resolveArtistIdByName(artistHint);
-    if (resolved && resolved.startsWith('art_')) {
-      spotifyId = resolved.replace('art_', '');
-    }
+    spotifyId = extractRealSpotifyArtistId(resolved);
   }
 
   if (!artist) {
@@ -359,10 +425,17 @@ async function openArtistDetail(entityId, artistHint = null) {
   if (spotifyAuth.accessToken) {
     if (!spotifyId && artist.name && artist.name !== 'Artista') {
       try {
-        const searchRes = await spotifyFetch(`/search?q=${encodeURIComponent(artist.name)}&type=artist&limit=1`);
-        if (searchRes && searchRes.artists && searchRes.artists.items && searchRes.artists.items.length > 0) {
-          spotifyId = searchRes.artists.items[0].id;
+        const cleanQueryName = String(artist.name).split(/\s*,\s*|\s+feat\.?\s+|\s+ft\.?\s+/i)[0].trim();
+        const searchRes = await spotifyFetch(`/search?q=${encodeURIComponent(cleanQueryName)}&type=artist&limit=8`);
+        const bestMatch = pickBestArtistSearchMatch(
+          searchRes && searchRes.artists && searchRes.artists.items,
+          cleanQueryName
+        );
+        if (bestMatch && bestMatch.id) {
+          spotifyId = bestMatch.id;
           artist.spotifyId = spotifyId;
+          liveCatalog.entities[spotifyId] = artist;
+          liveCatalog.entities[`art_${spotifyId}`] = artist;
         }
       } catch (searchErr) {
         console.warn('[search artist in openArtistDetail]', searchErr);
@@ -539,8 +612,9 @@ function renderAlbumDetailArtist(entity) {
 
   if (artistsList && artistsList.length > 0) {
     el.innerHTML = artistsList.map((art, idx) => {
-      const artId = escapeHtml(art.id || (entity.artistId || ''));
-      const artName = escapeHtml(art.name || entity.artist || '');
+      const fallbackId = idx === 0 ? (entity.artistId || '') : '';
+      const artId = escapeHtml(art.id || fallbackId);
+      const artName = escapeHtml(art.name || (idx === 0 ? (entity.artist || '') : ''));
       return `<span class="album-artist-link" data-artist-index="${idx}" data-artist-id="${artId}" data-artist-name="${artName}" role="button" tabindex="0">${artName}</span>`;
     }).join('<span class="artist-sep">, </span>');
   } else {

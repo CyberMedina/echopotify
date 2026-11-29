@@ -349,16 +349,26 @@ function scheduleNowPlayingMarqueeRefresh(waitForTransition = false) {
   }
 }
 
+function isValidSpotifyArtistRef(id) {
+  return typeof id === 'string' && /^(?:art_)?[0-9A-Za-z]{22}$/.test(id.trim());
+}
+
 function transitionTrackMetadataUI(newTitle, newArtist, thumbUrl, animateSwap) {
   const titleChanged = state.lastRenderedTitle !== newTitle;
   const artistChanged = state.lastRenderedArtistLine !== newArtist;
   const thumbChanged = state.lastRenderedThumb !== thumbUrl;
-  if (!titleChanged && !artistChanged && !thumbChanged) return;
+  const artistsSig = Array.isArray(state.playingArtists)
+    ? state.playingArtists.map(a => `${a && a.id ? a.id : ''}:${a && a.name ? a.name : ''}`).join('|')
+    : '';
+  const artistsSigChanged = state.lastRenderedArtistsSig !== artistsSig;
+  if (!titleChanged && !artistChanged && !thumbChanged && !artistsSigChanged) return;
 
   const hadPreviousTitle = Boolean(state.lastRenderedTitle);
+  const visualChanged = titleChanged || artistChanged || thumbChanged;
   state.lastRenderedTitle = newTitle;
   state.lastRenderedArtistLine = newArtist;
   state.lastRenderedThumb = thumbUrl;
+  state.lastRenderedArtistsSig = artistsSig;
 
   const applyValues = () => {
     if (titleChanged) {
@@ -372,7 +382,7 @@ function transitionTrackMetadataUI(newTitle, newArtist, thumbUrl, animateSwap) {
         npQueueCurrentTitle.textContent = newTitle;
       }
     }
-    if (artistChanged || !state.lastRenderedArtistRendered) {
+    if (artistChanged || artistsSigChanged || !state.lastRenderedArtistRendered) {
       state.lastRenderedArtistRendered = true;
       // In mini-player: plain text, cannot access artist from mini-player
       miniPlayerArtist.textContent = newArtist;
@@ -384,7 +394,7 @@ function transitionTrackMetadataUI(newTitle, newArtist, thumbUrl, animateSwap) {
       renderArtistLinksInto(npTrackArtist, state.playingArtists, 'np-artist-link');
       if (npQueueCurrentArtist) renderArtistLinksInto(npQueueCurrentArtist, state.playingArtists, 'np-artist-link');
     }
-    if (titleChanged || artistChanged) {
+    if (titleChanged || artistChanged || artistsSigChanged) {
       scheduleNowPlayingMarqueeRefresh(false);
     }
     if (thumbChanged && thumbUrl) {
@@ -393,7 +403,7 @@ function transitionTrackMetadataUI(newTitle, newArtist, thumbUrl, animateSwap) {
     }
   };
 
-  if (!animateSwap || !hadPreviousTitle) {
+  if (!animateSwap || !hadPreviousTitle || !visualChanged) {
     applyValues();
     return;
   }
