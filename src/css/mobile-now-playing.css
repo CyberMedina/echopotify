@@ -20,9 +20,17 @@ body.layout-mobile .now-playing-overlay {
    (no blend modes, disabled in Artwork/Queue/Echo Show, paused when idle)
    ========================================================================== */
 @keyframes appleMeshSpinLite {
-  0%   { transform: rotate(0deg) scale(1.06) translateZ(0); }
-  50%  { transform: rotate(180deg) scale(1.12) translateZ(0); }
-  100% { transform: rotate(360deg) scale(1.06) translateZ(0); }
+  0% {
+    transform: rotate(0deg) scale(1.06) translateZ(0);
+  }
+
+  50% {
+    transform: rotate(180deg) scale(1.12) translateZ(0);
+  }
+
+  100% {
+    transform: rotate(360deg) scale(1.06) translateZ(0);
+  }
 }
 
 body.layout-mobile .np-lava-blob {
@@ -36,11 +44,9 @@ body.layout-mobile .now-playing-overlay.np-mode-lyrics .np-mesh-bg::after {
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  background: radial-gradient(
-    ellipse 92% 88% at 50% 42%,
-    rgba(0, 0, 0, 0.18) 0%,
-    rgba(0, 0, 0, 0.48) 100%
-  );
+  background: radial-gradient(ellipse 92% 88% at 50% 42%,
+      rgba(0, 0, 0, 0.18) 0%,
+      rgba(0, 0, 0, 0.48) 100%);
 }
 
 body.layout-mobile .now-playing-overlay.np-mode-lyrics .np-lava-blob.blob-1 {
@@ -90,10 +96,7 @@ body.layout-mobile .np-main-grid {
   align-items: stretch;
   justify-content: flex-start;
   padding:
-    calc(var(--safe-top) + 34px)
-    calc(24px + var(--safe-right))
-    calc(var(--mobile-bottom-offset) + 62px)
-    calc(24px + var(--safe-left));
+    calc(var(--safe-top) + 34px) calc(24px + var(--safe-right)) calc(var(--mobile-bottom-offset) + 62px) calc(24px + var(--safe-left));
   gap: 0;
 }
 
@@ -104,10 +107,7 @@ body.layout-mobile .np-main-grid {
    ========================================================================== */
 body.layout-mobile .np-main-grid.centered-layout {
   padding:
-    calc(var(--safe-top) + 28px)
-    calc(26px + var(--safe-right))
-    calc(var(--mobile-bottom-offset) + 68px)
-    calc(26px + var(--safe-left));
+    calc(var(--safe-top) + 28px) calc(26px + var(--safe-right)) calc(var(--mobile-bottom-offset) + 68px) calc(26px + var(--safe-left));
   justify-content: center;
 }
 
@@ -168,22 +168,18 @@ body.layout-mobile .np-main-grid.centered-layout .np-cover-stage.has-motion-artw
   box-shadow: none;
   z-index: 1;
   transform: scale(1) translateZ(0);
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    #000000 0%,
-    #000000 58%,
-    rgba(0, 0, 0, 0.86) 73%,
-    rgba(0, 0, 0, 0.30) 88%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    #000000 0%,
-    #000000 58%,
-    rgba(0, 0, 0, 0.86) 73%,
-    rgba(0, 0, 0, 0.30) 88%,
-    transparent 100%
-  );
+  -webkit-mask-image: linear-gradient(to bottom,
+      #000000 0%,
+      #000000 58%,
+      rgba(0, 0, 0, 0.86) 73%,
+      rgba(0, 0, 0, 0.30) 88%,
+      transparent 100%);
+  mask-image: linear-gradient(to bottom,
+      #000000 0%,
+      #000000 58%,
+      rgba(0, 0, 0, 0.86) 73%,
+      rgba(0, 0, 0, 0.30) 88%,
+      transparent 100%);
 }
 
 /* Keep full-bleed motion hero locked edge-to-edge on pause (no detached rectangular edges) */
@@ -375,10 +371,7 @@ body.layout-mobile .np-main-grid:not(.centered-layout) .np-right-column {
    ========================================================================== */
 body.layout-mobile .np-main-grid.np-mode-lyrics {
   padding:
-    calc(var(--safe-top) + 34px)
-    calc(22px + var(--safe-right))
-    calc(var(--mobile-bottom-offset) + 58px)
-    calc(22px + var(--safe-left));
+    calc(var(--safe-top) + 34px) calc(22px + var(--safe-right)) calc(var(--mobile-bottom-offset) + 58px) calc(22px + var(--safe-left));
   gap: 6px;
 }
 
@@ -399,20 +392,16 @@ body.layout-mobile .np-main-grid.np-mode-lyrics .np-transport-btn:not(#npDeviceI
 }
 
 body.layout-mobile .np-main-grid.np-mode-lyrics .np-right-lyrics {
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    transparent 0%,
-    #000000 9%,
-    #000000 84%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    transparent 0%,
-    #000000 9%,
-    #000000 84%,
-    transparent 100%
-  );
+  -webkit-mask-image: linear-gradient(to bottom,
+      transparent 0%,
+      #000000 9%,
+      #000000 84%,
+      transparent 100%);
+  mask-image: linear-gradient(to bottom,
+      transparent 0%,
+      #000000 9%,
+      #000000 84%,
+      transparent 100%);
 }
 
 /* ==========================================================================
@@ -420,10 +409,7 @@ body.layout-mobile .np-main-grid.np-mode-lyrics .np-right-lyrics {
    ========================================================================== */
 body.layout-mobile .np-main-grid.np-mode-queue {
   padding:
-    calc(var(--safe-top) + 34px)
-    calc(22px + var(--safe-right))
-    calc(var(--mobile-bottom-offset) + 186px)
-    calc(22px + var(--safe-left));
+    calc(var(--safe-top) + 34px) calc(22px + var(--safe-right)) calc(var(--mobile-bottom-offset) + 186px) calc(22px + var(--safe-left));
   gap: 8px;
 }
 
@@ -452,18 +438,14 @@ body.layout-mobile .np-main-grid.np-mode-queue .np-transport-row {
 }
 
 body.layout-mobile .np-main-grid.np-mode-queue .np-right-queue {
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    #000000 0%,
-    #000000 88%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    #000000 0%,
-    #000000 88%,
-    transparent 100%
-  );
+  -webkit-mask-image: linear-gradient(to bottom,
+      #000000 0%,
+      #000000 88%,
+      transparent 100%);
+  mask-image: linear-gradient(to bottom,
+      #000000 0%,
+      #000000 88%,
+      transparent 100%);
 }
 
 /* ==========================================================================
@@ -639,41 +621,47 @@ body.layout-mobile .lyric-line {
 }
 
 body.layout-mobile .lyric-line.distance-prev {
+  --line-scale: 0.96;
   opacity: 0.34;
   filter: blur(2.2px);
-  transform: scale(0.96);
+  transform: scale(var(--line-scale));
 }
 
 body.layout-mobile .lyric-line.active {
+  --line-scale: 1;
   opacity: 1;
   filter: blur(0px);
-  transform: scale(1);
+  transform: scale(var(--line-scale));
   text-shadow: 0 2px 24px rgba(255, 255, 255, 0.16);
 }
 
 body.layout-mobile .lyric-line.distance-1 {
+  --line-scale: 0.97;
   opacity: 0.48;
   filter: blur(1.2px);
-  transform: scale(0.97);
+  transform: scale(var(--line-scale));
 }
 
 body.layout-mobile .lyric-line.distance-2 {
+  --line-scale: 0.96;
   opacity: 0.34;
   filter: blur(2.2px);
-  transform: scale(0.96);
+  transform: scale(var(--line-scale));
 }
 
 body.layout-mobile .lyric-line.distance-3 {
+  --line-scale: 0.95;
   opacity: 0.22;
   filter: blur(3.2px);
-  transform: scale(0.95);
+  transform: scale(var(--line-scale));
 }
 
 body.layout-mobile .lyric-line.distance-4,
 body.layout-mobile .lyric-line.distance-far {
+  --line-scale: 0.94;
   opacity: 0.14;
   filter: blur(4px);
-  transform: scale(0.94);
+  transform: scale(var(--line-scale));
 }
 
 /* Snap all verses into sharp focus while user scrolls lyrics manually */

@@ -386,6 +386,10 @@ document.addEventListener('click', async (e) => {
     if (state.lyricsLastDragEndAt && (Date.now() - state.lyricsLastDragEndAt) < 320) {
       return;
     }
+    lyricLine.classList.remove('lyric-tap-flash');
+    void lyricLine.offsetWidth;
+    lyricLine.classList.add('lyric-tap-flash');
+    setTimeout(() => lyricLine.classList.remove('lyric-tap-flash'), 450);
     const startSec = parseFloat(lyricLine.getAttribute('data-start')) || 0;
     const seekMs = Math.round(startSec * 1000);
     state.currentTimeSec = startSec;
