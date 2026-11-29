@@ -2850,9 +2850,13 @@ function applyTheme(mode, updateUI = true) {
     document.body.classList.remove('theme-dark');
     document.documentElement.setAttribute('data-theme', 'light');
   }
-  const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme && metaTheme.setAttribute) {
-    metaTheme.setAttribute('content', isDark ? '#0f1013' : '#efe6d8');
+  if (typeof syncSystemBarsColor === 'function') {
+    syncSystemBarsColor();
+  } else {
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme && metaTheme.setAttribute) {
+      metaTheme.setAttribute('content', isDark ? '#0f1013' : '#efe6d8');
+    }
   }
 
   if (state.activeScreen === 'album') {

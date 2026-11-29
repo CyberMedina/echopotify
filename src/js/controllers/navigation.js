@@ -104,6 +104,7 @@ function switchScreen(screenName, opts = {}) {
   if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncAlbumPlayback === 'function') {
     MotionArtwork.syncAlbumPlayback();
   }
+  if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor();
 
   if (typeof uiLog === 'function') {
     const stackStr = (state.navStack || []).map(s => typeof s === 'object' ? `${s.screen}:${s.entityId || s.artistId || ''}` : s).join(' > ');
@@ -230,6 +231,8 @@ function openNowPlaying(opts = {}) {
     if (typeof MotionArtwork.syncNowPlayingPlayback === 'function') MotionArtwork.syncNowPlayingPlayback();
     if (typeof MotionArtwork.syncAlbumPlayback === 'function') MotionArtwork.syncAlbumPlayback();
   }
+  if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor();
+  if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor();
 }
 
 function closeNowPlaying(opts = {}) {
@@ -247,6 +250,7 @@ function closeNowPlaying(opts = {}) {
     if (typeof MotionArtwork.syncNowPlayingPlayback === 'function') MotionArtwork.syncNowPlayingPlayback();
     if (typeof MotionArtwork.syncAlbumPlayback === 'function') MotionArtwork.syncAlbumPlayback();
   }
+  if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor();
 
   // Revelar de inmediato las vistas subyacentes, miniplayer y dock para ver el fondo al bajar
   document.body.classList.remove('np-fully-open');

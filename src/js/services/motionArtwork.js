@@ -456,6 +456,7 @@ const MotionArtwork = (() => {
       rootEl.style.setProperty('--album-row-active', 'rgba(255, 255, 255, 0.16)');
       rootEl.style.setProperty('--album-cover-shadow', 'rgba(0, 0, 0, 0.50)');
     }
+    if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor();
   }
 
   // Apply Apple Music's calibrated hues to Now Playing dark liquid mesh (keeps white lyrics high-contrast)
@@ -478,6 +479,7 @@ const MotionArtwork = (() => {
     for (let i = 0; i < 4; i++) {
       meshEl.style.setProperty(`--np-c${i + 1}`, `rgb(${palette[i][0]}, ${palette[i][1]}, ${palette[i][2]})`);
     }
+    if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor();
   }
 
   function shouldNowPlayingPlay() {

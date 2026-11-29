@@ -102,3 +102,45 @@ const spotifyTokenInput = document.getElementById('spotifyTokenInput');
 const spotifyStatusDot = document.getElementById('spotifyStatusDot');
 const spotifyStatusText = document.getElementById('spotifyStatusText');
 
+function cssColorToHex(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  if (/^#[0-9a-fA-F]{6}$/.test(s)) return s;
+  const m = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (!m) return null;
+  const toHex = (n) => Math.max(0, Math.min(255, parseInt(n, 10) || 0)).toString(16).padStart(2, '0');
+  return `#${toHex(m[1])}${toHex(m[2])}${toHex(m[3])}`;
+}
+
+// Syncs Android/iOS PWA status bar (<meta name="theme-color">) and edge-to-edge bottom navigation bar color
+function syncSystemBarsColor() {
+  const isDark = document.body && document.body.classList.contains('theme-dark');
+  const rootStyle = getComputedStyle(document.documentElement);
+  let topColor = isDark ? '#0f1013' : '#cedbe2';
+  let bottomColor = isDark ? '#0f1013' : '#e4d8c5';
+
+  if (typeof state !== 'undefined' && state.isNowPlayingOpen) {
+    const meshEl = document.getElementById('npMeshBg');
+    const meshStyle = meshEl ? getComputedStyle(meshEl) : rootStyle;
+    topColor = cssColorToHex(meshStyle.getPropertyValue('--np-c1')) || '#14191f';
+    bottomColor = cssColorToHex(meshStyle.getPropertyValue('--np-c2')) || topColor;
+  } else if (typeof state !== 'undefined' && state.activeScreen === 'album') {
+    topColor = cssColorToHex(rootStyle.getPropertyValue('--album-bg-top')) || topColor;
+    bottomColor = cssColorToHex(rootStyle.getPropertyValue('--album-bg-bottom')) || topColor;
+  } else if (typeof state !== 'undefined' && state.activeScreen === 'artist') {
+    topColor = cssColorToHex(rootStyle.getPropertyValue('--album-bg-top')) || '#0d1210';
+    bottomColor = '#070a08';
+  }
+
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme && metaTheme.getAttribute('content') !== topColor) {
+    metaTheme.setAttribute('content', topColor);
+  }
+  if (document.documentElement) {
+    document.documentElement.style.backgroundColor = bottomColor;
+  }
+  if (document.body) {
+    document.body.style.backgroundColor = bottomColor;
+  }
+}
+

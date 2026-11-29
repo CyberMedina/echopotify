@@ -32,6 +32,7 @@ function animateLavaPaletteTo(targetRgbQuad) {
     currentLavaRgb[i] = [c[0], c[1], c[2]];
     meshEl.style.setProperty(`--np-c${i + 1}`, `rgb(${c[0]}, ${c[1]}, ${c[2]})`);
   }
+  if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor();
 }
 
 let lastCyncRgb = '';
@@ -165,6 +166,7 @@ function applyExtractedPaletteData(palette, applyToLightBg = false) {
       document.body.classList.toggle('album-dark-active', !isLightAlbum);
       document.body.classList.toggle('album-light-active', isLightAlbum);
     }
+    if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor();
     if (typeof uiLog === 'function') {
       uiLog('TINT', `Applied ${isLightAlbum ? 'light' : 'dark'} palette dom=rgb(${dom.join(',')}) screen=${state.activeScreen}`);
     }
