@@ -1348,11 +1348,11 @@ body.np-fully-open .now-playing-overlay {
 
 .lw-clip {
   position: absolute;
-  top: -4px;
+  top: -16px;
   left: 0;
-  bottom: -4px;
+  bottom: -16px;
   right: -14px;
-  padding-top: 4px;
+  padding-top: 16px;
   overflow: hidden;
   pointer-events: none;
   will-change: transform;
@@ -1368,7 +1368,6 @@ body.np-fully-open .now-playing-overlay {
   white-space: nowrap;
   will-change: transform;
   backface-visibility: hidden;
-  text-shadow: 0 0 14px rgba(255, 255, 255, 0.24);
 }
 
 .lyrics-scroll-track.mode-line .lw-clip {
@@ -1383,24 +1382,20 @@ body.np-fully-open .now-playing-overlay {
 
 /* Emphasized / Held singing word (AMLL createEmphasizeAnimation equivalent, GPU-only) */
 .lyric-line.active .lyric-word.singing.held {
-  transform: translate3d(0, -4px, 0) scale(1.05);
+  transform: translate3d(0, -4px, 0) scale(1.045);
 }
 
 .lyric-line.active .lyric-word.singing.held .lw-fill {
-  text-shadow:
-    0 0 16px rgba(255, 255, 255, 0.48),
-    0 0 32px rgba(255, 255, 255, 0.20);
+  text-shadow: 0 0 10px rgba(255, 255, 255, 0.24);
 }
 
-/* Sustained long word: Apple Music Sing letter-by-letter floating wave + luminous bloom */
+/* Sustained long word: Apple Music Sing letter-by-letter floating wave + clean glow */
 .lyric-line.active .lyric-word.singing.sustained {
-  transform: translate3d(0, -4.5px, 0) scale(1.055);
+  transform: translate3d(0, -4.5px, 0) scale(1.05);
 }
 
 .lyric-line.active .lyric-word.singing.sustained .lw-fill {
-  text-shadow:
-    0 0 18px rgba(255, 255, 255, 0.62),
-    0 0 38px rgba(255, 255, 255, 0.28);
+  text-shadow: 0 0 12px rgba(255, 255, 255, 0.34);
 }
 
 .lw-char {
@@ -1444,56 +1439,20 @@ body.np-fully-open .now-playing-overlay {
 .lyric-line.active .lyric-word.sung.last-word-hold {
   color: #ffffff;
   transform: translate3d(0, -2.8px, 0) scale(1.025);
-  text-shadow: 0 0 16px rgba(255, 255, 255, 0.26);
 }
 
-/* Specular light bloom sweep when a sustained / long word completes */
-@keyframes lwGlintSweep {
-  0% {
-    opacity: 0;
-    transform: translate3d(-45%, 0, 0) scaleX(0.65);
-  }
-  28% {
-    opacity: 0.92;
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(55%, 0, 0) scaleX(1.15);
-  }
-}
-
+/* Clean crystalline luminance pulse when an earned sustained note completes (no cloudy box) */
 @keyframes lwCompletionBloom {
   0% {
-    text-shadow:
-      0 0 22px rgba(255, 255, 255, 0.78),
-      0 0 42px rgba(255, 255, 255, 0.34);
+    text-shadow: 0 0 14px rgba(255, 255, 255, 0.46);
   }
   100% {
-    text-shadow: 0 0 12px rgba(255, 255, 255, 0.16);
+    text-shadow: 0 0 0 rgba(255, 255, 255, 0);
   }
 }
 
 .lyric-line.active .lyric-word.sung.glint-pop {
-  animation: lwCompletionBloom 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.lyric-line.active .lyric-word.sung.glint-pop::after {
-  content: '';
-  position: absolute;
-  top: -10%;
-  left: -8%;
-  width: 116%;
-  height: 120%;
-  border-radius: 999px;
-  pointer-events: none;
-  background: radial-gradient(
-    ellipse 55% 68% at 50% 50%,
-    rgba(255, 255, 255, 0.42) 0%,
-    rgba(255, 255, 255, 0.14) 44%,
-    transparent 74%
-  );
-  animation: lwGlintSweep 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: transform, opacity;
+  animation: lwCompletionBloom 640ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 /* Pooled Stardust 4-Point Glints (✦) on Sustained Word Completion */

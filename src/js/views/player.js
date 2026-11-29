@@ -1427,7 +1427,7 @@ function buildLyricsDOM(lyricsArray) {
         const syllables = estimateWordSyllables(cleanWord);
         const isPunchy = cleanWord.length <= 3 && syllables <= 1.1;
         const isHeld = dur >= 0.48 || (isLast && dur >= 0.32);
-        const isSustained = (dur >= 0.85 || (isLast && dur >= 0.72)) && cleanWord.length >= 4;
+        const isSustained = (dur >= 0.95 || (isLast && dur >= 0.85)) && cleanWord.length >= 4;
         const waveStyle = isSustained ? ` style="--wave-dur:${Math.min(2.2, Math.max(0.85, dur * 0.95)).toFixed(2)}s"` : '';
         const innerHtml = isSustained ? buildSustainedCharsHtml(wObj.text) : escapeHtml(wObj.text);
         return `<span class="lyric-word pending" data-wstart="${wObj.start.toFixed(3)}" data-wend="${wObj.end.toFixed(3)}" data-punchy="${isPunchy ? '1' : '0'}" data-held="${isHeld ? '1' : '0'}" data-sustained="${isSustained ? '1' : '0'}" data-last="${isLast ? '1' : '0'}"${waveStyle}>${innerHtml}</span>`;
@@ -1487,7 +1487,7 @@ function buildLyricsDOM(lyricsArray) {
         const syllables = estimateWordSyllables(cleanWord);
         const isPunchy = cleanWord.length <= 3 && syllables <= 1.1;
         const isHeld = dur >= 0.48 || (isLast && dur >= 0.32);
-        const isSustained = (dur >= 0.85 || (isLast && dur >= 0.72)) && cleanWord.length >= 4;
+        const isSustained = (dur >= 0.95 || (isLast && dur >= 0.85)) && cleanWord.length >= 4;
         const waveStyle = isSustained ? ` style="--wave-dur:${Math.min(2.2, Math.max(0.85, dur * 0.95)).toFixed(2)}s"` : '';
         const innerHtml = isSustained ? buildSustainedCharsHtml(w) : escapeHtml(w);
         return `<span class="lyric-word pending" data-wstart="${wStart.toFixed(3)}" data-wend="${wEnd.toFixed(3)}" data-punchy="${isPunchy ? '1' : '0'}" data-held="${isHeld ? '1' : '0'}" data-sustained="${isSustained ? '1' : '0'}" data-last="${isLast ? '1' : '0'}"${waveStyle}>${innerHtml}</span>`;
@@ -1593,7 +1593,7 @@ const SPARKLE_PRESETS = [
   { sl: '64%', st: '-6%', sx: '-7px',  sy: '-24px', sr: '-36deg', sz: '9.5px', ss: '0.96', dur: '840ms', del: '95ms' },
   { sl: '97%', st: '34%', sx: '15px',  sy: '-13px', sr: '54deg',  sz: '8.5px', ss: '0.92', dur: '720ms', del: '175ms' }
 ];
-let lastSparkleBurstAt = 0;
+let nextSparkleAllowedAt = 0;
 
 function recycleWordSparkle(entry) {
   if (!entry) return;
@@ -1611,17 +1611,39 @@ function recycleWordSparkle(entry) {
 }
 
 function clearActiveWordSparkles() {
+  nextSparkleAllowedAt = 0;
   if (activeWordSparkles.size === 0) return;
   Array.from(activeWordSparkles).forEach(recycleWordSparkle);
 }
 
+function shouldEarnWordSparkle(wObj, activeLine) {
+  if (!wObj || !wObj.el) return false;
+  const now = Date.now();
+  if (now < nextSparkleAllowedAt) return false;
+
+  const isBigHold = wObj.wDur >= 1.55;
+  const lineBreathGap = activeLine ? Math.max(0, (activeLine.lineEnd || activeLine.end) - activeLine.end) : 0;
+  const isDramaticPhraseEnd = wObj.isLast && wObj.wDur >= 0.98 && lineBreathGap >= 0.45;
+  const isLongSustained = wObj.isSustained && wObj.wDur >= 1.18;
+
+  if (!isBigHold && !isDramaticPhraseEnd && !isLongSustained) return false;
+
+  // Keep it rare & surprising: huge holds always earn it, medium holds ~45% of the time
+  if (!isBigHold && Math.random() > 0.45) {
+    // Short snooze so it doesn't immediately re-roll on the very next word
+    nextSparkleAllowedAt = now + 2200;
+    return false;
+  }
+
+  // Earned! Set an organic 6.5s–10.5s cooldown so stars feel special, never spammed
+  nextSparkleAllowedAt = now + 6500 + Math.random() * 4000;
+  return true;
+}
+
 function spawnWordStardust(wObj) {
   if (!wObj || !wObj.el || typeof document === 'undefined') return;
-  const now = Date.now();
-  if ((now - lastSparkleBurstAt) < 620) return;
-  lastSparkleBurstAt = now;
 
-  const count = wObj.wDur >= 1.15 ? 3 : 2;
+  const count = wObj.wDur >= 1.55 ? 3 : 2;
   const jitter = (Math.random() - 0.5) * 6;
   for (let i = 0; i < count; i++) {
     const preset = SPARKLE_PRESETS[i];
@@ -1649,8 +1671,9 @@ function spawnWordStardust(wObj) {
   }
 }
 
-function triggerWordCompletionGlint(wObj) {
+function triggerWordCompletionGlint(wObj, activeLine) {
   if (!wObj || !wObj.el) return;
+  if (!shouldEarnWordSparkle(wObj, activeLine)) return;
   if (wObj.glintTimer) {
     clearTimeout(wObj.glintTimer);
     wObj.glintTimer = null;
@@ -1887,12 +1910,8 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
           clearWordWipeOverlay(wObj);
           wObj.state = 'sung';
           wObj.el.className = wObj.isLast ? 'lyric-word sung last-word-hold' : 'lyric-word sung';
-          if (
-            wasSinging &&
-            !forceScroll &&
-            (wObj.isSustained || (wObj.isHeld && wObj.isLast && wObj.wDur >= 0.62))
-          ) {
-            triggerWordCompletionGlint(wObj);
+          if (wasSinging && !forceScroll) {
+            triggerWordCompletionGlint(wObj, activeLine);
           }
         }
       } else if (lyricTime >= wObj.wStart) {
