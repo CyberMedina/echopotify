@@ -241,58 +241,6 @@ body.np-fully-open .now-playing-overlay {
   animation: none !important;
 }
 
-/* Silky Apple Music Rotating Liquid Mesh for Landscape / Echo Show Lyrics Mode
-   Runs inside half-res .np-mesh-bg (2x GPU upscaled) with smooth cover blur + radial vignette */
-@keyframes echoMeshSpinLite {
-  0% {
-    transform: rotate(0deg) scale(1.08) translateZ(0);
-  }
-  50% {
-    transform: rotate(180deg) scale(1.14) translateZ(0);
-  }
-  100% {
-    transform: rotate(360deg) scale(1.08) translateZ(0);
-  }
-}
-
-body:not(.layout-mobile) .now-playing-overlay.np-mode-lyrics .np-mesh-bg::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
-  background: radial-gradient(ellipse 90% 86% at 50% 45%,
-      rgba(0, 0, 0, 0.16) 0%,
-      rgba(0, 0, 0, 0.46) 100%);
-}
-
-body:not(.layout-mobile) .now-playing-overlay.np-mode-lyrics .np-lava-blob.blob-1 {
-  display: block !important;
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 220%;
-  height: 220%;
-  margin-top: -110%;
-  margin-left: -110%;
-  border-radius: 0;
-  z-index: 1;
-  opacity: 0.86;
-  background-image: var(--np-cover-url);
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
-  filter: blur(28px) saturate(190%) brightness(0.68);
-  pointer-events: none;
-  will-change: transform;
-  animation: echoMeshSpinLite 48s linear infinite !important;
-  animation-play-state: paused !important;
-}
-
-body:not(.layout-mobile) .now-playing-overlay.open.is-playing.np-mode-lyrics .np-lava-blob.blob-1 {
-  animation-play-state: running !important;
-}
-
 /* Organic orbital wave motions scaled to 320x200 coordinate space (no rotation needed for circular radial gradients) */
 @keyframes lavaWave1 {
   0% {
