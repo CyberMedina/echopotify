@@ -673,11 +673,12 @@ const MotionArtwork = (() => {
 
     if (key === albumCurrentKey && albumCurrentData && (albumCurrentData.hasMotion || !entity.upc)) {
       renderAlbumEditorialUI(albumCurrentData, true);
+      if (albumCurrentData.colors) applyAppleAlbumTheme(albumCurrentData.colors);
       syncAlbumPlayback();
       return;
     }
 
-    // Immediate 0ms render if already in localStorage/memory cache (zero layout shift!)
+    // Immediate 0ms render if already in localStorage/memory cache (zero layout shift & zero color jump!)
     const cachedEntry = cacheMap[key];
     const isFreshCache = Boolean(
       cachedEntry &&
@@ -687,6 +688,7 @@ const MotionArtwork = (() => {
       albumCurrentKey = key;
       albumCurrentData = cachedEntry;
       renderAlbumEditorialUI(cachedEntry, true);
+      if (cachedEntry.colors) applyAppleAlbumTheme(cachedEntry.colors);
       syncAlbumPlayback();
       return;
     }

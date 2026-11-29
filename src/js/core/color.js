@@ -55,7 +55,7 @@ function syncCyncBulbColor(rgb) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ r: rgb[0], g: rgb[1], b: rgb[2] })
-    }).catch(() => {});
+    }).catch(() => { });
   }, 300);
 }
 window.syncCyncBulbColor = syncCyncBulbColor;
@@ -76,7 +76,7 @@ function applyExtractedPaletteData(palette, applyToLightBg = false) {
     return;
   }
 
-  const { dom, sec, avgLum, bottomAvg } = palette;
+  const { dom, sec, avgLum, bottomAvg, edgeBg } = palette;
 
   function saturateAndScale(rgb, satBoost, lumScale, minVal = 6, maxVal = 248) {
     const mean = (rgb[0] + rgb[1] + rgb[2]) / 3;
@@ -84,6 +84,14 @@ function applyExtractedPaletteData(palette, applyToLightBg = false) {
     const g = Math.min(maxVal, Math.max(minVal, Math.round((mean + (rgb[1] - mean) * satBoost) * lumScale)));
     const b = Math.min(maxVal, Math.max(minVal, Math.round((mean + (rgb[2] - mean) * satBoost) * lumScale)));
     return [r, g, b];
+  }
+
+  function scaleRgb(rgb, factor) {
+    return [
+      Math.max(0, Math.min(255, Math.round(rgb[0] * factor))),
+      Math.max(0, Math.min(255, Math.round(rgb[1] * factor))),
+      Math.max(0, Math.min(255, Math.round(rgb[2] * factor)))
+    ];
   }
 
   function blendRgb(a, b, t) {
@@ -118,25 +126,17 @@ function applyExtractedPaletteData(palette, applyToLightBg = false) {
     };
   }
 
-  const isDarkTheme = document.body.classList.contains('theme-dark');
   const isArtistScreen = state.activeScreen === 'artist';
 
-  if (isArtistScreen || isDarkTheme) {
-    let topRgb, midRgb, botRgb;
-    if (isArtistScreen) {
-      // Apple Music iOS 26 Artist Tinting: blend bottom hero edge + dominant color for seamless melt
-      const meltBase = Array.isArray(bottomAvg) ? blendRgb(dom, bottomAvg, 0.58) : dom;
-      topRgb = saturateAndScale(meltBase, 1.48, 0.62, 18, 154);
-      midRgb = saturateAndScale(dom, 1.46, 0.42, 14, 118);
-      botRgb = saturateAndScale(sec, 1.38, 0.22, 8, 62);
-      const accent = computeArtistPlayAccent(dom);
-      root.style.setProperty('--artist-play-bg', accent.bg);
-      root.style.setProperty('--artist-play-fg', accent.fg);
-    } else {
-      topRgb = saturateAndScale(dom, 1.55, 0.42, 14, 120);
-      midRgb = saturateAndScale(dom, 1.40, 0.24, 10, 72);
-      botRgb = saturateAndScale(sec, 1.25, 0.13, 6, 38);
-    }
+  if (isArtistScreen) {
+    // Apple Music iOS 26 Artist Tinting: blend bottom hero edge + dominant color for seamless melt
+    const meltBase = Array.isArray(bottomAvg) ? blendRgb(dom, bottomAvg, 0.58) : dom;
+    const topRgb = saturateAndScale(meltBase, 1.48, 0.62, 18, 154);
+    const midRgb = saturateAndScale(dom, 1.46, 0.42, 14, 118);
+    const botRgb = saturateAndScale(sec, 1.38, 0.22, 8, 62);
+    const accent = computeArtistPlayAccent(dom);
+    root.style.setProperty('--artist-play-bg', accent.bg);
+    root.style.setProperty('--artist-play-fg', accent.fg);
 
     root.style.setProperty('--album-bg-top', `rgb(${topRgb[0]}, ${topRgb[1]}, ${topRgb[2]})`);
     root.style.setProperty('--album-bg-mid', `rgb(${midRgb[0]}, ${midRgb[1]}, ${midRgb[2]})`);
@@ -154,30 +154,29 @@ function applyExtractedPaletteData(palette, applyToLightBg = false) {
     root.style.setProperty('--album-row-active', 'rgba(255, 255, 255, 0.16)');
     root.style.setProperty('--album-cover-shadow', 'rgba(0, 0, 0, 0.52)');
 
-    if (state.activeScreen === 'album') {
-      document.body.classList.add('album-dark-active');
-      document.body.classList.remove('album-light-active');
-    }
     if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor();
     if (typeof uiLog === 'function') {
-      uiLog('TINT', `Applied ${isArtistScreen ? 'artist' : 'dark'} palette top=rgb(${topRgb.join(',')}) screen=${state.activeScreen}`);
+      uiLog('TINT', `Applied artist palette top=rgb(${topRgb.join(',')})`);
     }
   } else {
-    const isLightAlbum = avgLum >= 148;
+    // Apple Music Album Tinting Pattern (0ms): edge-dominant cover color + 1.0 -> 0.74 -> 0.46 (dark) / 1.0 -> 0.94 -> 0.86 (light)
+    const baseBg = Array.isArray(edgeBg) ? edgeBg : dom;
+    const bgLum = 0.299 * baseBg[0] + 0.587 * baseBg[1] + 0.114 * baseBg[2];
+    const isLightAlbum = bgLum > 148;
     state.albumIsLight = isLightAlbum;
 
     if (!isLightAlbum) {
-      const topRgb = saturateAndScale(dom, 1.55, 0.52, 10, 140);
-      const midRgb = saturateAndScale(dom, 1.65, 0.38, 8, 110);
-      const botRgb = saturateAndScale(sec, 1.50, 0.26, 6, 85);
+      const topRgb = saturateAndScale(baseBg, 1.18, 0.96, 14, 186);
+      const midRgb = scaleRgb(topRgb, 0.74);
+      const botRgb = scaleRgb(topRgb, 0.46);
 
       root.style.setProperty('--album-bg-top', `rgb(${topRgb[0]}, ${topRgb[1]}, ${topRgb[2]})`);
       root.style.setProperty('--album-bg-mid', `rgb(${midRgb[0]}, ${midRgb[1]}, ${midRgb[2]})`);
       root.style.setProperty('--album-bg-bottom', `rgb(${botRgb[0]}, ${botRgb[1]}, ${botRgb[2]})`);
 
       root.style.setProperty('--album-fg-primary', '#ffffff');
-      root.style.setProperty('--album-fg-secondary', 'rgba(255, 255, 255, 0.72)');
-      root.style.setProperty('--album-fg-muted', 'rgba(255, 255, 255, 0.52)');
+      root.style.setProperty('--album-fg-secondary', 'rgba(255, 255, 255, 0.74)');
+      root.style.setProperty('--album-fg-muted', 'rgba(255, 255, 255, 0.54)');
       root.style.setProperty('--album-hairline', 'rgba(255, 255, 255, 0.11)');
       root.style.setProperty('--album-play-bg', '#ffffff');
       root.style.setProperty('--album-play-fg', `rgb(${midRgb[0]}, ${midRgb[1]}, ${midRgb[2]})`);
@@ -185,19 +184,19 @@ function applyExtractedPaletteData(palette, applyToLightBg = false) {
       root.style.setProperty('--album-circle-fg', '#ffffff');
       root.style.setProperty('--album-row-hover', 'rgba(255, 255, 255, 0.09)');
       root.style.setProperty('--album-row-active', 'rgba(255, 255, 255, 0.16)');
-      root.style.setProperty('--album-cover-shadow', 'rgba(0, 0, 0, 0.48)');
+      root.style.setProperty('--album-cover-shadow', 'rgba(0, 0, 0, 0.50)');
     } else {
-      const topRgb = saturateAndScale(dom, 1.35, 0.98, 60, 245);
-      const midRgb = saturateAndScale(dom, 1.40, 0.92, 50, 238);
-      const botRgb = saturateAndScale(sec, 1.30, 0.85, 45, 230);
+      const topRgb = saturateAndScale(baseBg, 1.08, 1.0, 20, 248);
+      const midRgb = scaleRgb(topRgb, 0.94);
+      const botRgb = scaleRgb(topRgb, 0.86);
 
       root.style.setProperty('--album-bg-top', `rgb(${topRgb[0]}, ${topRgb[1]}, ${topRgb[2]})`);
       root.style.setProperty('--album-bg-mid', `rgb(${midRgb[0]}, ${midRgb[1]}, ${midRgb[2]})`);
       root.style.setProperty('--album-bg-bottom', `rgb(${botRgb[0]}, ${botRgb[1]}, ${botRgb[2]})`);
 
       root.style.setProperty('--album-fg-primary', '#111214');
-      root.style.setProperty('--album-fg-secondary', 'rgba(17, 18, 20, 0.70)');
-      root.style.setProperty('--album-fg-muted', 'rgba(17, 18, 20, 0.52)');
+      root.style.setProperty('--album-fg-secondary', 'rgba(17, 18, 20, 0.72)');
+      root.style.setProperty('--album-fg-muted', 'rgba(17, 18, 20, 0.54)');
       root.style.setProperty('--album-hairline', 'rgba(17, 18, 20, 0.10)');
       root.style.setProperty('--album-play-bg', '#111214');
       root.style.setProperty('--album-play-fg', `rgb(${topRgb[0]}, ${topRgb[1]}, ${topRgb[2]})`);
@@ -214,7 +213,7 @@ function applyExtractedPaletteData(palette, applyToLightBg = false) {
     }
     if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor();
     if (typeof uiLog === 'function') {
-      uiLog('TINT', `Applied ${isLightAlbum ? 'light' : 'dark'} palette dom=rgb(${dom.join(',')}) screen=${state.activeScreen}`);
+      uiLog('TINT', `Applied Apple-style ${isLightAlbum ? 'light' : 'dark'} album palette edge=rgb(${baseBg.join(',')})`);
     }
   }
 }
@@ -251,6 +250,44 @@ function computePaletteFromImageElement(img) {
   const q3 = sampleArea(1, 8, 6, 6);
   const q4 = sampleArea(8, 8, 6, 6);
   const bottomAvg = sampleArea(1, 10, 14, 5);
+
+  // Apple Music style edge-dominant background histogram (weights bottom & side edges for seamless cover melt)
+  const edgeBuckets = new Map();
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const isBottom = y >= 13;
+      const isTop = y <= 1;
+      const isSide = x <= 1 || x >= 14;
+      if (!isBottom && !isTop && !isSide) continue;
+      const i = (y * 16 + x) * 4;
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+      const w = isBottom ? 2.2 : (isSide ? 1.25 : 0.9);
+      let entry = edgeBuckets.get(key);
+      if (!entry) {
+        entry = { w: 0, r: 0, g: 0, b: 0 };
+        edgeBuckets.set(key, entry);
+      }
+      entry.w += w;
+      entry.r += r * w;
+      entry.g += g * w;
+      entry.b += b * w;
+    }
+  }
+  let bestBucket = null;
+  let bestScore = -1;
+  edgeBuckets.forEach((b) => {
+    const ar = b.r / b.w;
+    const ag = b.g / b.w;
+    const ab = b.b / b.w;
+    const chroma = Math.max(ar, ag, ab) - Math.min(ar, ag, ab);
+    const score = b.w * (chroma >= 24 ? 1.25 : 1.0);
+    if (score > bestScore) {
+      bestScore = score;
+      bestBucket = [Math.round(ar), Math.round(ag), Math.round(ab)];
+    }
+  });
+  const edgeBg = bestBucket || bottomAvg;
 
   function toLavaRgbTuple(rgb, scale, sat = 1.85) {
     const avg = (rgb[0] + rgb[1] + rgb[2]) / 3;
@@ -292,7 +329,7 @@ function computePaletteFromImageElement(img) {
     (0.299 * q4[0] + 0.587 * q4[1] + 0.114 * q4[2])
   ) / 4;
 
-  return { lavaQuad, dom, sec, avgLum, bottomAvg };
+  return { lavaQuad, dom, sec, avgLum, bottomAvg, edgeBg };
 }
 
 function storePaletteInCache(primaryUrl, altUrls, paletteData) {
@@ -408,7 +445,7 @@ function prewarmTrackPalette(imgUrl, altUrls = []) {
           const paletteData = computePaletteFromImageElement(domImg);
           storePaletteInCache(imgUrl, altUrls, paletteData);
           return;
-        } catch (err) {}
+        } catch (err) { }
       }
     }
   }
@@ -418,7 +455,7 @@ function prewarmTrackPalette(imgUrl, altUrls = []) {
     try {
       const paletteData = computePaletteFromImageElement(img);
       storePaletteInCache(imgUrl, altUrls, paletteData);
-    } catch (e) {}
+    } catch (e) { }
   };
   img.src = imgUrl;
 }
