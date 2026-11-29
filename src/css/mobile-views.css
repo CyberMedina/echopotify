@@ -669,7 +669,7 @@ body.layout-mobile .track-more-btn {
 }
 
 /* ==========================================================================
-   VIEW 2B: ARTIST DETAIL — Vertical Hero + Stacked Populares & Álbumes Rail
+   VIEW 2B: ARTIST DETAIL — Apple Music iOS 26 Full-Bleed Hero + Logo + Circle Play
    ========================================================================== */
 body.layout-mobile #view-artist {
   overflow-y: auto;
@@ -677,74 +677,171 @@ body.layout-mobile #view-artist {
   -webkit-overflow-scrolling: touch;
   display: block;
   height: 100%;
-  padding:
-    calc(var(--safe-top) + 12px) calc(var(--mobile-gutter) + var(--safe-right)) var(--mobile-content-bottom) calc(var(--mobile-gutter) + var(--safe-left));
+  padding: 0 0 calc(max(12px, var(--safe-bottom)) + var(--mobile-mini-h) + 28px) 0;
 }
 
+/* Floating Liquid Glass Top Bar (< and ⋮) over Full-Bleed Artist Photo */
 body.layout-mobile .artist-top-bar {
-  margin-bottom: 14px;
+  position: fixed;
+  top: calc(var(--safe-top) + 12px);
+  left: calc(16px + var(--safe-left));
+  right: calc(16px + var(--safe-right));
+  z-index: 25;
+  margin-bottom: 0;
+  pointer-events: none;
+}
+
+body.layout-mobile #view-artist:not(.active) .artist-top-bar {
+  opacity: 0;
+  pointer-events: none;
 }
 
 body.layout-mobile .artist-nav-btn {
-  width: 44px;
-  height: 44px;
+  pointer-events: auto;
+  width: 42px;
+  height: 42px;
+  background: rgba(18, 20, 24, 0.36);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
 }
 
+/* Full-Bleed Edge-to-Edge Artist Hero Photo */
 body.layout-mobile .artist-hero-row {
+  position: relative;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding-right: 0;
-  gap: 14px;
-  margin-bottom: 18px;
+  padding: 0;
+  gap: 0;
+  margin-bottom: 14px;
 }
 
 body.layout-mobile .artist-hero-avatar {
-  width: 140px;
-  height: 140px;
-  border-radius: 50%;
+  width: 100%;
+  height: min(106vw, 430px);
+  border-radius: 0;
+  object-fit: cover;
+  object-position: center 18%;
+  box-shadow: none;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000000 0%,
+    #000000 48%,
+    rgba(0, 0, 0, 0.84) 68%,
+    rgba(0, 0, 0, 0.28) 86%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000000 0%,
+    #000000 48%,
+    rgba(0, 0, 0, 0.84) 68%,
+    rgba(0, 0, 0, 0.28) 86%,
+    transparent 100%
+  );
 }
 
+/* Floating Artist Logo / Title + Symmetrical Circular Play Controls */
 body.layout-mobile .artist-hero-info {
+  position: relative;
+  z-index: 6;
+  margin-top: -128px;
+  padding: 0 24px;
   align-items: center;
   width: 100%;
+  gap: 6px;
+}
+
+body.layout-mobile .artist-verified-pill {
+  background: rgba(0, 0, 0, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+body.layout-mobile .artist-hero-logo {
+  max-height: 76px;
+  max-width: 78vw;
+  object-position: center center;
+  margin: 2px auto 6px auto;
+  filter: drop-shadow(0 6px 24px rgba(0, 0, 0, 0.55));
 }
 
 body.layout-mobile .artist-hero-title {
-  font-size: 30px;
+  font-size: 34px;
+  font-weight: 800;
   max-width: 100%;
   text-align: center;
   white-space: normal;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
+  text-shadow: 0 4px 22px rgba(0, 0, 0, 0.48);
 }
 
 body.layout-mobile .artist-hero-listeners {
-  font-size: 13.5px;
-  margin-bottom: 10px;
+  font-size: 12.5px;
+  opacity: 0.78;
+  margin-bottom: 8px;
 }
 
+/* Symmetrical Apple Music iOS 26 Circular Action Row: [ Shuffle ]  [ (▶) ]  [ + ] */
 body.layout-mobile .artist-hero-actions {
   width: 100%;
   justify-content: center;
-  gap: 10px;
+  align-items: center;
+  gap: 18px;
+  margin-top: 2px;
 }
 
-body.layout-mobile .btn-artist-play {
-  height: 46px;
-  padding: 0 26px;
-  font-size: 15px;
+body.layout-mobile #artistShuffleBtn {
+  order: 1;
+}
+
+body.layout-mobile #artistPlayBtn {
+  order: 2;
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  border-radius: 50%;
+  justify-content: center;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.36);
+}
+
+body.layout-mobile #artistPlayBtn span {
+  display: none;
+}
+
+body.layout-mobile #artistPlayBtn svg {
+  width: 26px;
+  height: 26px;
+  margin-left: 3px;
+}
+
+body.layout-mobile #artistFollowBtn {
+  order: 3;
 }
 
 body.layout-mobile .btn-artist-circle {
   width: 46px;
   height: 46px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
 }
 
 body.layout-mobile .artist-tabs-bar {
   gap: 24px;
-  margin-bottom: 16px;
+  margin: 0 calc(var(--mobile-gutter) + var(--safe-right)) 16px calc(var(--mobile-gutter) + var(--safe-left));
 }
 
 body.layout-mobile .artist-tab {
@@ -755,6 +852,7 @@ body.layout-mobile .artist-tab {
 body.layout-mobile .artist-tab-panel {
   flex: none;
   height: auto;
+  padding: 0 calc(var(--mobile-gutter) + var(--safe-right)) 0 calc(var(--mobile-gutter) + var(--safe-left));
 }
 
 body.layout-mobile .artist-inicio-grid {
