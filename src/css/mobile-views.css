@@ -484,6 +484,7 @@ body.layout-mobile .album-hero-media {
 
 /* Motion Album Artwork Active: Full-Bleed Edge-to-Edge with Seamless Bottom Melt */
 body.layout-mobile .album-hero-media.has-motion-artwork {
+  position: relative;
   width: 100%;
   height: min(104vw, 420px);
   border-radius: 0;
@@ -501,6 +502,22 @@ body.layout-mobile .album-hero-media.has-motion-artwork {
       rgba(0, 0, 0, 0.84) 70%,
       rgba(0, 0, 0, 0.30) 86%,
       transparent 100%);
+}
+
+body.layout-mobile .album-hero-media.has-motion-artwork::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(var(--safe-top) + 44px);
+  z-index: 4;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    var(--status-bar-color, #182b3a) 0%,
+    transparent 100%
+  );
 }
 
 body.layout-mobile .album-hero-cover,
@@ -713,6 +730,7 @@ body.layout-mobile .artist-hero-row {
 }
 
 body.layout-mobile .artist-hero-media {
+  position: relative;
   width: 100%;
   height: min(106vw, 430px);
   border-radius: 0;
@@ -731,6 +749,22 @@ body.layout-mobile .artist-hero-media {
     #000000 48%,
     rgba(0, 0, 0, 0.84) 68%,
     rgba(0, 0, 0, 0.28) 86%,
+    transparent 100%
+  );
+}
+
+body.layout-mobile .artist-hero-media::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(var(--safe-top) + 44px);
+  z-index: 4;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    var(--status-bar-color, #0d1210) 0%,
     transparent 100%
   );
 }

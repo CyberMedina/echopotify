@@ -34,6 +34,22 @@ body.layout-mobile.np-fully-open .echo-viewport {
   background: transparent;
 }
 
+/* Seamless top-edge blend matching Android PWA <meta name="theme-color"> across Home, Search, Library, Login & Album */
+body.layout-mobile .ambient-bg::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(var(--safe-top) + 48px);
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    var(--status-bar-color, #0f1217) 0%,
+    transparent 100%
+  );
+}
+
 /* ==========================================================================
    MAIN SCREEN CONTAINER & TYPOGRAPHY (Apple Music iOS Scale)
    ========================================================================== */

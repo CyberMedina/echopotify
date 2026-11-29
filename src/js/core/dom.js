@@ -102,28 +102,60 @@ const spotifyTokenInput = document.getElementById('spotifyTokenInput');
 const spotifyStatusDot = document.getElementById('spotifyStatusDot');
 const spotifyStatusText = document.getElementById('spotifyStatusText');
 
-function cssColorToHex(raw) {
+function parseCssRgb(raw) {
   const s = String(raw || '').trim();
   if (!s) return null;
-  if (/^#[0-9a-fA-F]{6}$/.test(s)) return s;
+  if (/^#[0-9a-fA-F]{6}$/.test(s)) {
+    return [
+      parseInt(s.slice(1, 3), 16),
+      parseInt(s.slice(3, 5), 16),
+      parseInt(s.slice(5, 7), 16)
+    ];
+  }
   const m = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
   if (!m) return null;
-  const toHex = (n) => Math.max(0, Math.min(255, parseInt(n, 10) || 0)).toString(16).padStart(2, '0');
-  return `#${toHex(m[1])}${toHex(m[2])}${toHex(m[3])}`;
+  return [
+    Math.max(0, Math.min(255, parseInt(m[1], 10) || 0)),
+    Math.max(0, Math.min(255, parseInt(m[2], 10) || 0)),
+    Math.max(0, Math.min(255, parseInt(m[3], 10) || 0))
+  ];
 }
 
-// Syncs Android/iOS PWA status bar (<meta name="theme-color">) and edge-to-edge bottom navigation bar color
+function rgbToHex(rgb) {
+  if (!Array.isArray(rgb) || rgb.length < 3) return null;
+  const toHex = (n) => Math.max(0, Math.min(255, Math.round(n) || 0)).toString(16).padStart(2, '0');
+  return `#${toHex(rgb[0])}${toHex(rgb[1])}${toHex(rgb[2])}`;
+}
+
+function cssColorToHex(raw) {
+  return rgbToHex(parseCssRgb(raw));
+}
+
+// Syncs Android/iOS PWA status bar (<meta name="theme-color">), seamless top-edge fade (--status-bar-color)
+// and edge-to-edge bottom navigation bar color
 function syncSystemBarsColor() {
   const isDark = document.body && document.body.classList.contains('theme-dark');
   const rootStyle = getComputedStyle(document.documentElement);
-  let topColor = isDark ? '#0f1013' : '#cedbe2';
+  let topColor = isDark ? '#0f1217' : '#c4d4dd';
   let bottomColor = isDark ? '#0f1013' : '#e4d8c5';
 
   if (typeof state !== 'undefined' && state.isNowPlayingOpen) {
     const meshEl = document.getElementById('npMeshBg');
     const meshStyle = meshEl ? getComputedStyle(meshEl) : rootStyle;
-    topColor = cssColorToHex(meshStyle.getPropertyValue('--np-c1')) || '#14191f';
-    bottomColor = cssColorToHex(meshStyle.getPropertyValue('--np-c2')) || topColor;
+    const c1 = parseCssRgb(meshStyle.getPropertyValue('--np-c1'));
+    const c2 = parseCssRgb(meshStyle.getPropertyValue('--np-c2'));
+    const c4 = parseCssRgb(meshStyle.getPropertyValue('--np-c4'));
+    if (c1 && c4) {
+      // Blend darkest base (--np-c4) with primary accent (--np-c1) so status bar matches top edge of mesh
+      topColor = rgbToHex([
+        c4[0] * 0.58 + c1[0] * 0.42,
+        c4[1] * 0.58 + c1[1] * 0.42,
+        c4[2] * 0.58 + c1[2] * 0.42
+      ]);
+    } else {
+      topColor = rgbToHex(c4 || c2 || c1) || '#14191f';
+    }
+    bottomColor = rgbToHex(c2 || c4 || c1) || topColor;
   } else if (typeof state !== 'undefined' && state.activeScreen === 'album') {
     topColor = cssColorToHex(rootStyle.getPropertyValue('--album-bg-top')) || topColor;
     bottomColor = cssColorToHex(rootStyle.getPropertyValue('--album-bg-bottom')) || topColor;
@@ -137,6 +169,7 @@ function syncSystemBarsColor() {
     metaTheme.setAttribute('content', topColor);
   }
   if (document.documentElement) {
+    document.documentElement.style.setProperty('--status-bar-color', topColor);
     document.documentElement.style.backgroundColor = bottomColor;
   }
   if (document.body) {
