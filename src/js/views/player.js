@@ -527,6 +527,11 @@ function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = '
   state.playingCover = coverUrl;
   state.playingThumb = thumbUrl;
   state.durationSec = durationSec;
+  const meshBgEl = document.getElementById('npMeshBg');
+  if (meshBgEl && (thumbUrl || coverUrl)) {
+    const safeMeshUrl = String(thumbUrl || coverUrl).replace(/"/g, '\\"');
+    meshBgEl.style.setProperty('--np-cover-url', `url("${safeMeshUrl}")`);
+  }
   state.playingTrackHasRealDuration = hasRealDuration;
 
   if (

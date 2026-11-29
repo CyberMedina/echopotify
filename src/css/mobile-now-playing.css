@@ -16,59 +16,79 @@ body.layout-mobile .now-playing-overlay {
 }
 
 /* ==========================================================================
-   GPU-LIGHT ANIMATED LIQUID MESH (Mobile Portrait Only — 0 Blur, 60fps)
-   Reuses half-res 2x upscaled .np-mesh-bg; pauses automatically when idle
+   AUTHENTIC APPLE MUSIC LIQUID MESH (Mobile Portrait Only)
+   Replicates Apple Music's shader using 2 counter-rotating blurred layers of
+   the actual album cover inside the half-res .np-mesh-bg (0 hard oval seams,
+   rich authentic cover colors, auto-paused when idle, 0% impact on Echo Show)
    ========================================================================== */
+@keyframes appleMeshSpinA {
+  0%   { transform: translate3d(-4%, -3%, 0) rotate(0deg) scale(1.06); }
+  50%  { transform: translate3d(4%, 3%, 0) rotate(180deg) scale(1.14); }
+  100% { transform: translate3d(-4%, -3%, 0) rotate(360deg) scale(1.06); }
+}
+
+@keyframes appleMeshSpinB {
+  0%   { transform: translate3d(5%, 4%, 0) rotate(360deg) scale(1.12); }
+  50%  { transform: translate3d(-5%, -4%, 0) rotate(180deg) scale(1.02); }
+  100% { transform: translate3d(5%, 4%, 0) rotate(0deg) scale(1.12); }
+}
+
+body.layout-mobile .np-mesh-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 90% 85% at 50% 42%,
+    rgba(0, 0, 0, 0.14) 0%,
+    rgba(0, 0, 0, 0.44) 100%
+  );
+}
+
 body.layout-mobile .np-lava-blob {
+  display: none !important;
+  animation: none !important;
+}
+
+body.layout-mobile .np-lava-blob.blob-1,
+body.layout-mobile .np-lava-blob.blob-2 {
   display: block !important;
   position: absolute;
-  border-radius: 50%;
+  top: 50%;
+  left: 50%;
+  width: 240%;
+  height: 240%;
+  margin-top: -120%;
+  margin-left: -120%;
+  border-radius: 0;
+  background-image: var(--np-cover-url);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
   pointer-events: none;
   will-change: transform;
-  opacity: 0.72;
   animation-play-state: paused !important;
 }
 
-body.layout-mobile .now-playing-overlay.open.is-playing .np-lava-blob {
-  animation-play-state: running !important;
-}
-
 body.layout-mobile .np-lava-blob.blob-1 {
-  width: 130%;
-  height: 110%;
-  top: -32%;
-  left: -28%;
-  background: radial-gradient(circle at center, var(--np-c1) 0%, transparent 66%);
-  animation: lavaWave1 16s ease-in-out infinite alternate !important;
+  z-index: 1;
+  opacity: 0.92;
+  filter: blur(36px) saturate(215%) brightness(0.72) contrast(1.08);
+  animation: appleMeshSpinA 36s linear infinite !important;
 }
 
 body.layout-mobile .np-lava-blob.blob-2 {
-  width: 125%;
-  height: 110%;
-  bottom: -34%;
-  right: -28%;
-  background: radial-gradient(circle at center, var(--np-c3) 0%, transparent 66%);
-  animation: lavaWave2 20s ease-in-out infinite alternate !important;
+  z-index: 2;
+  opacity: 0.46;
+  mix-blend-mode: screen;
+  filter: blur(46px) saturate(240%) brightness(0.56);
+  animation: appleMeshSpinB 48s linear infinite !important;
 }
 
-body.layout-mobile .np-lava-blob.blob-3 {
-  width: 115%;
-  height: 100%;
-  top: 22%;
-  left: -24%;
-  opacity: 0.56;
-  background: radial-gradient(circle at center, var(--np-c2) 0%, transparent 68%);
-  animation: lavaWave3 23s ease-in-out infinite alternate !important;
-}
-
-body.layout-mobile .np-lava-blob.blob-4 {
-  width: 110%;
-  height: 95%;
-  bottom: 12%;
-  right: -20%;
-  opacity: 0.52;
-  background: radial-gradient(circle at center, var(--np-c1) 0%, transparent 68%);
-  animation: lavaWave4 19s ease-in-out infinite alternate !important;
+body.layout-mobile .now-playing-overlay.open.is-playing .np-lava-blob.blob-1,
+body.layout-mobile .now-playing-overlay.open.is-playing .np-lava-blob.blob-2 {
+  animation-play-state: running !important;
 }
 
 body.layout-mobile .np-grabber-btn {
