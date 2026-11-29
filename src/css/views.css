@@ -1242,19 +1242,120 @@ body.artist-view-active .ambient-bg {
     linear-gradient(180deg, var(--album-bg-top) 0%, var(--album-bg-mid) 54%, var(--album-bg-bottom) 100%) !important;
 }
 
-body.artist-view-active .mini-player-v1 {
-  top: 96px;
-  bottom: auto;
-  right: 48px;
-  width: 384px;
-  background: rgba(18, 22, 26, 0.78);
+/* Landscape iOS 26 Detail Bottom Bar on Album & Artist: [ (Home)  (Compact Mini-Player Pill)  (Search) ] */
+body:not(.layout-mobile).album-view-active .mobile-detail-fab,
+body:not(.layout-mobile).artist-view-active .mobile-detail-fab {
+  display: flex !important;
+  position: absolute;
+  bottom: 18px;
+  z-index: 26;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  background: rgba(252, 250, 246, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  color: #14171a;
+  transition: transform 0.14s ease, opacity 0.2s ease, background 0.2s ease;
+}
+
+body:not(.layout-mobile).album-view-active .mobile-detail-fab:hover,
+body:not(.layout-mobile).artist-view-active .mobile-detail-fab:hover {
+  transform: translateY(-2px);
+}
+
+body:not(.layout-mobile).album-view-active .mobile-detail-fab:active,
+body:not(.layout-mobile).artist-view-active .mobile-detail-fab:active {
+  transform: scale(0.92);
+}
+
+body:not(.layout-mobile).album-view-active .mobile-detail-home-btn,
+body:not(.layout-mobile).artist-view-active .mobile-detail-home-btn {
+  left: calc(50% - 264px);
+}
+
+body:not(.layout-mobile).album-view-active .mobile-detail-search-btn,
+body:not(.layout-mobile).artist-view-active .mobile-detail-search-btn {
+  left: calc(50% + 210px);
+}
+
+body:not(.layout-mobile).theme-dark.album-view-active:not(.album-light-active) .mobile-detail-fab,
+body:not(.layout-mobile).album-dark-active .mobile-detail-fab,
+body:not(.layout-mobile).artist-view-active .mobile-detail-fab {
+  background: rgba(22, 25, 30, 0.82);
   border-color: rgba(255, 255, 255, 0.18);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.44),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
   color: #ffffff;
 }
 
-body.album-view-active:not(.layout-mobile) .mini-player-v1 {
-  bottom: 22px;
+body:not(.layout-mobile).album-view-active .mini-player-v1,
+body:not(.layout-mobile).artist-view-active .mini-player-v1 {
+  top: auto;
+  right: auto;
+  bottom: 18px;
+  left: 50%;
+  transform: translate3d(-50%, 0, 0);
+  width: 396px;
+  height: 54px;
+  border-radius: 999px;
+  padding: 0 8px 0 9px;
+  gap: 8px;
+}
+
+body:not(.layout-mobile).album-view-active .mini-player-v1:hover,
+body:not(.layout-mobile).artist-view-active .mini-player-v1:hover {
+  transform: translate3d(-50%, -2px, 0);
+}
+
+body:not(.layout-mobile).album-view-active .mini-player-thumb,
+body:not(.layout-mobile).artist-view-active .mini-player-thumb {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+}
+
+body:not(.layout-mobile).album-view-active .mini-player-title,
+body:not(.layout-mobile).artist-view-active .mini-player-title {
+  font-size: 14px;
+}
+
+body:not(.layout-mobile).album-view-active .mini-player-artist,
+body:not(.layout-mobile).artist-view-active .mini-player-artist {
+  font-size: 12px;
+  margin-top: 1px;
+}
+
+body:not(.layout-mobile).album-view-active .mini-ctrl-btn,
+body:not(.layout-mobile).artist-view-active .mini-ctrl-btn {
+  width: 40px;
+  height: 40px;
+}
+
+body:not(.layout-mobile).album-view-active .mini-ctrl-btn svg,
+body:not(.layout-mobile).artist-view-active .mini-ctrl-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+body:not(.layout-mobile).artist-view-active .mini-player-v1 {
+  background: rgba(22, 25, 30, 0.82);
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+body.phone-landscape.album-view-active .mobile-detail-fab,
+body.phone-landscape.artist-view-active .mobile-detail-fab,
+body.phone-landscape.album-view-active .mini-player-v1,
+body.phone-landscape.artist-view-active .mini-player-v1 {
+  bottom: 12px;
 }
 
 body.artist-view-active .mini-player-title {
@@ -1280,7 +1381,7 @@ body.artist-view-active .mini-ctrl-btn {
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   height: 100%;
-  padding: 18px 48px 48px 48px;
+  padding: 18px 48px 96px 48px;
   display: block;
   scrollbar-width: none;
 }
@@ -1350,7 +1451,7 @@ body.artist-view-active .mini-ctrl-btn {
   align-items: center;
   gap: 22px;
   margin-bottom: 16px;
-  padding-right: 404px;
+  padding-right: 0;
   box-sizing: border-box;
 }
 

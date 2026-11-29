@@ -186,6 +186,7 @@ body.np-fully-open .echo-viewport {
 body.np-fully-open .views-wrapper,
 body.np-fully-open .mini-player-v1,
 body.np-fully-open .bottom-dock,
+body.np-fully-open .mobile-detail-fab,
 body.np-fully-open .ambient-bg {
   visibility: hidden !important;
   pointer-events: none !important;
