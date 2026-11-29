@@ -1024,14 +1024,14 @@
 
 .artist-hero-logo {
   display: block;
-  max-height: 76px;
-  max-width: 440px;
+  max-height: 60px;
+  max-width: 340px;
   width: auto;
   height: auto;
   object-fit: contain;
   object-position: left center;
-  margin: 2px 0 6px 0;
-  filter: drop-shadow(0 6px 22px rgba(0, 0, 0, 0.52));
+  margin: 2px 0 4px 0;
+  filter: drop-shadow(0 4px 16px rgba(0, 0, 0, 0.42));
   opacity: 0;
   transition: opacity 0.28s ease;
 }
@@ -1243,10 +1243,10 @@ body.artist-view-active .ambient-bg {
 }
 
 body.artist-view-active .mini-player-v1 {
-  top: auto;
-  bottom: 22px;
+  top: 96px;
+  bottom: auto;
   right: 48px;
-  width: 396px;
+  width: 384px;
   background: rgba(18, 22, 26, 0.78);
   border-color: rgba(255, 255, 255, 0.18);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.16);
@@ -1270,7 +1270,9 @@ body.artist-view-active .mini-ctrl-btn {
 }
 
 /* ==========================================================================
-   SCREEN 2B: ARTIST VIEW (ECHO SHOW LANDSCAPE — IPADOS/TVOS WIDESCREEN HERO)
+   SCREEN 2B: ARTIST VIEW (ECHO SHOW 8 GUIDELINE + ADAPTIVE 16:9 WIDE HERO)
+   - Default (1:1 photo/video): Framed 148x148 avatar + high-contrast dynamic tint
+   - .has-wide-motion (true 16:9 video): Full-bleed widescreen banner in logical px
    ========================================================================== */
 #view-artist {
   background: transparent;
@@ -1278,7 +1280,7 @@ body.artist-view-active .mini-ctrl-btn {
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   height: 100%;
-  padding: 0 0 112px 0;
+  padding: 18px 48px 48px 48px;
   display: block;
   scrollbar-width: none;
 }
@@ -1287,19 +1289,28 @@ body.artist-view-active .mini-ctrl-btn {
   display: none;
 }
 
-/* Sticky Floating Liquid Glass Top Navigation Bar over Widescreen Hero */
+#view-artist.has-wide-motion {
+  padding: 0 0 88px 0;
+}
+
+/* Top Navigation Bar (Echo Show 48px aligned) */
 .artist-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0;
+  margin-bottom: 12px;
+  background: transparent;
+  z-index: 25;
+}
+
+#view-artist.has-wide-motion .artist-top-bar {
   position: sticky;
   top: 18px;
   height: 0;
   overflow: visible;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  padding: 0 36px;
+  padding: 0 40px;
   margin-bottom: 0;
-  background: transparent;
-  z-index: 25;
   pointer-events: none;
 }
 
@@ -1308,11 +1319,9 @@ body.artist-view-active .mini-ctrl-btn {
   width: 46px;
   height: 46px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(16, 18, 22, 0.42);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   color: #ffffff;
   display: inline-flex;
   align-items: center;
@@ -1321,77 +1330,45 @@ body.artist-view-active .mini-ctrl-btn {
   transition: background 0.15s ease, transform 0.12s ease;
 }
 
+#view-artist.has-wide-motion .artist-nav-btn {
+  background: rgba(16, 18, 22, 0.48);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
 .artist-nav-btn:hover {
-  background: rgba(24, 28, 34, 0.62);
+  background: rgba(255, 255, 255, 0.24);
 }
 
 .artist-nav-btn:active {
   transform: scale(0.93);
 }
 
-/* Widescreen Full-Bleed Artist Hero Banner (Full 16:9 Framing + PNG Logo + Smooth Bottom Melt) */
+/* Default Echo Show Artist Hero (Framed 1:1 Media + Logo + Accent Play) */
 .artist-hero-row {
   position: relative;
   display: flex;
-  align-items: flex-end;
-  width: 100%;
-  height: min(510px, 80vh);
+  align-items: center;
+  gap: 22px;
   margin-bottom: 16px;
-  padding: 0 48px 28px 48px;
+  padding-right: 404px;
   box-sizing: border-box;
 }
 
-body.phone-landscape .artist-hero-row {
-  height: min(420px, 80vh);
-  padding-bottom: 22px;
-}
-
 .artist-hero-media {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border-radius: 0;
+  position: relative;
+  width: 148px;
+  height: 148px;
+  border-radius: 20px;
   overflow: hidden;
-  box-shadow: none;
-  background: rgba(255, 255, 255, 0.04);
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    #000000 0%,
-    #000000 72%,
-    rgba(0, 0, 0, 0.82) 84%,
-    rgba(0, 0, 0, 0.30) 93%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    #000000 0%,
-    #000000 72%,
-    rgba(0, 0, 0, 0.82) 84%,
-    rgba(0, 0, 0, 0.30) 93%,
-    transparent 100%
-  );
-}
-
-.artist-hero-media::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
-  background: linear-gradient(
-    180deg,
-    rgba(0, 0, 0, 0.08) 0%,
-    transparent 45%,
-    rgba(0, 0, 0, 0.32) 78%,
-    rgba(0, 0, 0, 0.56) 100%
-  );
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.44);
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .artist-hero-avatar {
   width: 100%;
   height: 100%;
-  border-radius: 0;
+  border-radius: inherit;
   object-fit: cover;
   object-position: center 20%;
   display: block;
@@ -1404,19 +1381,72 @@ body.phone-landscape .artist-hero-row {
   height: 100%;
   object-fit: cover;
   object-position: center 20%;
-  border-radius: 0;
+  border-radius: inherit;
   z-index: 1;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.48s ease;
 }
 
-.artist-hero-media.has-wide-motion .artist-hero-video {
-  object-position: center center;
-}
-
 .artist-hero-video.is-ready {
   opacity: 1;
+}
+
+/* True 16:9 Widescreen Artist Hero (activates ONLY when Apple Music provides wideUrl) */
+#view-artist.has-wide-motion .artist-hero-row {
+  align-items: flex-end;
+  width: 100%;
+  height: 310px;
+  margin-bottom: 16px;
+  padding: 0 48px 24px 48px;
+}
+
+body.phone-landscape #view-artist.has-wide-motion .artist-hero-row {
+  height: 256px;
+  padding-bottom: 18px;
+}
+
+#view-artist.has-wide-motion .artist-hero-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000000 0%,
+    #000000 68%,
+    rgba(0, 0, 0, 0.82) 82%,
+    rgba(0, 0, 0, 0.28) 93%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000000 0%,
+    #000000 68%,
+    rgba(0, 0, 0, 0.82) 82%,
+    rgba(0, 0, 0, 0.28) 93%,
+    transparent 100%
+  );
+}
+
+#view-artist.has-wide-motion .artist-hero-media::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    rgba(8, 10, 14, 0.72) 0%,
+    rgba(8, 10, 14, 0.34) 44%,
+    rgba(8, 10, 14, 0.12) 100%
+  );
+}
+
+#view-artist.has-wide-motion .artist-hero-video {
+  object-position: center center;
 }
 
 .artist-hero-info {
@@ -1424,11 +1454,10 @@ body.phone-landscape .artist-hero-row {
   z-index: 6;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
+  justify-content: center;
   align-items: flex-start;
   gap: 4px;
   min-width: 0;
-  max-width: 680px;
 }
 
 .artist-verified-pill {
@@ -1438,7 +1467,6 @@ body.phone-landscape .artist-hero-row {
   font-size: 13px;
   font-weight: 700;
   color: rgba(255, 255, 255, 0.92);
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.42);
 }
 
 .artist-verified-pill svg {
@@ -1448,25 +1476,23 @@ body.phone-landscape .artist-hero-row {
 }
 
 .artist-hero-title {
-  font-size: 46px;
+  font-size: 38px;
   font-weight: 900;
-  letter-spacing: -0.032em;
+  letter-spacing: -0.03em;
   color: #ffffff;
-  line-height: 1.04;
+  line-height: 1.08;
   margin: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 760px;
-  text-shadow: 0 4px 22px rgba(0, 0, 0, 0.42);
+  max-width: 560px;
 }
 
 .artist-hero-listeners {
   font-size: 14.5px;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.84);
-  margin-bottom: 8px;
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.36);
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.80);
+  margin-bottom: 6px;
 }
 
 .artist-hero-actions {
@@ -1489,7 +1515,7 @@ body.phone-landscape .artist-hero-row {
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
   transition: transform 0.15s ease, background 0.28s ease, color 0.28s ease;
 }
 
@@ -1510,11 +1536,9 @@ body.phone-landscape .artist-hero-row {
   width: 46px;
   height: 46px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.20);
-  background: rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   color: #ffffff;
   display: inline-flex;
   align-items: center;
@@ -1529,22 +1553,26 @@ body.phone-landscape .artist-hero-row {
 }
 
 .btn-artist-circle:hover {
-  background: rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.24);
 }
 
 .btn-artist-circle:active {
   transform: scale(0.93);
 }
 
-/* Tabs Bar: Clean transparent aligned with content gutter */
+/* Tabs Bar: Clean transparent aligned with 48px gutter */
 .artist-tabs-bar {
   display: flex;
   align-items: center;
   gap: 28px;
   padding: 0 0 8px 0;
-  margin: 0 48px 16px 48px;
+  margin: 0 0 14px 0;
   background: transparent;
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+#view-artist.has-wide-motion .artist-tabs-bar {
+  margin: 0 48px 14px 48px;
 }
 
 .artist-tab {
@@ -1582,6 +1610,10 @@ body.phone-landscape .artist-hero-row {
 /* Tab Panels */
 .artist-tab-panel {
   display: none;
+  padding: 0;
+}
+
+#view-artist.has-wide-motion .artist-tab-panel {
   padding: 0 48px;
 }
 
@@ -2945,9 +2977,7 @@ body.album-dark-active .mini-like-btn.liked {
    ARTIST LOGO SKELETON, LATEST RELEASE GLASS CARD & DEDICATED EDITORIAL SHEET
    ========================================================================== */
 .artist-latest-release-wrap {
-  display: block;
-  margin: 0 0 20px 0;
-  max-width: 450px;
+  display: none;
 }
 
 .artist-latest-release-wrap.hidden {
