@@ -125,7 +125,7 @@ body.layout-mobile .np-main-grid {
    ========================================================================== */
 body.layout-mobile .np-main-grid.centered-layout {
   padding:
-    calc(var(--safe-top) + 12px) calc(26px + var(--safe-right)) calc(var(--mobile-bottom-offset) + 96px) calc(26px + var(--safe-left));
+    calc(var(--safe-top) + 18px) calc(24px + var(--safe-right)) calc(var(--mobile-bottom-offset) + 74px) calc(24px + var(--safe-left));
   justify-content: center;
 }
 
@@ -144,8 +144,8 @@ body.layout-mobile .np-main-grid.centered-layout .np-left-player {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  justify-content: center;
-  gap: 28px;
+  justify-content: space-evenly;
+  gap: 24px;
   transform: none !important;
   animation: none;
 }
@@ -155,14 +155,14 @@ body.layout-mobile .np-main-grid.centered-layout.has-motion-artwork .np-left-pla
   gap: 0;
 }
 
-/* Default Static Cover: Iconic Apple Music iOS Rounded Square Card */
+/* Default Static Cover: Full-Width Apple Music iOS Rounded Square Card (fills tall phones cleanly) */
 body.layout-mobile .np-main-grid.centered-layout .np-cover-stage {
   position: relative;
-  width: min(84vw, 336px, 41dvh);
-  height: min(84vw, 336px, 41dvh);
+  width: min(88vw, 376px, 46dvh);
+  height: min(88vw, 376px, 46dvh);
   margin: 0 auto;
   border-radius: 16px;
-  box-shadow: 0 24px 54px -8px rgba(0, 0, 0, 0.48);
+  box-shadow: 0 26px 58px -10px rgba(0, 0, 0, 0.50);
   z-index: 2;
   transform: scale(1) translateZ(0);
   -webkit-mask-image: none;
@@ -170,8 +170,8 @@ body.layout-mobile .np-main-grid.centered-layout .np-cover-stage {
 }
 
 body.layout-mobile .np-main-grid.centered-layout .np-cover-stage.is-paused {
-  transform: scale(0.84) translateZ(0);
-  box-shadow: 0 12px 28px -6px rgba(0, 0, 0, 0.30);
+  transform: scale(0.88) translateZ(0);
+  box-shadow: 0 14px 30px -6px rgba(0, 0, 0, 0.34);
 }
 
 /* Motion Artwork Active: Full-Bleed Edge-to-Edge Bleeding from Top Edge */
@@ -238,6 +238,11 @@ body.layout-mobile .np-main-grid.centered-layout .np-controls-stack {
   width: 100%;
   display: flex;
   flex-direction: column;
+  gap: 22px;
+  padding-bottom: 6px;
+}
+
+body.layout-mobile .np-main-grid.centered-layout.has-motion-artwork .np-controls-stack {
   gap: 18px;
   padding-bottom: 14px;
 }
