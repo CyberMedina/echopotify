@@ -4,14 +4,69 @@
 'use strict';
 
 // --------------------------------------------------------------------------
-// 10. UI NAVIGATION & EVENT HANDLERS
+// 10. UI NAVIGATION, NATIVE PHONE BACK GESTURE (HISTORY API) & TRANSITIONS
 // --------------------------------------------------------------------------
+let isHandlingNativePopState = false;
+
+function pushNativeBackStep(tag) {
+  if (isHandlingNativePopState) return;
+  if (typeof window === 'undefined' || !window.history || typeof window.history.pushState !== 'function') return;
+  try {
+    window.history.pushState({ spNav: tag || 'step', ts: Date.now() }, '');
+  } catch (_) {}
+}
+
+if (typeof window !== 'undefined' && window.history && typeof window.history.replaceState === 'function') {
+  try {
+    if (!window.history.state || !window.history.state.spRoot) {
+      window.history.replaceState({ spRoot: true }, '');
+    }
+  } catch (_) {}
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('popstate', () => {
+    isHandlingNativePopState = true;
+    try {
+      // 1. Close open modals first (Devices / Settings)
+      if (typeof devicesModal !== 'undefined' && devicesModal && devicesModal.classList.contains('open')) {
+        devicesModal.classList.remove('open');
+        return;
+      }
+      if (typeof spotifyModal !== 'undefined' && spotifyModal && spotifyModal.classList.contains('open')) {
+        spotifyModal.classList.remove('open');
+        return;
+      }
+      // 2. Minimize Now Playing overlay
+      if (state.isNowPlayingOpen) {
+        closeNowPlaying();
+        return;
+      }
+      // 3. Navigate back from Album / Artist detail
+      if (state.activeScreen === 'album' || state.activeScreen === 'artist') {
+        goBack();
+        return;
+      }
+      // 4. Return from Library / Search to Home
+      if (state.activeScreen === 'library' || state.activeScreen === 'search') {
+        switchScreen('home', { isBack: true });
+      }
+    } finally {
+      isHandlingNativePopState = false;
+    }
+  });
+}
+
 function switchScreen(screenName, opts = {}) {
   const isBack = Boolean(opts.isBack);
   if (!isBack) {
     if (screenName === 'home' || screenName === 'library' || screenName === 'search' || screenName === 'login') {
       state.navStack = [{ screen: screenName }];
+      if (screenName === 'library' || screenName === 'search') {
+        pushNativeBackStep(screenName);
+      }
     } else {
+      pushNativeBackStep(screenName);
       if (!Array.isArray(state.navStack)) state.navStack = [{ screen: 'home' }];
       const currentEntry = {
         screen: screenName,
@@ -155,7 +210,11 @@ let resetNowPlayingSwipeState = () => {};
 
 function openNowPlaying(opts = {}) {
   const instant = Boolean(opts && opts.instant);
+  const wasOpen = Boolean(state.isNowPlayingOpen);
   state.isNowPlayingOpen = true;
+  if (!wasOpen) {
+    pushNativeBackStep('now-playing');
+  }
   clearTimeout(npCloseAnimationTimer);
   clearTimeout(npOpenTimer);
   resetNowPlayingSwipeState();

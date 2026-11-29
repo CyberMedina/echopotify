@@ -71,16 +71,15 @@ body.layout-mobile .now-playing-overlay.open.is-playing.np-mode-lyrics .np-lava-
 }
 
 body.layout-mobile .np-grabber-btn {
-  top: calc(var(--safe-top) + 4px);
-  width: 140px;
-  height: 30px;
+  top: var(--safe-top);
+  width: 100%;
+  height: 28px;
   z-index: 30;
 }
 
+/* Hide visible grabber pill on mobile per user preference (swipe-down gesture stays active) */
 body.layout-mobile .np-grabber-pill {
-  width: 38px;
-  height: 4.5px;
-  background: rgba(255, 255, 255, 0.52);
+  display: none;
 }
 
 /* Base Vertical Container */
@@ -99,14 +98,21 @@ body.layout-mobile .np-main-grid {
 }
 
 /* ==========================================================================
-   STATE A: ARTWORK VIEW — Apple Music iOS 26 Full-Bleed Edge-to-Edge Cover
+   STATE A: ARTWORK VIEW — Apple Music iOS Adaptive Framing
+   - Static cover (default): Classic rounded square card with deep shadow
+   - Motion video (.has-motion-artwork): Full-bleed edge-to-edge melted hero
    ========================================================================== */
 body.layout-mobile .np-main-grid.centered-layout {
   padding:
-    0
+    calc(var(--safe-top) + 28px)
     calc(26px + var(--safe-right))
     calc(var(--mobile-bottom-offset) + 68px)
     calc(26px + var(--safe-left));
+  justify-content: center;
+}
+
+body.layout-mobile .np-main-grid.centered-layout.has-motion-artwork {
+  padding-top: 0;
   justify-content: flex-end;
 }
 
@@ -119,13 +125,38 @@ body.layout-mobile .np-main-grid.centered-layout .np-left-player {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  justify-content: flex-end;
+  justify-content: center;
+  gap: 28px;
   transform: none !important;
   animation: none;
 }
 
-/* Full-Bleed Artwork Bleeding from Top Edge with Seamless Bottom Melt */
+body.layout-mobile .np-main-grid.centered-layout.has-motion-artwork .np-left-player {
+  justify-content: flex-end;
+  gap: 0;
+}
+
+/* Default Static Cover: Iconic Apple Music iOS Rounded Square Card */
 body.layout-mobile .np-main-grid.centered-layout .np-cover-stage {
+  position: relative;
+  width: min(84vw, 336px, 41dvh);
+  height: min(84vw, 336px, 41dvh);
+  margin: 0 auto;
+  border-radius: 16px;
+  box-shadow: 0 24px 54px -8px rgba(0, 0, 0, 0.48);
+  z-index: 2;
+  transform: scale(1) translateZ(0);
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+body.layout-mobile .np-main-grid.centered-layout .np-cover-stage.is-paused {
+  transform: scale(0.84) translateZ(0);
+  box-shadow: 0 12px 28px -6px rgba(0, 0, 0, 0.30);
+}
+
+/* Motion Artwork Active: Full-Bleed Edge-to-Edge Bleeding from Top Edge */
+body.layout-mobile .np-main-grid.centered-layout .np-cover-stage.has-motion-artwork {
   position: absolute;
   top: 0;
   left: 0;
@@ -155,12 +186,12 @@ body.layout-mobile .np-main-grid.centered-layout .np-cover-stage {
   );
 }
 
-body.layout-mobile .np-main-grid.centered-layout .np-cover-stage.is-paused {
+body.layout-mobile .np-main-grid.centered-layout .np-cover-stage.has-motion-artwork.is-paused {
   transform: scale(0.96) translateZ(0);
   box-shadow: none;
 }
 
-body.layout-mobile .np-main-grid.centered-layout .np-cover-stage::after {
+body.layout-mobile .np-main-grid.centered-layout .np-cover-stage.has-motion-artwork::after {
   display: none;
 }
 

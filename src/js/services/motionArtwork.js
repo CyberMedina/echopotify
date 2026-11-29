@@ -301,6 +301,21 @@ const MotionArtwork = (() => {
     return preferTall ? (data.tallUrl || data.squareUrl) : (data.squareUrl || data.tallUrl);
   }
 
+  function setStageMotionFlag(videoEl, active) {
+    if (!videoEl) return;
+    if (videoEl.id === 'npCoverVideo') {
+      const stage = document.getElementById('npCoverStage');
+      const grid = document.querySelector('.np-main-grid');
+      if (stage) stage.classList.toggle('has-motion-artwork', Boolean(active));
+      if (grid) grid.classList.toggle('has-motion-artwork', Boolean(active));
+    } else if (videoEl.id === 'albumHeroVideo') {
+      const media = videoEl.closest('.album-hero-media');
+      const view = document.getElementById('view-album');
+      if (media) media.classList.toggle('has-motion-artwork', Boolean(active));
+      if (view) view.classList.toggle('has-motion-artwork', Boolean(active));
+    }
+  }
+
   function bindVideoSource(videoEl, mp4Url, shouldPlayFn) {
     if (!videoEl) return;
     if (!mp4Url) {
@@ -313,6 +328,7 @@ const MotionArtwork = (() => {
     if (videoEl.dataset.activeSrc === mp4Url) {
       if (videoEl.readyState >= 2) {
         videoEl.classList.add('is-ready');
+        setStageMotionFlag(videoEl, true);
       }
       if (wantPlay) {
         videoEl.play().catch(() => {});
@@ -323,6 +339,7 @@ const MotionArtwork = (() => {
     }
 
     videoEl.classList.remove('is-ready');
+    setStageMotionFlag(videoEl, false);
     videoEl.dataset.activeSrc = mp4Url;
     videoEl.muted = true;
     videoEl.defaultMuted = true;
@@ -335,6 +352,7 @@ const MotionArtwork = (() => {
     const onReady = () => {
       if (videoEl.dataset.activeSrc !== mp4Url) return;
       videoEl.classList.add('is-ready');
+      setStageMotionFlag(videoEl, true);
       const playNow = typeof shouldPlayFn === 'function' ? Boolean(shouldPlayFn()) : Boolean(shouldPlayFn);
       if (playNow) {
         videoEl.play().catch(() => {});
@@ -356,6 +374,7 @@ const MotionArtwork = (() => {
   function clearVideo(videoEl) {
     if (!videoEl) return;
     videoEl.classList.remove('is-ready');
+    setStageMotionFlag(videoEl, false);
     videoEl.onloadeddata = null;
     videoEl.oncanplay = null;
     videoEl.onerror = null;
@@ -529,7 +548,6 @@ const MotionArtwork = (() => {
     }
 
     if (key === npCurrentKey && npCurrentData) {
-      if (npCurrentData.colors) applyAppleNowPlayingMesh(npCurrentData.colors);
       syncNowPlayingPlayback();
       return;
     }
@@ -543,9 +561,7 @@ const MotionArtwork = (() => {
     if (seq !== npRequestSeq || key !== npCurrentKey) return;
 
     npCurrentData = data;
-    if (data && data.colors) {
-      applyAppleNowPlayingMesh(data.colors);
-    }
+    // Keep our own color.js tint for Now Playing; Apple's liquid mesh runs in Lyrics mode
     syncNowPlayingPlayback();
   }
 
