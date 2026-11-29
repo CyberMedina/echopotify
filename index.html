@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-build" content="2026.11.29-53" />
+  <meta name="app-build" content="2026.11.29-54" />
   <meta name="theme-color" content="#0c0f14" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -31,6 +31,33 @@
   <script src="https://sdk.scdn.co/spotify-player.js"></script>
 </head>
 <body class="login-view-active">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('echo_theme_mode') || 'auto';
+        var hr = new Date().getHours();
+        var dark = t === 'dark' || (t === 'auto' && (hr >= 19 || hr < 7));
+        if (dark) {
+          document.body.classList.add('theme-dark');
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+        var vw = window.innerWidth || 1024;
+        var vh = window.innerHeight || 640;
+        if (vw < vh && vw < 600) document.body.classList.add('layout-mobile');
+        else if (vw > vh && vh <= 500) document.body.classList.add('phone-landscape');
+        var hasSession = Boolean(
+          localStorage.getItem('sp_access_token') ||
+          localStorage.getItem('sp_refresh_token') ||
+          (window.AndroidBridge && window.AndroidBridge.getRefreshToken && window.AndroidBridge.getRefreshToken()) ||
+          /[?&]code=/.test(window.location.search)
+        );
+        if (hasSession) {
+          document.body.classList.remove('login-view-active');
+          window.__spBootAuthed = true;
+        }
+      } catch (e) {}
+    })();
+  </script>
 
   <!-- ====================================================================
        1024 x 640 LOGICAL CANVAS (1.25x @ 200 DPI FOR ECHO SHOW 8 3RD GEN)
@@ -169,6 +196,14 @@
           </div>
         </div>
       </section>
+      <script>
+        if (window.__spBootAuthed) {
+          var _vl = document.getElementById('view-login');
+          var _vh = document.getElementById('view-home');
+          if (_vl) _vl.classList.remove('active');
+          if (_vh) _vh.classList.add('active');
+        }
+      </script>
 
       <!-- ================================================================
            VIEW 2: ALBUM / PLAYLIST DETAIL
