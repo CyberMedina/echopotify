@@ -595,8 +595,12 @@ body.layout-mobile .album-editorial-wrap {
   z-index: 4;
   width: 100%;
   padding: 0 22px;
-  margin-top: 14px;
+  margin-top: 0;
   text-align: left;
+}
+
+body.layout-mobile .album-editorial-wrap.is-visible {
+  margin-top: 14px;
 }
 
 body.layout-mobile .album-editorial-text {

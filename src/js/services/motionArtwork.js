@@ -624,12 +624,25 @@ const MotionArtwork = (() => {
     sheet.classList.add('open');
   }
 
-  function renderAlbumEditorialUI(data) {
+  function renderAlbumEditorialUI(data, instant = false) {
     const note = (data && data.editorialNote) ? String(data.editorialNote).trim() : '';
     currentAlbumEditorialNote = note;
-    const btn = document.getElementById('albumEditorialBtn');
-    if (btn) {
-      btn.classList.toggle('hidden', !note);
+    const wrapEl = document.getElementById('albumEditorialWrap');
+    const textEl = document.getElementById('albumEditorialText');
+    const moreEl = document.getElementById('albumEditorialMoreBtn');
+
+    if (wrapEl && textEl) {
+      wrapEl.classList.toggle('is-instant', Boolean(instant));
+      if (note) {
+        textEl.textContent = note;
+        if (moreEl) {
+          moreEl.classList.toggle('hidden', note.length < 95);
+        }
+        wrapEl.classList.add('is-visible');
+      } else {
+        wrapEl.classList.remove('is-visible');
+        textEl.textContent = '';
+      }
     }
     if (!note) closeAlbumEditorialSheet();
   }
@@ -659,8 +672,23 @@ const MotionArtwork = (() => {
     }
 
     if (key === albumCurrentKey && albumCurrentData && (albumCurrentData.hasMotion || !entity.upc)) {
-      renderAlbumEditorialUI(albumCurrentData);
+      renderAlbumEditorialUI(albumCurrentData, true);
       if (albumCurrentData.colors) applyAppleAlbumTheme(albumCurrentData.colors);
+      syncAlbumPlayback();
+      return;
+    }
+
+    // Immediate 0ms render if already in localStorage/memory cache (zero layout shift!)
+    const cachedEntry = cacheMap[key];
+    const isFreshCache = Boolean(
+      cachedEntry &&
+      (Date.now() - (cachedEntry.ts || 0) <= (cachedEntry.hasMotion ? HIT_TTL_MS : MISS_TTL_MS))
+    );
+    if (isFreshCache && (cachedEntry.hasMotion || !entity.upc)) {
+      albumCurrentKey = key;
+      albumCurrentData = cachedEntry;
+      renderAlbumEditorialUI(cachedEntry, true);
+      if (cachedEntry.colors) applyAppleAlbumTheme(cachedEntry.colors);
       syncAlbumPlayback();
       return;
     }
@@ -669,7 +697,7 @@ const MotionArtwork = (() => {
     if (!albumCurrentData || !albumCurrentData.hasMotion) {
       albumCurrentData = null;
       clearVideo(videoEl);
-      renderAlbumEditorialUI(null);
+      renderAlbumEditorialUI(null, true);
     }
 
     const seq = ++albumRequestSeq;
@@ -677,7 +705,7 @@ const MotionArtwork = (() => {
     if (seq !== albumRequestSeq || key !== albumCurrentKey) return;
 
     albumCurrentData = data;
-    renderAlbumEditorialUI(data);
+    renderAlbumEditorialUI(data, false);
     if (data && data.colors) {
       applyAppleAlbumTheme(data.colors);
     }
@@ -932,7 +960,7 @@ const MotionArtwork = (() => {
   // Dedicated Album Editorial Notes Sheet ("Notas del editor") triggers
   document.addEventListener('click', (e) => {
     if (!e.target || !e.target.closest) return;
-    if (e.target.closest('#albumEditorialBtn')) {
+    if (e.target.closest('#albumEditorialWrap')) {
       e.stopPropagation();
       openAlbumEditorialSheet();
       return;

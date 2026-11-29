@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-build" content="2026.11.29-36" />
+  <meta name="app-build" content="2026.11.29-37" />
   <meta name="theme-color" content="#0c0f14" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -21,11 +21,11 @@
   <link rel="dns-prefetch" href="https://i.scdn.co" />
   <link rel="dns-prefetch" href="https://mosaic.scdn.co" />
   <link rel="stylesheet" href="src/css/base.css?v=7.4" />
-  <link rel="stylesheet" href="src/css/views.css?v=9.1" />
+  <link rel="stylesheet" href="src/css/views.css?v=9.2" />
   <link rel="stylesheet" href="src/css/now-playing.css?v=10.3" />
   <link rel="stylesheet" href="src/css/theme-modals.css?v=9.4" />
   <link rel="stylesheet" href="src/css/mobile-base.css?v=1.6" />
-  <link rel="stylesheet" href="src/css/mobile-views.css?v=2.4" />
+  <link rel="stylesheet" href="src/css/mobile-views.css?v=2.5" />
   <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=2.7" />
   <script src="https://cdn.html.games.alexa.a2z.com/alexa-html/latest/alexa-html.js"></script>
   <script src="https://sdk.scdn.co/spotify-player.js"></script>
@@ -210,14 +210,13 @@
                   <line x1="5" y1="12" x2="19" y2="12"></line>
                 </svg>
               </button>
-              <button type="button" class="btn-circle-action album-editorial-btn hidden" id="albumEditorialBtn" title="Notas del editor" aria-label="Notas del editor">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                  <polyline points="14 2 14 8 20 8"></polyline>
-                  <line x1="16" y1="13" x2="8" y2="13"></line>
-                  <line x1="16" y1="17" x2="8" y2="17"></line>
-                </svg>
-              </button>
+            </div>
+
+            <div class="album-editorial-wrap" id="albumEditorialWrap" role="button" tabindex="0" aria-label="Leer notas del editor">
+              <div class="album-editorial-inner">
+                <p class="album-editorial-text" id="albumEditorialText"></p>
+                <span class="album-editorial-more" id="albumEditorialMoreBtn">MÁS</span>
+              </div>
             </div>
           </div>
 
@@ -1013,7 +1012,7 @@
   <script src="src/js/services/radio.js?v=7.2"></script>
   <script src="src/js/services/homeFeed.js?v=1.5"></script>
   <script src="src/js/services/lyrics.js?v=7.9"></script>
-  <script src="src/js/services/motionArtwork.js?v=2.3"></script>
+  <script src="src/js/services/motionArtwork.js?v=2.4"></script>
   <script src="src/js/services/mediaSession.js?v=1.1"></script>
 
   <!-- UI Views & Renderers -->
