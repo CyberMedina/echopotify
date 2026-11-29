@@ -533,6 +533,9 @@ function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = '
     meshBgEl.style.setProperty('--np-cover-url', `url("${safeMeshUrl}")`);
   }
   state.playingTrackHasRealDuration = hasRealDuration;
+  if (typeof NativeMediaSession !== 'undefined' && typeof NativeMediaSession.sync === 'function') {
+    NativeMediaSession.sync();
+  }
 
   if (
     source !== 'cache' &&
@@ -1930,6 +1933,9 @@ function updatePlayPauseIcons() {
   if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncNowPlayingPlayback === 'function') {
     MotionArtwork.syncNowPlayingPlayback();
   }
+  if (typeof NativeMediaSession !== 'undefined' && typeof NativeMediaSession.syncPlaybackState === 'function') {
+    NativeMediaSession.syncPlaybackState();
+  }
   const pauseMarkup = `
     <rect x="5" y="3" width="5.2" height="18" rx="1.4"></rect>
     <rect x="13.8" y="3" width="5.2" height="18" rx="1.4"></rect>
@@ -2681,6 +2687,9 @@ function updateNowPlayingRightPanelMode() {
   }
   if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncNowPlayingPlayback === 'function') {
     MotionArtwork.syncNowPlayingPlayback();
+  }
+  if (typeof NativeMediaSession !== 'undefined' && typeof NativeMediaSession.syncPlaybackState === 'function') {
+    NativeMediaSession.syncPlaybackState();
   }
 }
 

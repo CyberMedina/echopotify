@@ -406,6 +406,9 @@ document.addEventListener('click', async (e) => {
     } else if (spotifyAuth.accessToken) {
       spotifyFetch(`/me/player/seek?position_ms=${seekMs}`, { method: 'PUT' });
     }
+    if (typeof NativeMediaSession !== 'undefined' && typeof NativeMediaSession.syncPositionState === 'function') {
+      NativeMediaSession.syncPositionState(true);
+    }
   }
 });
 
@@ -1887,6 +1890,9 @@ if (npScrubberTrack) {
       try { webPlayer.seek(seekMs); } catch (err) { }
     } else if (spotifyAuth.accessToken) {
       spotifyFetch(`/me/player/seek?position_ms=${seekMs}`, { method: 'PUT' });
+    }
+    if (typeof NativeMediaSession !== 'undefined' && typeof NativeMediaSession.syncPositionState === 'function') {
+      NativeMediaSession.syncPositionState(true);
     }
   };
 
