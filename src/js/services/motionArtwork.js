@@ -9,7 +9,7 @@
 
 const MotionArtwork = (() => {
   const WORKER_URL = 'https://spotiecho-artwork.medinajhonatan02.workers.dev';
-  const STORAGE_KEY = 'sp_motion_artwork_cache_v4';
+  const STORAGE_KEY = 'sp_motion_artwork_cache_v5';
   const LOGO_STORAGE_KEY = 'sp_artist_logo_cache_v1';
   const HIT_TTL_MS = 7 * 24 * 60 * 60 * 1000;    // 7 days
   const MISS_TTL_MS = 6 * 60 * 60 * 1000;        // 6 hours
@@ -135,11 +135,13 @@ const MotionArtwork = (() => {
     }
   }
 
-  function filterByArtistMatch(list, normArt) {
-    if (!normArt) return list;
+  function filterByArtistAndAlbumMatch(list, normArt, normAlb) {
     return list.filter((r) => {
       const rArt = normalize(r.artistName);
-      return rArt === normArt || rArt.includes(normArt) || normArt.includes(rArt);
+      const rAlb = normalize(r.collectionName);
+      const artOk = !normArt || rArt === normArt || rArt.includes(normArt) || normArt.includes(rArt);
+      const albOk = !normAlb || rAlb === normAlb || rAlb.includes(normAlb) || normAlb.includes(rAlb);
+      return artOk && albOk;
     });
   }
 
@@ -148,24 +150,27 @@ const MotionArtwork = (() => {
     const normArt = normalize(cleanArt);
     const normAlb = normalize(album);
 
-    // 1. Search iTunes directly from browser & enforce artist match (avoids fake/cover artists!)
-    let results = filterByArtistMatch(await searchItunesDirect(`${cleanArt} ${album}`), normArt);
-    if (results.length === 0 && normAlb) {
-      const shortAlb = normAlb.split(' ').slice(0, 4).join(' ');
-      results = filterByArtistMatch(await searchItunesDirect(`${cleanArt} ${shortAlb}`), normArt);
-    }
+    let results = [];
 
-    // 2. Fallback: look up the real artist's full Apple Music discography by artistId (100% accurate for albums like YHLQMDLG)
-    if (results.length === 0 && cleanArt) {
+    // 1. Primary strategy: Official artist discography lookup (cached per artist, returns exact explicit editions!)
+    if (cleanArt && normAlb) {
       const discography = await lookupArtistAlbumsByName(cleanArt);
       results = discography.filter((x) => {
         const n = normalize(x.collectionName);
-        return normAlb && (n === normAlb || n.includes(normAlb) || normAlb.includes(n));
+        return n === normAlb || n.includes(normAlb) || normAlb.includes(n);
       });
     }
 
+    // 2. Fallback: direct iTunes album search strictly requiring BOTH artist & album match
+    if (results.length === 0) {
+      results = filterByArtistAndAlbumMatch(await searchItunesDirect(`${cleanArt} ${album}`), normArt, normAlb);
+    }
+    if (results.length === 0 && normAlb) {
+      const shortAlb = normAlb.split(' ').slice(0, 4).join(' ');
+      results = filterByArtistAndAlbumMatch(await searchItunesDirect(`${cleanArt} ${shortAlb}`), normArt, normAlb);
+    }
     if (results.length === 0 && album) {
-      results = filterByArtistMatch(await searchItunesDirect(album), normArt);
+      results = filterByArtistAndAlbumMatch(await searchItunesDirect(album), normArt, normAlb);
     }
     if (results.length === 0) return [];
 
