@@ -293,7 +293,10 @@ function pickBestArtistSearchMatch(items, targetName) {
   return items[0];
 }
 
+let artistDetailOpenSeq = 0;
+
 async function openArtistDetail(entityId, artistHint = null) {
+  const openSeq = ++artistDetailOpenSeq;
   if (state.isNowPlayingOpen) {
     closeNowPlaying();
   }
@@ -427,6 +430,7 @@ async function openArtistDetail(entityId, artistHint = null) {
       try {
         const cleanQueryName = String(artist.name).split(/\s*,\s*|\s+feat\.?\s+|\s+ft\.?\s+/i)[0].trim();
         const searchRes = await spotifyFetch(`/search?q=${encodeURIComponent(cleanQueryName)}&type=artist&limit=8`);
+        if (openSeq !== artistDetailOpenSeq) return;
         const bestMatch = pickBestArtistSearchMatch(
           searchRes && searchRes.artists && searchRes.artists.items,
           cleanQueryName
@@ -450,6 +454,7 @@ async function openArtistDetail(entityId, artistHint = null) {
         spotifyFetch(`/artists/${spotifyId}/top-tracks?market=from_token`),
         spotifyFetch(`/artists/${spotifyId}/albums?include_groups=album,single&limit=20&market=from_token`)
       ]);
+      if (openSeq !== artistDetailOpenSeq) return;
 
       const profileRes = (profileResult.status === 'fulfilled' && profileResult.value && !profileResult.value.error) ? profileResult.value : null;
       let topRes = (topResult.status === 'fulfilled' && topResult.value && !topResult.value.error) ? topResult.value : null;
@@ -473,6 +478,7 @@ async function openArtistDetail(entityId, artistHint = null) {
           }
         } catch (e) {}
       }
+      if (openSeq !== artistDetailOpenSeq) return;
 
       if (profileRes) {
         if (profileRes.name) {
