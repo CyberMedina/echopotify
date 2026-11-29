@@ -9,9 +9,9 @@
 
 const MotionArtwork = (() => {
   const WORKER_URL = 'https://spotiecho-artwork.medinajhonatan02.workers.dev';
-  const STORAGE_KEY = 'sp_motion_artwork_cache_v1';
+  const STORAGE_KEY = 'sp_motion_artwork_cache_v2';
   const HIT_TTL_MS = 7 * 24 * 60 * 60 * 1000;   // 7 days
-  const MISS_TTL_MS = 12 * 60 * 60 * 1000;      // 12 hours
+  const MISS_TTL_MS = 6 * 60 * 60 * 1000;       // 6 hours
   const MAX_CACHE_ENTRIES = 120;
 
   let cacheMap = loadCache();
@@ -86,6 +86,89 @@ const MotionArtwork = (() => {
     return entry;
   }
 
+  async function searchItunesDirect(term) {
+    const q = String(term || '').trim();
+    if (!q) return [];
+    try {
+      const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=album&limit=8`);
+      if (!res.ok) return [];
+      const json = await res.json();
+      return Array.isArray(json.results) ? json.results : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  async function findCandidateAppleUrls(artist, album) {
+    const cleanArt = primaryArtist(artist);
+    const normArt = normalize(cleanArt);
+    const normAlb = normalize(album);
+
+    // 1. Search iTunes directly from the browser (CORS-enabled, zero datacenter rate-limits)
+    let results = await searchItunesDirect(`${cleanArt} ${album}`);
+    if (results.length === 0 && normAlb) {
+      const shortAlb = normAlb.split(' ').slice(0, 4).join(' ');
+      results = await searchItunesDirect(`${cleanArt} ${shortAlb}`);
+    }
+    if (results.length === 0 && album) {
+      results = await searchItunesDirect(album);
+    }
+    if (results.length === 0) return [];
+
+    // 2. Pick best match
+    let best = results[0];
+    let bestScore = -1;
+    for (const r of results) {
+      let score = 0;
+      const rAlb = normalize(r.collectionName);
+      const rArt = normalize(r.artistName);
+      if (normAlb && rAlb === normAlb) score += 8;
+      else if (normAlb && (rAlb.includes(normAlb) || normAlb.includes(rAlb))) score += 4;
+      if (normArt && rArt === normArt) score += 6;
+      else if (normArt && (rArt.includes(normArt) || normArt.includes(rArt))) score += 3;
+      if (r.collectionExplicitness === 'explicit') score += 2;
+      if (score > bestScore) {
+        bestScore = score;
+        best = r;
+      }
+    }
+
+    const candidates = [];
+    const seen = new Set();
+    const pushUrl = (u) => {
+      if (!u) return;
+      const clean = u.split('?')[0];
+      if (!seen.has(clean)) {
+        seen.add(clean);
+        candidates.push(clean);
+      }
+    };
+
+    // 3. If best match is 'cleaned' (common on iTunes Search), look up sibling 'explicit' editions by artistId first
+    if (best.artistId && best.collectionExplicitness !== 'explicit') {
+      try {
+        const lRes = await fetch(`https://itunes.apple.com/lookup?id=${best.artistId}&entity=album&limit=50`);
+        if (lRes.ok) {
+          const lJson = await lRes.json();
+          const bestNorm = normalize(best.collectionName);
+          const siblings = (lJson.results || [])
+            .filter((x) => x.wrapperType === 'collection' && x.collectionViewUrl)
+            .filter((x) => {
+              const n = normalize(x.collectionName);
+              return n === bestNorm || (bestNorm && (n.includes(bestNorm) || bestNorm.includes(n)));
+            })
+            .sort((a, b) => (b.collectionExplicitness === 'explicit' ? 1 : 0) - (a.collectionExplicitness === 'explicit' ? 1 : 0));
+          for (const s of siblings.slice(0, 2)) {
+            pushUrl(s.collectionViewUrl);
+          }
+        }
+      } catch (_) {}
+    }
+
+    pushUrl(best.collectionViewUrl);
+    return candidates.slice(0, 2);
+  }
+
   async function fetchMotionData(artist, album) {
     const key = makeKey(artist, album);
     if (!key) return null;
@@ -97,17 +180,24 @@ const MotionArtwork = (() => {
 
     const promise = (async () => {
       try {
-        const cleanArt = primaryArtist(artist);
-        const url = `${WORKER_URL}/?artist=${encodeURIComponent(cleanArt)}&album=${encodeURIComponent(album)}`;
-        const res = await fetch(url);
-        if (!res.ok) return null;
-        const json = await res.json();
-        const entry = {
-          ts: Date.now(),
-          hasMotion: Boolean(json && json.hasMotion && (json.tallUrl || json.squareUrl)),
-          tallUrl: (json && json.tallUrl) || null,
-          squareUrl: (json && json.squareUrl) || null
-        };
+        const candidateUrls = await findCandidateAppleUrls(artist, album);
+        let entry = { ts: Date.now(), hasMotion: false, tallUrl: null, squareUrl: null };
+
+        for (const appleUrl of candidateUrls) {
+          const res = await fetch(`${WORKER_URL}/?url=${encodeURIComponent(appleUrl)}`);
+          if (!res.ok) continue;
+          const json = await res.json();
+          if (json && json.hasMotion && (json.tallUrl || json.squareUrl)) {
+            entry = {
+              ts: Date.now(),
+              hasMotion: true,
+              tallUrl: json.tallUrl || null,
+              squareUrl: json.squareUrl || null
+            };
+            break;
+          }
+        }
+
         cacheMap[key] = entry;
         saveCache();
         return entry;
