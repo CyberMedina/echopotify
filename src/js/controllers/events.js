@@ -472,18 +472,25 @@ if (albumDetailArtistEl) {
 }
 
 // Progressive Scroll / Infinite Pagination trigger on Album/Playlist Tracklist
+// (Echo Show 8 scrolls #albumTracklistContainer; Mobile portrait scrolls #view-album)
+function handleTracklistPaginationScroll(scrollEl) {
+  if (!scrollEl || state.activeScreen !== 'album') return;
+  const scrollRemaining = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight;
+  if (scrollRemaining < 520) {
+    const currentEntity = liveCatalog.entities[state.selectedEntityId];
+    if (currentEntity && currentEntity.hasMoreTracks && !currentEntity.isLoadingMoreTracks) {
+      loadMorePlaylistTracks(currentEntity);
+    }
+  }
+}
+
 const albumTracklistScrollEl = document.getElementById('albumTracklistContainer');
 if (albumTracklistScrollEl) {
-  albumTracklistScrollEl.addEventListener('scroll', () => {
-    if (state.activeScreen !== 'album') return;
-    const scrollRemaining = albumTracklistScrollEl.scrollHeight - albumTracklistScrollEl.scrollTop - albumTracklistScrollEl.clientHeight;
-    if (scrollRemaining < 500) {
-      const currentEntity = liveCatalog.entities[state.selectedEntityId];
-      if (currentEntity && currentEntity.hasMoreTracks && !currentEntity.isLoadingMoreTracks) {
-        loadMorePlaylistTracks(currentEntity);
-      }
-    }
-  });
+  albumTracklistScrollEl.addEventListener('scroll', () => handleTracklistPaginationScroll(albumTracklistScrollEl), { passive: true });
+}
+const albumViewScrollEl = document.getElementById('view-album');
+if (albumViewScrollEl) {
+  albumViewScrollEl.addEventListener('scroll', () => handleTracklistPaginationScroll(albumViewScrollEl), { passive: true });
 }
 
 // Album "Play" & "Shuffle" Pill Buttons
