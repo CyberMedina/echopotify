@@ -6,12 +6,28 @@
  * Endpoint: GET /?artist=<artist>&album=<album>
  */
 
-const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
-  'Content-Type': 'application/json; charset=utf-8'
-};
+const ALLOWED_ORIGINS = [
+  'https://cybermedina.github.io',
+  'http://localhost',
+  'http://127.0.0.1'
+];
+
+function getAllowedOrigin(request) {
+  const origin = request.headers.get('Origin') || '';
+  if (!origin) return '*'; // Direct browser navigation / health check
+  const ok = ALLOWED_ORIGINS.some((prefix) => origin === prefix || origin.startsWith(`${prefix}:`));
+  return ok ? origin : null;
+}
+
+function buildCorsHeaders(allowedOrigin) {
+  return {
+    'Access-Control-Allow-Origin': allowedOrigin || 'https://cybermedina.github.io',
+    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Vary': 'Origin',
+    'Content-Type': 'application/json; charset=utf-8'
+  };
+}
 
 function normalizeText(str) {
   return String(str || '')
@@ -65,17 +81,29 @@ async function extractDirectH264Mp4(masterM3u8Url) {
   };
 }
 
+async function searchItunesAlbums(term) {
+  const q = String(term || '').trim();
+  if (!q) return [];
+  const searchUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=album&limit=8`;
+  const sRes = await fetch(searchUrl);
+  if (!sRes.ok) return [];
+  const sJson = await sRes.json();
+  return Array.isArray(sJson.results) ? sJson.results : [];
+}
+
 async function resolveArtwork(artist, album) {
   const cleanAlbum = normalizeText(album);
   const cleanArtist = normalizeText(artist);
-  const query = `${artist} ${album}`.trim();
 
-  const searchUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=album&limit=8`;
-  const sRes = await fetch(searchUrl);
-  if (!sRes.ok) return { found: false, hasMotion: false };
-
-  const sJson = await sRes.json();
-  const results = Array.isArray(sJson.results) ? sJson.results : [];
+  // Smart fallback search: iTunes drops results when queries have too many words
+  let results = await searchItunesAlbums(`${artist} ${album}`);
+  if (results.length === 0 && cleanAlbum) {
+    const shortAlbum = cleanAlbum.split(' ').slice(0, 4).join(' ');
+    results = await searchItunesAlbums(`${artist} ${shortAlbum}`);
+  }
+  if (results.length === 0 && album) {
+    results = await searchItunesAlbums(album);
+  }
   if (results.length === 0) return { found: false, hasMotion: false };
 
   let best = results[0];
@@ -147,8 +175,18 @@ async function resolveArtwork(artist, album) {
 
 export default {
   async fetch(request, env, ctx) {
+    const allowedOrigin = getAllowedOrigin(request);
+    if (!allowedOrigin) {
+      return new Response(JSON.stringify({ error: 'Forbidden origin' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json; charset=utf-8' }
+      });
+    }
+
+    const corsHeaders = buildCorsHeaders(allowedOrigin);
+
     if (request.method === 'OPTIONS') {
-      return new Response(null, { status: 204, headers: CORS_HEADERS });
+      return new Response(null, { status: 204, headers: corsHeaders });
     }
 
     const url = new URL(request.url);
@@ -158,7 +196,7 @@ export default {
     if (!artist && !album) {
       return new Response(
         JSON.stringify({ ok: true, usage: '/?artist=SZA&album=SOS' }),
-        { status: 200, headers: CORS_HEADERS }
+        { status: 200, headers: corsHeaders }
       );
     }
 
@@ -171,7 +209,10 @@ export default {
 
     const cached = await cache.match(cacheKey);
     if (cached) {
-      return cached;
+      const headers = new Headers(cached.headers);
+      headers.set('Access-Control-Allow-Origin', allowedOrigin);
+      headers.set('Vary', 'Origin');
+      return new Response(cached.body, { status: cached.status, headers });
     }
 
     try {
@@ -180,7 +221,7 @@ export default {
       const response = new Response(JSON.stringify(data), {
         status: 200,
         headers: {
-          ...CORS_HEADERS,
+          ...corsHeaders,
           'Cache-Control': `public, max-age=${maxAge}`
         }
       });
@@ -189,7 +230,7 @@ export default {
     } catch (err) {
       return new Response(
         JSON.stringify({ found: false, hasMotion: false, error: String(err && err.message || err) }),
-        { status: 200, headers: CORS_HEADERS }
+        { status: 200, headers: corsHeaders }
       );
     }
   }
