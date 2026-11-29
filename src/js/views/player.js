@@ -2634,6 +2634,9 @@ function updateNowPlayingRightPanelMode() {
     npMainGrid.classList.toggle('np-mode-lyrics', showLyrics);
     npMainGrid.classList.toggle('np-mode-queue', showQueue);
   }
+  if (nowPlayingOverlay) {
+    nowPlayingOverlay.classList.toggle('np-mode-lyrics', showLyrics);
+  }
   if (state.lastCenteredLayoutState !== isCentered) {
     state.lastCenteredLayoutState = isCentered;
     scheduleNowPlayingMarqueeRefresh(true);

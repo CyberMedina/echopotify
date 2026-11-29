@@ -16,34 +16,14 @@ body.layout-mobile .now-playing-overlay {
 }
 
 /* ==========================================================================
-   AUTHENTIC APPLE MUSIC LIQUID MESH (Mobile Portrait Only)
-   Replicates Apple Music's shader using 2 counter-rotating blurred layers of
-   the actual album cover inside the half-res .np-mesh-bg (0 hard oval seams,
-   rich authentic cover colors, auto-paused when idle, 0% impact on Echo Show)
+   LITE APPLE MUSIC LIQUID MESH (Mobile Portrait + Lyrics Mode ONLY)
+   Single slow-rotating blurred artwork layer inside half-res .np-mesh-bg
+   (no blend modes, disabled in Artwork/Queue/Echo Show, paused when idle)
    ========================================================================== */
-@keyframes appleMeshSpinA {
-  0%   { transform: translate3d(-4%, -3%, 0) rotate(0deg) scale(1.06); }
-  50%  { transform: translate3d(4%, 3%, 0) rotate(180deg) scale(1.14); }
-  100% { transform: translate3d(-4%, -3%, 0) rotate(360deg) scale(1.06); }
-}
-
-@keyframes appleMeshSpinB {
-  0%   { transform: translate3d(5%, 4%, 0) rotate(360deg) scale(1.12); }
-  50%  { transform: translate3d(-5%, -4%, 0) rotate(180deg) scale(1.02); }
-  100% { transform: translate3d(5%, 4%, 0) rotate(0deg) scale(1.12); }
-}
-
-body.layout-mobile .np-mesh-bg::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-  background: radial-gradient(
-    ellipse 90% 85% at 50% 42%,
-    rgba(0, 0, 0, 0.14) 0%,
-    rgba(0, 0, 0, 0.44) 100%
-  );
+@keyframes appleMeshSpinLite {
+  0%   { transform: rotate(0deg) scale(1.06) translateZ(0); }
+  50%  { transform: rotate(180deg) scale(1.12) translateZ(0); }
+  100% { transform: rotate(360deg) scale(1.06) translateZ(0); }
 }
 
 body.layout-mobile .np-lava-blob {
@@ -51,43 +31,43 @@ body.layout-mobile .np-lava-blob {
   animation: none !important;
 }
 
-body.layout-mobile .np-lava-blob.blob-1,
-body.layout-mobile .np-lava-blob.blob-2 {
+body.layout-mobile .now-playing-overlay.np-mode-lyrics .np-mesh-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 92% 88% at 50% 42%,
+    rgba(0, 0, 0, 0.18) 0%,
+    rgba(0, 0, 0, 0.48) 100%
+  );
+}
+
+body.layout-mobile .now-playing-overlay.np-mode-lyrics .np-lava-blob.blob-1 {
   display: block !important;
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 240%;
-  height: 240%;
-  margin-top: -120%;
-  margin-left: -120%;
+  width: 220%;
+  height: 220%;
+  margin-top: -110%;
+  margin-left: -110%;
   border-radius: 0;
+  z-index: 1;
+  opacity: 0.88;
   background-image: var(--np-cover-url);
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
+  filter: blur(26px) saturate(195%) brightness(0.68);
   pointer-events: none;
   will-change: transform;
+  animation: appleMeshSpinLite 44s linear infinite !important;
   animation-play-state: paused !important;
 }
 
-body.layout-mobile .np-lava-blob.blob-1 {
-  z-index: 1;
-  opacity: 0.92;
-  filter: blur(36px) saturate(215%) brightness(0.72) contrast(1.08);
-  animation: appleMeshSpinA 36s linear infinite !important;
-}
-
-body.layout-mobile .np-lava-blob.blob-2 {
-  z-index: 2;
-  opacity: 0.46;
-  mix-blend-mode: screen;
-  filter: blur(46px) saturate(240%) brightness(0.56);
-  animation: appleMeshSpinB 48s linear infinite !important;
-}
-
-body.layout-mobile .now-playing-overlay.open.is-playing .np-lava-blob.blob-1,
-body.layout-mobile .now-playing-overlay.open.is-playing .np-lava-blob.blob-2 {
+body.layout-mobile .now-playing-overlay.open.is-playing.np-mode-lyrics .np-lava-blob.blob-1 {
   animation-play-state: running !important;
 }
 
