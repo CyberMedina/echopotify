@@ -465,6 +465,11 @@ async function openArtistDetail(entityId, artistHint = null) {
 
   // Switch view to artist (extracts palette synchronously from cover/coverLarge or preserves previous tint until API loads)
   switchScreen('artist');
+  const artistViewEl = document.getElementById('view-artist');
+  if (artistViewEl) {
+    artistViewEl.scrollTop = 0;
+    requestAnimationFrame(() => { artistViewEl.scrollTop = 0; });
+  }
 
   // Populate Information Tab
   const monthNumEl = document.getElementById('artistInfoMonthlyNum');
@@ -749,6 +754,11 @@ async function openEntityDetail(entityId) {
 
   // switchScreen('album') sets state.activeScreen='album' and extracts palette synchronously (0ms) from cached DOM <img> or paletteCache
   switchScreen('album');
+  const albumViewEl = document.getElementById('view-album');
+  if (albumViewEl) {
+    albumViewEl.scrollTop = 0;
+    requestAnimationFrame(() => { albumViewEl.scrollTop = 0; });
+  }
   if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncAlbumDetail === 'function') {
     MotionArtwork.syncAlbumDetail(entity);
   }

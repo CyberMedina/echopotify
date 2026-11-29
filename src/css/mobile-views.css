@@ -546,7 +546,7 @@ body.layout-mobile .album-hero-title {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
-  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.24);
+  text-shadow: none;
 }
 
 body.layout-mobile #view-album.has-motion-artwork .album-hero-title {
@@ -822,7 +822,7 @@ body.layout-mobile .artist-hero-title {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
-  text-shadow: 0 4px 22px rgba(0, 0, 0, 0.48);
+  text-shadow: none;
 }
 
 body.layout-mobile .artist-hero-listeners {
