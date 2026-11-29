@@ -156,8 +156,9 @@ function switchScreen(screenName, opts = {}) {
     }
   }
 
-  if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncAlbumPlayback === 'function') {
-    MotionArtwork.syncAlbumPlayback();
+  if (typeof MotionArtwork !== 'undefined') {
+    if (typeof MotionArtwork.syncAlbumPlayback === 'function') MotionArtwork.syncAlbumPlayback();
+    if (typeof MotionArtwork.syncArtistVideoPlayback === 'function') MotionArtwork.syncArtistVideoPlayback();
   }
   if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor();
 
@@ -289,6 +290,7 @@ function openNowPlaying(opts = {}) {
   if (typeof MotionArtwork !== 'undefined') {
     if (typeof MotionArtwork.syncNowPlayingPlayback === 'function') MotionArtwork.syncNowPlayingPlayback();
     if (typeof MotionArtwork.syncAlbumPlayback === 'function') MotionArtwork.syncAlbumPlayback();
+    if (typeof MotionArtwork.syncArtistVideoPlayback === 'function') MotionArtwork.syncArtistVideoPlayback();
   }
   if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor();
   if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor();
@@ -308,6 +310,7 @@ function closeNowPlaying(opts = {}) {
   if (typeof MotionArtwork !== 'undefined') {
     if (typeof MotionArtwork.syncNowPlayingPlayback === 'function') MotionArtwork.syncNowPlayingPlayback();
     if (typeof MotionArtwork.syncAlbumPlayback === 'function') MotionArtwork.syncAlbumPlayback();
+    if (typeof MotionArtwork.syncArtistVideoPlayback === 'function') MotionArtwork.syncArtistVideoPlayback();
   }
   if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor();
 

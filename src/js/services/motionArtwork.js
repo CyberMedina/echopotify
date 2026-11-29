@@ -11,6 +11,7 @@ const MotionArtwork = (() => {
   const WORKER_URL = 'https://spotiecho-artwork.medinajhonatan02.workers.dev';
   const STORAGE_KEY = 'sp_motion_artwork_cache_v7';
   const LOGO_STORAGE_KEY = 'sp_artist_logo_cache_v1';
+  const ARTIST_VIDEO_STORAGE_KEY = 'sp_artist_video_cache_v1';
   const HIT_TTL_MS = 7 * 24 * 60 * 60 * 1000;    // 7 days
   const MISS_TTL_MS = 6 * 60 * 60 * 1000;        // 6 hours
   const LOGO_HIT_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
@@ -19,8 +20,10 @@ const MotionArtwork = (() => {
 
   let cacheMap = loadCache(STORAGE_KEY);
   let logoCacheMap = loadCache(LOGO_STORAGE_KEY);
+  let artistVideoCacheMap = loadCache(ARTIST_VIDEO_STORAGE_KEY);
   const inFlight = new Map();
   const logoInFlight = new Map();
+  const artistVideoInFlight = new Map();
 
   let npRequestSeq = 0;
   let npCurrentKey = '';
@@ -31,6 +34,9 @@ const MotionArtwork = (() => {
   let albumCurrentData = null;
 
   let artistLogoSeq = 0;
+  let artistVideoSeq = 0;
+  let artistVideoCurrentKey = '';
+  let artistVideoCurrentData = null;
 
   function normalize(str) {
     return String(str || '')
@@ -723,7 +729,125 @@ const MotionArtwork = (() => {
     return promise;
   }
 
+  function shouldArtistVideoPlay() {
+    if (!isEnabled()) return false;
+    if (typeof document !== 'undefined' && document.hidden) return false;
+    if (typeof state === 'undefined' || state.activeScreen !== 'artist' || state.isNowPlayingOpen) return false;
+    return true;
+  }
+
+  function syncArtistVideoPlayback() {
+    const videoEl = document.getElementById('artistHeroVideo');
+    if (!videoEl) return;
+
+    if (!isEnabled() || typeof state === 'undefined' || state.activeScreen !== 'artist') {
+      clearVideo(videoEl);
+      return;
+    }
+
+    if (artistVideoCurrentData && artistVideoCurrentData.hasMotion) {
+      const url = artistVideoCurrentData.squareUrl || artistVideoCurrentData.tallUrl || artistVideoCurrentData.wideUrl;
+      bindVideoSource(videoEl, url, shouldArtistVideoPlay);
+    } else {
+      clearVideo(videoEl);
+    }
+  }
+
+  async function fetchArtistVideoData(artistName) {
+    const cleanName = primaryArtist(artistName);
+    const key = normalize(cleanName);
+    if (!key) return null;
+
+    const cached = artistVideoCacheMap[key];
+    if (cached) {
+      const ttl = cached.hasMotion ? HIT_TTL_MS : MISS_TTL_MS;
+      if (Date.now() - (cached.ts || 0) <= ttl) return cached;
+      delete artistVideoCacheMap[key];
+    }
+
+    if (artistVideoInFlight.has(key)) return artistVideoInFlight.get(key);
+
+    const promise = (async () => {
+      try {
+        const aRes = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(cleanName)}&entity=musicArtist&limit=5`);
+        if (!aRes.ok) return null;
+        const aJson = await aRes.json();
+        const artists = Array.isArray(aJson.results) ? aJson.results : [];
+        const match = artists.find((x) => normalize(x.artistName) === key)
+          || artists.find((x) => normalize(x.artistName).includes(key) || key.includes(normalize(x.artistName)))
+          || artists[0];
+        if (!match || !match.artistLinkUrl) {
+          const miss = { ts: Date.now(), hasMotion: false, squareUrl: null, tallUrl: null, wideUrl: null };
+          artistVideoCacheMap[key] = miss;
+          saveCache(artistVideoCacheMap, ARTIST_VIDEO_STORAGE_KEY);
+          return miss;
+        }
+
+        const cleanUrl = match.artistLinkUrl.split('?')[0];
+        const wRes = await fetch(`${WORKER_URL}/?url=${encodeURIComponent(cleanUrl)}`);
+        if (!wRes.ok) return null;
+        const json = await wRes.json();
+        const entry = {
+          ts: Date.now(),
+          hasMotion: Boolean(json && json.hasMotion && (json.squareUrl || json.tallUrl || json.wideUrl)),
+          squareUrl: (json && json.squareUrl) || null,
+          tallUrl: (json && json.tallUrl) || null,
+          wideUrl: (json && json.wideUrl) || null
+        };
+        artistVideoCacheMap[key] = entry;
+        saveCache(artistVideoCacheMap, ARTIST_VIDEO_STORAGE_KEY);
+        return entry;
+      } catch (_) {
+        return null;
+      } finally {
+        artistVideoInFlight.delete(key);
+      }
+    })();
+
+    artistVideoInFlight.set(key, promise);
+    return promise;
+  }
+
+  async function syncArtistHeroVideo(artistName) {
+    const videoEl = document.getElementById('artistHeroVideo');
+    if (!videoEl) return;
+
+    if (!isEnabled() || !artistName) {
+      artistVideoCurrentKey = '';
+      artistVideoCurrentData = null;
+      clearVideo(videoEl);
+      return;
+    }
+
+    const key = normalize(primaryArtist(artistName));
+    if (!key) {
+      artistVideoCurrentKey = '';
+      artistVideoCurrentData = null;
+      clearVideo(videoEl);
+      return;
+    }
+
+    if (key === artistVideoCurrentKey && artistVideoCurrentData) {
+      syncArtistVideoPlayback();
+      return;
+    }
+
+    artistVideoCurrentKey = key;
+    artistVideoCurrentData = null;
+    clearVideo(videoEl);
+
+    const seq = ++artistVideoSeq;
+    const data = await fetchArtistVideoData(artistName);
+    if (seq !== artistVideoSeq || key !== artistVideoCurrentKey || !isEnabled()) return;
+
+    artistVideoCurrentData = data;
+    syncArtistVideoPlayback();
+  }
+
   async function syncArtistLogo(artistName) {
+    // Trigger animated artist hero video in parallel with transparent PNG logo
+    syncArtistHeroVideo(artistName);
+
     const logoEl = document.getElementById('artistHeroLogo');
     const titleEl = document.getElementById('artistHeroTitle');
     if (!logoEl || !titleEl) return;
@@ -770,14 +894,17 @@ const MotionArtwork = (() => {
   function pauseAll() {
     const npVid = document.getElementById('npCoverVideo');
     const albVid = document.getElementById('albumHeroVideo');
+    const artVid = document.getElementById('artistHeroVideo');
     if (npVid) try { npVid.pause(); } catch (_) {}
     if (albVid) try { albVid.pause(); } catch (_) {}
+    if (artVid) try { artVid.pause(); } catch (_) {}
   }
 
   function refreshAll() {
     if (!isEnabled()) {
       clearVideo(document.getElementById('npCoverVideo'));
       clearVideo(document.getElementById('albumHeroVideo'));
+      clearVideo(document.getElementById('artistHeroVideo'));
       return;
     }
     if (typeof state !== 'undefined' && state.playingAlbumTitle) {
@@ -787,6 +914,10 @@ const MotionArtwork = (() => {
       const entity = liveCatalog.entities[state.selectedEntityId];
       if (entity) syncAlbumDetail(entity);
     }
+    if (typeof state !== 'undefined' && state.activeScreen === 'artist') {
+      const titleEl = document.getElementById('artistHeroTitle');
+      if (titleEl && titleEl.textContent) syncArtistHeroVideo(titleEl.textContent);
+    }
   }
 
   // React to Portrait <-> Landscape orientation changes (swap 3:4 tall <-> 1:1 square)
@@ -794,6 +925,7 @@ const MotionArtwork = (() => {
     Viewport.onChange(() => {
       syncNowPlayingPlayback();
       syncAlbumPlayback();
+      syncArtistVideoPlayback();
     });
   }
 
@@ -804,6 +936,7 @@ const MotionArtwork = (() => {
     } else {
       syncNowPlayingPlayback();
       syncAlbumPlayback();
+      syncArtistVideoPlayback();
     }
   });
 
@@ -813,6 +946,8 @@ const MotionArtwork = (() => {
     syncAlbumDetail,
     syncAlbumPlayback,
     syncArtistLogo,
+    syncArtistHeroVideo,
+    syncArtistVideoPlayback,
     pauseAll,
     refreshAll
   };

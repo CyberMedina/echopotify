@@ -41,7 +41,7 @@ function buildCorsHeaders(allowedOrigin) {
 function isSafeAppleMusicUrl(raw) {
   try {
     const u = new URL(raw);
-    return u.protocol === 'https:' && u.hostname === 'music.apple.com' && u.pathname.includes('/album/');
+    return u.protocol === 'https:' && u.hostname === 'music.apple.com' && (u.pathname.includes('/album/') || u.pathname.includes('/artist/'));
   } catch (_) {
     return false;
   }
@@ -164,24 +164,28 @@ async function resolveFromAppleUrl(pageUrl) {
 
   let square = null;
   let tall = null;
+  let wide = null;
 
-  for (const masterUrl of m3u8Matches.slice(0, 4)) {
+  for (const masterUrl of m3u8Matches.slice(0, 5)) {
     try {
       const info = await extractDirectH264Mp4(masterUrl);
       if (!info) continue;
       if (info.height > info.width && !tall) tall = info;
       else if (info.width === info.height && !square) square = info;
+      else if (info.width > info.height && !wide) wide = info;
       if (tall && square) break;
     } catch (_) {}
   }
 
   return {
     found: true,
-    hasMotion: Boolean(tall || square),
+    hasMotion: Boolean(tall || square || wide),
     tallUrl: tall ? tall.mp4Url : null,
     tallRes: tall ? `${tall.width}x${tall.height}` : null,
     squareUrl: square ? square.mp4Url : null,
     squareRes: square ? `${square.width}x${square.height}` : null,
+    wideUrl: wide ? wide.mp4Url : null,
+    wideRes: wide ? `${wide.width}x${wide.height}` : null,
     audioBadges,
     editorialNote,
     colors
@@ -264,15 +268,15 @@ export default {
 
     if (!isSafeAppleMusicUrl(targetUrl)) {
       return new Response(
-        JSON.stringify({ error: 'Only https://music.apple.com/.../album/... URLs are allowed' }),
+        JSON.stringify({ error: 'Only https://music.apple.com/.../album/... or /artist/... URLs are allowed' }),
         { status: 400, headers: corsHeaders }
       );
     }
 
-    // Route 2: Apple Music Album Motion Artwork + Audio Badges + Editorial Note + Palette (7-day Edge cache)
+    // Route 2: Apple Music Album/Artist Motion Artwork + Metadata (7-day Edge cache)
     const cleanTarget = targetUrl.split('?')[0];
     const cacheKeyUrl = new URL(reqUrl.origin);
-    cacheKeyUrl.searchParams.set('v', '5');
+    cacheKeyUrl.searchParams.set('v', '6');
     cacheKeyUrl.searchParams.set('u', cleanTarget);
     const cacheKey = new Request(cacheKeyUrl.toString(), { method: 'GET' });
 

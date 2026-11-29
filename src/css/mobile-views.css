@@ -719,12 +719,10 @@ body.layout-mobile .artist-hero-row {
   margin-bottom: 14px;
 }
 
-body.layout-mobile .artist-hero-avatar {
+body.layout-mobile .artist-hero-media {
   width: 100%;
   height: min(106vw, 430px);
   border-radius: 0;
-  object-fit: cover;
-  object-position: center 18%;
   box-shadow: none;
   -webkit-mask-image: linear-gradient(
     to bottom,
@@ -742,6 +740,16 @@ body.layout-mobile .artist-hero-avatar {
     rgba(0, 0, 0, 0.28) 86%,
     transparent 100%
   );
+}
+
+body.layout-mobile .artist-hero-avatar,
+body.layout-mobile .artist-hero-video {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  object-fit: cover;
+  object-position: center 18%;
+  box-shadow: none;
 }
 
 /* Floating Artist Logo / Title + Symmetrical Circular Play Controls */
