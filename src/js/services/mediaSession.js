@@ -10,6 +10,8 @@ window.NativeMediaSession = (function initNativeMediaSession() {
   let lastMetaKey = '';
   let lastPosSyncMs = 0;
   let handlersBound = false;
+  let reassertTimerA = null;
+  let reassertTimerB = null;
 
   function safeSetActionHandler(action, handler) {
     if (!supported) return;
@@ -91,30 +93,43 @@ window.NativeMediaSession = (function initNativeMediaSession() {
 
   function buildArtworkList(coverUrl, thumbUrl) {
     const artwork = [];
-    const seen = new Set();
-    const pushArt = (src, sizes) => {
-      if (!src || typeof src !== 'string' || src.startsWith('data:image') || seen.has(src)) return;
-      seen.add(src);
-      artwork.push({ src, sizes, type: 'image/jpeg' });
-    };
-    pushArt(thumbUrl, '300x300');
-    pushArt(coverUrl, '640x640');
+    const primary = (coverUrl && typeof coverUrl === 'string' && !coverUrl.startsWith('data:image')) ? coverUrl : '';
+    const secondary = (thumbUrl && typeof thumbUrl === 'string' && !thumbUrl.startsWith('data:image')) ? thumbUrl : primary;
+    if (secondary) {
+      artwork.push({ src: secondary, sizes: '128x128' });
+      artwork.push({ src: secondary, sizes: '256x256' });
+    }
+    if (primary) {
+      artwork.push({ src: primary, sizes: '512x512' });
+    }
     return artwork;
   }
 
-  function syncMetadata() {
-    if (!supported || typeof state === 'undefined' || typeof MediaMetadata === 'undefined') return;
-    bindActionHandlers();
+  function syncDocumentTitle(title, artist) {
+    if (typeof document === 'undefined') return;
+    if (title) {
+      const nextDocTitle = artist ? `${title} • ${artist}` : title;
+      if (document.title !== nextDocTitle) document.title = nextDocTitle;
+    } else if (document.title !== 'SpotiEcho') {
+      document.title = 'SpotiEcho';
+    }
+  }
 
+  function syncMetadata(force = false) {
+    if (typeof state === 'undefined') return;
     const title = (state.playingTrackTitle || '').trim();
-    if (!title) return;
     const artist = (state.playingArtist || 'Spotify').trim();
     const album = (state.playingAlbumTitle || '').trim();
     const cover = state.playingCover || '';
     const thumb = state.playingThumb || cover;
 
+    syncDocumentTitle(title, artist);
+    if (!supported || typeof MediaMetadata === 'undefined') return;
+    bindActionHandlers();
+
+    if (!title) return;
     const metaKey = `${title}|${artist}|${album}|${cover}`;
-    if (metaKey === lastMetaKey) return;
+    if (!force && metaKey === lastMetaKey) return;
     lastMetaKey = metaKey;
 
     try {
@@ -146,7 +161,6 @@ window.NativeMediaSession = (function initNativeMediaSession() {
         position
       });
     } catch (_) {
-      // Some older WebViews reject playbackRate: 0.0; retry with 1.0
       try {
         navigator.mediaSession.setPositionState({
           duration,
@@ -155,6 +169,21 @@ window.NativeMediaSession = (function initNativeMediaSession() {
         });
       } catch (_) { }
     }
+  }
+
+  function scheduleReassert() {
+    if (!supported) return;
+    clearTimeout(reassertTimerA);
+    clearTimeout(reassertTimerB);
+    // Re-assert after Spotify Web Playback SDK iframe starts/switches audio
+    reassertTimerA = setTimeout(() => {
+      syncMetadata(true);
+      syncPlaybackState();
+    }, 450);
+    reassertTimerB = setTimeout(() => {
+      syncMetadata(true);
+      syncPlaybackState();
+    }, 1500);
   }
 
   function syncPlaybackState() {
@@ -170,14 +199,22 @@ window.NativeMediaSession = (function initNativeMediaSession() {
     syncPositionState(true);
   }
 
-  function sync() {
-    if (!supported) return;
-    syncMetadata();
+  function sync(forceReassert = false) {
+    syncMetadata(Boolean(forceReassert));
     syncPlaybackState();
+    if (forceReassert) scheduleReassert();
   }
 
   if (supported) {
     bindActionHandlers();
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (typeof state !== 'undefined' && state.playingTrackTitle) {
+          syncMetadata(true);
+          syncPlaybackState();
+        }
+      });
+    }
   }
 
   return {

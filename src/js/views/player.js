@@ -533,9 +533,6 @@ function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = '
     meshBgEl.style.setProperty('--np-cover-url', `url("${safeMeshUrl}")`);
   }
   state.playingTrackHasRealDuration = hasRealDuration;
-  if (typeof NativeMediaSession !== 'undefined' && typeof NativeMediaSession.sync === 'function') {
-    NativeMediaSession.sync();
-  }
 
   if (
     source !== 'cache' &&
@@ -599,6 +596,9 @@ function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = '
     state.pcmFlowing = isPlaying;
   }
   state.isPlaying = isPlaying;
+  if (typeof NativeMediaSession !== 'undefined' && typeof NativeMediaSession.sync === 'function') {
+    NativeMediaSession.sync(trackChanged);
+  }
 
   // Guarded DOM mutations with smooth cross-dissolve on song switch
   if (state.lastRenderedCover !== coverUrl && coverUrl) {
