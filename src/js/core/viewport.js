@@ -151,11 +151,30 @@ const Viewport = (() => {
     return () => listeners.delete(fn);
   }
 
-  // Lifecycle listeners
+  // Release any previously cached JS orientation lock so phones rotate freely (portrait <-> landscape)
+  try {
+    if (screen && screen.orientation && typeof screen.orientation.unlock === 'function') {
+      screen.orientation.unlock();
+    }
+  } catch (e) { }
+
+  // Lifecycle listeners (modern Screen Orientation API + matchMedia + legacy fallbacks)
   window.addEventListener('resize', scheduleFit);
   window.addEventListener('orientationchange', scheduleFit);
   window.addEventListener('pageshow', scheduleFit);
   window.addEventListener('load', scheduleFit);
+
+  if (screen && screen.orientation && typeof screen.orientation.addEventListener === 'function') {
+    screen.orientation.addEventListener('change', scheduleFit);
+  }
+  if (typeof window.matchMedia === 'function') {
+    const portraitMql = window.matchMedia('(orientation: portrait)');
+    if (portraitMql && typeof portraitMql.addEventListener === 'function') {
+      portraitMql.addEventListener('change', scheduleFit);
+    } else if (portraitMql && typeof portraitMql.addListener === 'function') {
+      portraitMql.addListener(scheduleFit);
+    }
+  }
 
   if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
     window.visualViewport.addEventListener('resize', () => {
