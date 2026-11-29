@@ -652,10 +652,13 @@ syncDevModeUI();
     });
   }
 
-  // En modo PWA instalada (Android WebAPK / iOS Home Screen / Desktop PWA) o Echo Show nativo,
-  // el sistema ya administra la pantalla completa vía manifest.webmanifest.
-  // Nunca invocar DOM requestFullscreen() encima de la PWA para evitar doble fullscreen y fallos con el teclado.
-  if (isFullscreenManagedByHost()) {
+  // Solo omitir DOM requestFullscreen() cuando la app ya corre en verdadero display-mode: fullscreen o Echo Show nativo.
+  // Si la PWA aún está en standalone (barra de estado visible) o en Chrome, activar fullscreen inmersivo al primer toque.
+  const isTrueHostFullscreen = Boolean(
+    isNativeEchoBridge() ||
+    (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: fullscreen)').matches)
+  );
+  if (isTrueHostFullscreen) {
     syncViewportOnOrientation();
     const onPwaResume = () => {
       syncFullscreenSwitchUI();
@@ -668,13 +671,11 @@ syncDevModeUI();
     return;
   }
 
-  // En navegador estándar (Silk Browser / Chrome en landscape), usar auto-fullscreen en el primer gesto
-  // En modo móvil retrato (Apple Music iOS), respetar la barra de estado y safe areas sin forzar DOM fullscreen.
+  // En navegador estándar y PWA standalone, entrar a fullscreen inmersivo (ocultando barras del sistema) en el primer gesto
   let needsAutoFullscreen = true;
   const armAutoFullscreen = () => {
     if (userManuallyExitedFullscreen) return;
     if (isDomFullscreenActive()) return;
-    if (typeof Viewport !== 'undefined' && Viewport.isMobilePortrait()) return;
     needsAutoFullscreen = true;
   };
 
@@ -685,7 +686,6 @@ syncDevModeUI();
 
   const requestAutoFullscreen = (e) => {
     if (!needsAutoFullscreen || userManuallyExitedFullscreen) return;
-    if (typeof Viewport !== 'undefined' && Viewport.isMobilePortrait()) return;
     // Don't hijack clicks on the manual fullscreen toggle in Settings or text inputs (virtual keyboard)
     if (e && e.target && e.target.closest && e.target.closest('#fullscreenSettingRow, #fullscreenToggleSwitch, #fullscreenBtn')) {
       return;

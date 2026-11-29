@@ -2773,9 +2773,12 @@ if (clearRecentBtnEl) {
 document.querySelectorAll('.profile-btn').forEach(btn => {
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
-    syncFullscreenSwitchUI();
-    if (typeof syncLyricsModeUI === 'function') syncLyricsModeUI();
+    if (typeof pushNativeBackStep === 'function') pushNativeBackStep('settings');
     spotifyModal.classList.add('open');
+    requestAnimationFrame(() => {
+      syncFullscreenSwitchUI();
+      if (typeof syncLyricsModeUI === 'function') syncLyricsModeUI();
+    });
   });
 });
 
