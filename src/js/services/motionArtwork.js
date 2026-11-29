@@ -9,7 +9,7 @@
 
 const MotionArtwork = (() => {
   const WORKER_URL = 'https://spotiecho-artwork.medinajhonatan02.workers.dev';
-  const STORAGE_KEY = 'sp_motion_artwork_cache_v3';
+  const STORAGE_KEY = 'sp_motion_artwork_cache_v4';
   const LOGO_STORAGE_KEY = 'sp_artist_logo_cache_v1';
   const HIT_TTL_MS = 7 * 24 * 60 * 60 * 1000;    // 7 days
   const MISS_TTL_MS = 6 * 60 * 60 * 1000;        // 6 hours
@@ -106,23 +106,70 @@ const MotionArtwork = (() => {
     }
   }
 
+  const artistDiscographyCache = new Map();
+
+  async function lookupArtistAlbumsByName(artistName) {
+    const cleanArt = primaryArtist(artistName);
+    const normArt = normalize(cleanArt);
+    if (!normArt) return [];
+    if (artistDiscographyCache.has(normArt)) return artistDiscographyCache.get(normArt);
+
+    try {
+      const aRes = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(cleanArt)}&entity=musicArtist&limit=5`);
+      if (!aRes.ok) return [];
+      const aJson = await aRes.json();
+      const artists = Array.isArray(aJson.results) ? aJson.results : [];
+      const match = artists.find((x) => normalize(x.artistName) === normArt)
+        || artists.find((x) => normalize(x.artistName).includes(normArt) || normArt.includes(normalize(x.artistName)))
+        || artists[0];
+      if (!match || !match.artistId) return [];
+
+      const lRes = await fetch(`https://itunes.apple.com/lookup?id=${match.artistId}&entity=album&limit=100`);
+      if (!lRes.ok) return [];
+      const lJson = await lRes.json();
+      const albums = (lJson.results || []).filter((x) => x.wrapperType === 'collection' && x.collectionViewUrl);
+      artistDiscographyCache.set(normArt, albums);
+      return albums;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function filterByArtistMatch(list, normArt) {
+    if (!normArt) return list;
+    return list.filter((r) => {
+      const rArt = normalize(r.artistName);
+      return rArt === normArt || rArt.includes(normArt) || normArt.includes(rArt);
+    });
+  }
+
   async function findCandidateAppleUrls(artist, album) {
     const cleanArt = primaryArtist(artist);
     const normArt = normalize(cleanArt);
     const normAlb = normalize(album);
 
-    // 1. Search iTunes directly from the browser (CORS-enabled, zero datacenter rate-limits)
-    let results = await searchItunesDirect(`${cleanArt} ${album}`);
+    // 1. Search iTunes directly from browser & enforce artist match (avoids fake/cover artists!)
+    let results = filterByArtistMatch(await searchItunesDirect(`${cleanArt} ${album}`), normArt);
     if (results.length === 0 && normAlb) {
       const shortAlb = normAlb.split(' ').slice(0, 4).join(' ');
-      results = await searchItunesDirect(`${cleanArt} ${shortAlb}`);
+      results = filterByArtistMatch(await searchItunesDirect(`${cleanArt} ${shortAlb}`), normArt);
     }
+
+    // 2. Fallback: look up the real artist's full Apple Music discography by artistId (100% accurate for albums like YHLQMDLG)
+    if (results.length === 0 && cleanArt) {
+      const discography = await lookupArtistAlbumsByName(cleanArt);
+      results = discography.filter((x) => {
+        const n = normalize(x.collectionName);
+        return normAlb && (n === normAlb || n.includes(normAlb) || normAlb.includes(n));
+      });
+    }
+
     if (results.length === 0 && album) {
-      results = await searchItunesDirect(album);
+      results = filterByArtistMatch(await searchItunesDirect(album), normArt);
     }
     if (results.length === 0) return [];
 
-    // 2. Pick best match
+    // 3. Pick best match (explicit edition prioritized)
     let best = results[0];
     let bestScore = -1;
     for (const r of results) {
@@ -133,7 +180,7 @@ const MotionArtwork = (() => {
       else if (normAlb && (rAlb.includes(normAlb) || normAlb.includes(rAlb))) score += 4;
       if (normArt && rArt === normArt) score += 6;
       else if (normArt && (rArt.includes(normArt) || normArt.includes(rArt))) score += 3;
-      if (r.collectionExplicitness === 'explicit') score += 2;
+      if (r.collectionExplicitness === 'explicit') score += 3;
       if (score > bestScore) {
         bestScore = score;
         best = r;
@@ -151,7 +198,7 @@ const MotionArtwork = (() => {
       }
     };
 
-    // 3. If best match is 'cleaned' (common on iTunes Search), look up sibling 'explicit' editions by artistId first
+    // 4. If best match is 'cleaned', look up sibling 'explicit' editions by artistId first
     if (best.artistId && best.collectionExplicitness !== 'explicit') {
       try {
         const lRes = await fetch(`https://itunes.apple.com/lookup?id=${best.artistId}&entity=album&limit=50`);
