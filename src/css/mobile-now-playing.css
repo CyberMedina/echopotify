@@ -14,14 +14,15 @@ body.layout-mobile .now-playing-overlay {
   height: 100%;
 }
 
-/* Seamless top-edge melt matching Android PWA <meta name="theme-color"> across Artwork, Motion Video, Lyrics & Queue */
-body.layout-mobile .now-playing-overlay::before {
+/* Seamless top-edge melt matching Android PWA <meta name="theme-color"> across Artwork, Motion Video, Lyrics & Queue (Portrait & Phone Landscape) */
+body.layout-mobile .now-playing-overlay::before,
+body.phone-landscape .now-playing-overlay::before {
   content: '';
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: calc(var(--safe-top) + 48px);
+  height: calc(var(--safe-top, 0px) + 48px);
   z-index: 5;
   pointer-events: none;
   background: linear-gradient(
