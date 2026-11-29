@@ -131,15 +131,20 @@ const MotionArtwork = (() => {
     return preferTall ? (data.tallUrl || data.squareUrl) : (data.squareUrl || data.tallUrl);
   }
 
-  function bindVideoSource(videoEl, mp4Url, shouldPlay) {
+  function bindVideoSource(videoEl, mp4Url, shouldPlayFn) {
     if (!videoEl) return;
     if (!mp4Url) {
       clearVideo(videoEl);
       return;
     }
 
+    const wantPlay = typeof shouldPlayFn === 'function' ? Boolean(shouldPlayFn()) : Boolean(shouldPlayFn);
+
     if (videoEl.dataset.activeSrc === mp4Url) {
-      if (shouldPlay) {
+      if (videoEl.readyState >= 2) {
+        videoEl.classList.add('is-ready');
+      }
+      if (wantPlay) {
         videoEl.play().catch(() => {});
       } else {
         videoEl.pause();
@@ -150,20 +155,25 @@ const MotionArtwork = (() => {
     videoEl.classList.remove('is-ready');
     videoEl.dataset.activeSrc = mp4Url;
     videoEl.muted = true;
+    videoEl.defaultMuted = true;
     videoEl.loop = true;
     videoEl.playsInline = true;
+    videoEl.setAttribute('muted', '');
+    videoEl.setAttribute('playsinline', '');
     videoEl.src = mp4Url;
 
     const onReady = () => {
       if (videoEl.dataset.activeSrc !== mp4Url) return;
       videoEl.classList.add('is-ready');
-      if (shouldPlay) {
+      const playNow = typeof shouldPlayFn === 'function' ? Boolean(shouldPlayFn()) : Boolean(shouldPlayFn);
+      if (playNow) {
         videoEl.play().catch(() => {});
       } else {
         videoEl.pause();
       }
     };
 
+    videoEl.onloadeddata = onReady;
     videoEl.oncanplay = onReady;
     videoEl.onerror = () => {
       if (videoEl.dataset.activeSrc === mp4Url) {
@@ -176,6 +186,7 @@ const MotionArtwork = (() => {
   function clearVideo(videoEl) {
     if (!videoEl) return;
     videoEl.classList.remove('is-ready');
+    videoEl.onloadeddata = null;
     videoEl.oncanplay = null;
     videoEl.onerror = null;
     try { videoEl.pause(); } catch (_) {}
@@ -207,7 +218,7 @@ const MotionArtwork = (() => {
     if (npCurrentData && npCurrentData.hasMotion) {
       const preferTall = (typeof Viewport !== 'undefined' && Viewport.isMobilePortrait());
       const url = pickVariantUrl(npCurrentData, preferTall);
-      bindVideoSource(videoEl, url, shouldNowPlayingPlay());
+      bindVideoSource(videoEl, url, shouldNowPlayingPlay);
     } else if (videoEl.dataset.activeSrc) {
       clearVideo(videoEl);
     }
@@ -268,7 +279,7 @@ const MotionArtwork = (() => {
     if (albumCurrentData && albumCurrentData.hasMotion) {
       const preferTall = (typeof Viewport !== 'undefined' && Viewport.isMobilePortrait());
       const url = pickVariantUrl(albumCurrentData, preferTall);
-      bindVideoSource(videoEl, url, shouldAlbumHeroPlay());
+      bindVideoSource(videoEl, url, shouldAlbumHeroPlay);
     } else {
       clearVideo(videoEl);
     }
@@ -278,8 +289,9 @@ const MotionArtwork = (() => {
     const videoEl = document.getElementById('albumHeroVideo');
     if (!videoEl) return;
 
-    // Only real albums have official Apple Music motion artwork (skip playlists & Liked Songs)
-    if (!isEnabled() || !entity || entity.type !== 'album' || !entity.title) {
+    // Skip playlists, liked songs, artists & mixes; allow albums, singles & compilations
+    const nonAlbumTypes = new Set(['playlist', 'liked', 'artist', 'mix']);
+    if (!isEnabled() || !entity || !entity.title || nonAlbumTypes.has(entity.type) || entity.id === 'liked_songs') {
       albumCurrentKey = '';
       albumCurrentData = null;
       clearVideo(videoEl);
