@@ -64,14 +64,8 @@ function applyExtractedPaletteData(palette, applyToLightBg = false) {
   if (!palette) return;
 
   if (!applyToLightBg) {
-    // Aplicar al fondo dinámico Apple Music Now Playing (Lava Mesh + 0-blur pre-softened texture)
+    // Aplicar al fondo dinámico Apple Music Now Playing (Lava Mesh)
     animateLavaPaletteTo(palette.lavaQuad);
-    if (palette.meshDataUrl) {
-      const meshEl = document.getElementById('npMeshBg');
-      if (meshEl && meshEl.style) {
-        meshEl.style.setProperty('--np-mesh-img', `url("${palette.meshDataUrl}")`);
-      }
-    }
     syncCyncBulbColor(palette.dom);
     return;
   }
@@ -226,8 +220,6 @@ function applyExtractedPaletteData(palette, applyToLightBg = false) {
 
 let sharedPaletteCanvas = null;
 let sharedPaletteCtx = null;
-let sharedMeshCanvas = null;
-let sharedMeshCtx = null;
 
 function computePaletteFromImageElement(img) {
   if (!sharedPaletteCanvas) {
@@ -337,27 +329,7 @@ function computePaletteFromImageElement(img) {
     (0.299 * q4[0] + 0.587 * q4[1] + 0.114 * q4[2])
   ) / 4;
 
-  // Pre-softened 12x12 canvas texture for 0-blur GPU-safe rotating Liquid Mesh in Landscape Lyrics
-  let meshDataUrl = '';
-  try {
-    if (!sharedMeshCanvas) {
-      sharedMeshCanvas = document.createElement('canvas');
-      sharedMeshCanvas.width = 12;
-      sharedMeshCanvas.height = 12;
-      sharedMeshCtx = sharedMeshCanvas.getContext('2d');
-    }
-    if (sharedMeshCtx) {
-      sharedMeshCtx.imageSmoothingEnabled = true;
-      sharedMeshCtx.clearRect(0, 0, 12, 12);
-      sharedMeshCtx.drawImage(sharedPaletteCanvas, 0, 0, 12, 12);
-      // Darken & slightly boost contrast so white synced lyrics always pop cleanly without CSS filter:blur
-      sharedMeshCtx.fillStyle = 'rgba(8, 10, 14, 0.34)';
-      sharedMeshCtx.fillRect(0, 0, 12, 12);
-      meshDataUrl = sharedMeshCanvas.toDataURL('image/jpeg', 0.82);
-    }
-  } catch (_) { }
-
-  return { lavaQuad, dom, sec, avgLum, bottomAvg, edgeBg, meshDataUrl };
+  return { lavaQuad, dom, sec, avgLum, bottomAvg, edgeBg };
 }
 
 function storePaletteInCache(primaryUrl, altUrls, paletteData) {
