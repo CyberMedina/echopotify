@@ -1527,6 +1527,7 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
 .lw-fill {
   display: block;
   width: 100%;
+  text-align: left;
   color: #ffffff;
   white-space: nowrap;
   will-change: transform;
