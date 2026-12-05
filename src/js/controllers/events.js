@@ -3041,11 +3041,9 @@ document.querySelectorAll('.profile-btn').forEach(btn => {
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     if (typeof pushNativeBackStep === 'function') pushNativeBackStep('settings');
+    syncFullscreenSwitchUI();
+    if (typeof syncLyricsModeUI === 'function') syncLyricsModeUI();
     spotifyModal.classList.add('open');
-    requestAnimationFrame(() => {
-      syncFullscreenSwitchUI();
-      if (typeof syncLyricsModeUI === 'function') syncLyricsModeUI();
-    });
   });
 });
 

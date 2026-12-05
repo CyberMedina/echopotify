@@ -411,7 +411,9 @@ body.layout-mobile .devices-flyout-card {
   padding: 20px 20px calc(22px + var(--safe-bottom)) 20px;
   transform: translate3d(0, 100%, 0);
   animation: none;
-  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+  backface-visibility: hidden;
+  transition: transform 0.30s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 body.layout-mobile .spotify-modal-backdrop.open .spotify-modal-card,

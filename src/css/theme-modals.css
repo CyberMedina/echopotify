@@ -37,13 +37,13 @@
   overflow-y: auto;
   scrollbar-width: none;
   border-radius: 26px;
-  background: rgba(28, 30, 34, 0.95);
+  background: rgba(28, 30, 34, 0.98);
   border: 1px solid rgba(255, 255, 255, 0.10);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.05);
   padding: 22px 28px 24px 28px;
   color: #ffffff;
-  backdrop-filter: blur(32px);
-  -webkit-backdrop-filter: blur(32px);
+  contain: layout style;
+  backface-visibility: hidden;
   animation: modalScaleIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
