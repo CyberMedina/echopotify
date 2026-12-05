@@ -6,7 +6,7 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-build" content="2026.12.04-62" />
+  <meta name="app-build" content="2026.12.04-63" />
   <meta name="theme-color" content="#121212" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -82,7 +82,7 @@
   <link rel="stylesheet" href="src/css/now-playing.css?v=11.2" />
   <link rel="stylesheet" href="src/css/theme-modals.css?v=9.8" />
   <link rel="stylesheet" href="src/css/mobile-base.css?v=2.0" />
-  <link rel="stylesheet" href="src/css/mobile-views.css?v=3.2" />
+  <link rel="stylesheet" href="src/css/mobile-views.css?v=3.3" />
   <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=3.8" />
   <link rel="stylesheet" href="src/css/liquid-glass.css?v=1.5" />
   <script src="https://cdn.html.games.alexa.a2z.com/alexa-html/latest/alexa-html.js"></script>
@@ -1138,6 +1138,29 @@
                   <span class="apple-switch-thumb"></span>
                 </button>
               </div>
+
+              <!-- Calibrated Haptic Feedback toggle row (Android PWA) -->
+              <div class="modal-setting-row" id="hapticsSettingRow">
+                <div class="modal-setting-left">
+                  <div class="modal-setting-icon">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="7" y="4" width="10" height="16" rx="2.5"></rect>
+                      <path d="M3.5 8.5v7"></path>
+                      <path d="M20.5 8.5v7"></path>
+                    </svg>
+                  </div>
+                  <div class="modal-setting-text">
+                    <div class="modal-setting-label">Respuesta háptica</div>
+                    <div class="modal-setting-desc" id="hapticsSettingDesc">Pulsos táctiles sutiles al interactuar con
+                      controles en móvil.</div>
+                  </div>
+                </div>
+                <button type="button" class="apple-switch" id="hapticsSwitch" role="switch" aria-checked="true"
+                  aria-label="Respuesta háptica">
+                  <span class="apple-switch-thumb"></span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -1382,6 +1405,7 @@
   <script src="src/js/core/state.js?v=9.3"></script>
   <script src="src/js/core/dom.js?v=7.4"></script>
   <script src="src/js/core/viewport.js?v=1.1"></script>
+  <script src="src/js/core/haptics.js?v=1.0"></script>
   <script src="src/js/core/liquidGlass.js?v=1.1"></script>
   <script src="src/js/core/perfProfiler.js?v=1.2"></script>
   <script src="src/js/core/color.js?v=7.6"></script>
@@ -1403,7 +1427,7 @@
   <!-- Controllers & Bootstrap -->
   <script src="src/js/controllers/navigation.js?v=9.2"></script>
   <script src="src/js/controllers/events.js?v=12.0"></script>
-  <script src="src/js/main.js?v=9.7"></script>
+  <script src="src/js/main.js?v=9.8"></script>
 </body>
 
 </html>

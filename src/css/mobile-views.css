@@ -492,21 +492,23 @@ body.layout-mobile .album-hero-media {
 body.layout-mobile .album-hero-media.has-motion-artwork {
   position: relative;
   width: 100%;
-  height: min(100vw, 400px);
+  height: min(114vw, 460px);
   border-radius: 0;
   margin: 0;
   box-shadow: none;
   -webkit-mask-image: linear-gradient(to bottom,
       #000000 0%,
-      #000000 68%,
-      rgba(0, 0, 0, 0.78) 82%,
-      rgba(0, 0, 0, 0.24) 93%,
+      #000000 58%,
+      rgba(0, 0, 0, 0.88) 70%,
+      rgba(0, 0, 0, 0.54) 82%,
+      rgba(0, 0, 0, 0.16) 92%,
       transparent 100%);
   mask-image: linear-gradient(to bottom,
       #000000 0%,
-      #000000 68%,
-      rgba(0, 0, 0, 0.78) 82%,
-      rgba(0, 0, 0, 0.24) 93%,
+      #000000 58%,
+      rgba(0, 0, 0, 0.88) 70%,
+      rgba(0, 0, 0, 0.54) 82%,
+      rgba(0, 0, 0, 0.16) 92%,
       transparent 100%);
 }
 
@@ -535,7 +537,7 @@ body.layout-mobile .album-hero-video {
   border-radius: inherit;
   margin: 0;
   object-fit: cover;
-  object-position: center center;
+  object-position: center 18%;
   box-shadow: none;
 }
 
@@ -558,7 +560,7 @@ body.layout-mobile .album-hero-title {
 }
 
 body.layout-mobile #view-album.has-motion-artwork .album-hero-title {
-  margin-top: 2px;
+  margin-top: -18px;
 }
 
 body.layout-mobile.album-light-active .album-hero-title {

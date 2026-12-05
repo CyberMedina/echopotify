@@ -455,6 +455,56 @@ if (motionRow) {
 
 syncMotionArtworkUI();
 
+// --------------------------------------------------------------------------
+// HAPTIC FEEDBACK CONTROLLER (Calibrated Android PWA Linear Motor Pulses)
+// --------------------------------------------------------------------------
+function syncHapticsUI() {
+  const supported = (typeof Haptics !== 'undefined' && typeof Haptics.isSupported === 'function' && Haptics.isSupported());
+  const isEnabled = supported && Haptics.isEnabled();
+  const row = document.getElementById('hapticsSettingRow');
+  const desc = document.getElementById('hapticsSettingDesc');
+  const sw = document.getElementById('hapticsSwitch');
+  if (row) row.classList.toggle('is-disabled', !supported);
+  if (desc && !supported) {
+    desc.textContent = 'No disponible en este navegador o dispositivo.';
+  }
+  if (sw) {
+    sw.classList.toggle('active', isEnabled);
+    sw.classList.toggle('is-disabled', !supported);
+    sw.disabled = !supported;
+    sw.setAttribute('aria-checked', isEnabled ? 'true' : 'false');
+  }
+}
+
+function toggleHaptics() {
+  if (typeof Haptics === 'undefined' || !Haptics.isSupported()) return;
+  const next = !Haptics.isEnabled();
+  Haptics.setEnabled(next);
+  syncHapticsUI();
+  if (next) Haptics.tap();
+  if (typeof showToast === 'function') {
+    showToast(next ? 'Respuesta háptica activada' : 'Respuesta háptica desactivada');
+  }
+}
+
+const hapticsSwitchEl = document.getElementById('hapticsSwitch');
+if (hapticsSwitchEl) {
+  hapticsSwitchEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleHaptics();
+  });
+}
+
+const hapticsRowEl = document.getElementById('hapticsSettingRow');
+if (hapticsRowEl) {
+  hapticsRowEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleHaptics();
+  });
+}
+
+syncHapticsUI();
+
 // Botón de Login en Landing Page (OAuth 2.0 PKCE)
 const landingLoginBtn = document.getElementById('landingLoginBtn');
 if (landingLoginBtn) {
