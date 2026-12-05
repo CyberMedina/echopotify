@@ -21,22 +21,68 @@ const LiquidGlass = (() => {
   const SVG_ID = 'lg-optical-filters';
   const STORAGE_KEY_MODE = 'lg_optical_mode';         // 'auto' | 'full' | 'balanced' | 'lite' (perf tier)
   const STORAGE_KEY_STYLE = 'lg_style_preset';        // 'clear' | 'balanced' | 'tinted' (iOS 26 look)
-  const STORAGE_KEY_INTENSITY = 'lg_refract_intensity'; // 0..100 integer
+  const STORAGE_KEY_INTENSITY = 'lg_refract_intensity'; // legacy fallback
+  const STORAGE_KEY_PRESET_MAP = 'lg_preset_intensities_v1'; // per-preset saved intensity
 
   // Optical constants modeled after Apple iOS 26 / macOS Tahoe Liquid Glass
   const IOR = 1.50; // Borosilicate / optical crystal index of refraction
   const INV_IOR = 1 / IOR;
 
+  // Each preset defines its own optical envelope [at 0% intensity -> at 100% intensity]
   const STYLE_PRESETS = {
-    clear: { defaultIntensity: 90 },
-    balanced: { defaultIntensity: 62 },
-    tinted: { defaultIntensity: 22 }
+    clear: {
+      defaultIntensity: 88,
+      lightAlpha: [0.46, 0.14], // top tint alpha: 0% -> 100%
+      lightMid:   [0.28, 0.04],
+      darkAlpha:  [0.36, 0.11],
+      darkMid:    [0.24, 0.05],
+      blurFallback: [14, 7],
+      blurRefract:  [7.0, 1.0],
+      pillScale:    [0, 44],
+      circleScale:  [0, 36],
+      dropScale:    [0, 22],
+      rimOpacity:   [0.55, 1.0],
+      rimWidth:     [1.1, 1.65]
+    },
+    balanced: {
+      defaultIntensity: 62,
+      lightAlpha: [0.64, 0.24],
+      lightMid:   [0.44, 0.10],
+      darkAlpha:  [0.56, 0.22],
+      darkMid:    [0.42, 0.12],
+      blurFallback: [20, 10],
+      blurRefract:  [10.0, 1.8],
+      pillScale:    [0, 36],
+      circleScale:  [0, 30],
+      dropScale:    [0, 18],
+      rimOpacity:   [0.45, 0.96],
+      rimWidth:     [1.0, 1.5]
+    },
+    tinted: {
+      defaultIntensity: 24,
+      lightAlpha: [0.88, 0.54],
+      lightMid:   [0.74, 0.36],
+      darkAlpha:  [0.86, 0.50],
+      darkMid:    [0.76, 0.38],
+      blurFallback: [24, 14],
+      blurRefract:  [18.0, 4.5],
+      pillScale:    [0, 24],
+      circleScale:  [0, 20],
+      dropScale:    [0, 14],
+      rimOpacity:   [0.32, 0.85],
+      rimWidth:     [0.9, 1.3]
+    }
   };
 
   let activeMode = 'balanced';
   let requestedModeSetting = 'auto';
   let activeStyle = 'balanced';
   let activeIntensity = 62;
+  let presetIntensities = {
+    clear: STYLE_PRESETS.clear.defaultIntensity,
+    balanced: STYLE_PRESETS.balanced.defaultIntensity,
+    tinted: STYLE_PRESETS.tinted.defaultIntensity
+  };
   let filtersInjected = false;
 
   // Cached SVG displacement nodes for instant 0ms live slider calibration
@@ -281,58 +327,79 @@ const LiquidGlass = (() => {
     return Math.max(0, Math.min(100, n));
   }
 
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function savePresetIntensities() {
+    try {
+      localStorage.setItem(STORAGE_KEY_PRESET_MAP, JSON.stringify(presetIntensities));
+      localStorage.setItem(STORAGE_KEY_INTENSITY, String(activeIntensity));
+    } catch (e) {}
+  }
+
   /**
    * Applies live iOS 26 style preset ('clear' | 'balanced' | 'tinted')
-   * and fine-tuned refraction intensity (0–100) to CSS tokens + SVG scales.
+   * and fine-tuned refraction intensity (0–100) to ALL optical parameters
+   * (glass tint opacity, blur clarity, refraction scale, saturation & Fresnel rim).
    */
   function applyOpticalTuning() {
     if (typeof document === 'undefined' || !document.body) return;
 
     const style = STYLE_PRESETS[activeStyle] ? activeStyle : 'balanced';
+    const preset = STYLE_PRESETS[style];
     const intensity = clampIntensity(activeIntensity);
     const k = intensity / 100;
 
-    document.body.classList.remove('lg-style-clear', 'lg-style-balanced', 'lg-style-tinted');
-    document.body.classList.add(`lg-style-${style}`);
+    if (!document.body.classList.contains(`lg-style-${style}`)) {
+      document.body.classList.remove('lg-style-clear', 'lg-style-balanced', 'lg-style-tinted');
+      document.body.classList.add(`lg-style-${style}`);
+    }
     document.body.classList.toggle('lg-refract-zero', intensity <= 0);
     document.documentElement.setAttribute('data-lg-style', style);
     document.documentElement.setAttribute('data-lg-intensity', String(intensity));
 
-    // Compute live CSS tokens tuned per preset so moving the slider feels immediate
+    const lTop = lerp(preset.lightAlpha[0], preset.lightAlpha[1], k);
+    const lMid = lerp(preset.lightMid[0], preset.lightMid[1], k);
+    const lBot = Math.min(0.92, (lTop + lMid) * 0.56);
+
+    const dTop = lerp(preset.darkAlpha[0], preset.darkAlpha[1], k);
+    const dMid = lerp(preset.darkMid[0], preset.darkMid[1], k);
+    const dBot = Math.min(0.90, (dTop + dMid) * 0.56);
+
+    const blurFallbackPx = lerp(preset.blurFallback[0], preset.blurFallback[1], k);
+    const refractBlurPx = lerp(preset.blurRefract[0], preset.blurRefract[1], k);
+    const refractSatPct = Math.round(160 + k * (style === 'clear' ? 62 : 46));
+    const refractBright = 1.0 + k * (style === 'clear' ? 0.08 : style === 'balanced' ? 0.05 : 0.02);
+    const rimOpacity = lerp(preset.rimOpacity[0], preset.rimOpacity[1], k);
+    const rimWidthPx = lerp(preset.rimWidth[0], preset.rimWidth[1], k);
+
     const rootStyle = document.documentElement.style;
-    let refractBlurPx = 3.2;
-    let refractSatPct = Math.round(172 + k * 42);
-    let refractBright = 1.0 + k * 0.05;
-    let rimOpacity = 0.72 + k * 0.28;
-
-    if (style === 'clear') {
-      refractBlurPx = 1.2 + (1 - k) * 3.2;
-      refractSatPct = Math.round(182 + k * 42);
-      refractBright = 1.02 + k * 0.07;
-      rimOpacity = 0.82 + k * 0.18;
-    } else if (style === 'tinted') {
-      refractBlurPx = 10 + (1 - k) * 9;
-      refractSatPct = Math.round(160 + k * 25);
-      refractBright = 1.0 + k * 0.02;
-      rimOpacity = 0.52 + k * 0.30;
-    } else {
-      refractBlurPx = 2.4 + (1 - k) * 4.8;
-    }
-
-    rootStyle.setProperty('--lg-refract-k', k.toFixed(2));
+    rootStyle.setProperty(
+      '--lg-tint-light-dyn',
+      `linear-gradient(165deg, rgba(255, 255, 255, ${lTop.toFixed(3)}) 0%, rgba(250, 248, 245, ${lMid.toFixed(3)}) 52%, rgba(255, 255, 255, ${lBot.toFixed(3)}) 100%)`
+    );
+    rootStyle.setProperty(
+      '--lg-tint-dark-dyn',
+      style === 'clear'
+        ? `linear-gradient(165deg, rgba(255, 255, 255, ${(dTop * 0.72).toFixed(3)}) 0%, rgba(16, 19, 26, ${dMid.toFixed(3)}) 52%, rgba(255, 255, 255, ${(dBot * 0.52).toFixed(3)}) 100%)`
+        : `linear-gradient(165deg, rgba(40, 44, 54, ${dTop.toFixed(3)}) 0%, rgba(18, 21, 28, ${dMid.toFixed(3)}) 52%, rgba(30, 34, 44, ${dBot.toFixed(3)}) 100%)`
+    );
+    rootStyle.setProperty('--lg-blur', `${blurFallbackPx.toFixed(1)}px`);
     rootStyle.setProperty('--lg-blur-refract', `${refractBlurPx.toFixed(1)}px`);
     rootStyle.setProperty('--lg-refract-sat', `${refractSatPct}%`);
     rootStyle.setProperty('--lg-refract-bright', refractBright.toFixed(3));
     rootStyle.setProperty('--lg-rim-opacity', rimOpacity.toFixed(2));
+    rootStyle.setProperty('--lg-rim-width', `${rimWidthPx.toFixed(2)}px`);
 
     // Update GPU SVG displacement scales instantaneously (0 canvas rebuilds!)
     if (filtersInjected) {
       if (!svgDispNodes || !svgDispNodes.pill) cacheSvgDispNodes();
       if (svgDispNodes) {
-        const pillScale = k <= 0 ? 0 : Math.round(6 + k * 36);
-        const circleScale = k <= 0 ? 0 : Math.round(5 + k * 30);
+        const pillScale = k <= 0 ? 0 : Math.round(lerp(preset.pillScale[0], preset.pillScale[1], k));
+        const circleScale = k <= 0 ? 0 : Math.round(lerp(preset.circleScale[0], preset.circleScale[1], k));
         const cardScale = k <= 0 ? 0 : Math.round(4 + k * 20);
-        const dropScale = k <= 0 ? 0 : Math.round(6 + k * 14);
+        const dropScale = k <= 0 ? 0 : Math.round(lerp(preset.dropScale[0], preset.dropScale[1], k));
 
         if (svgDispNodes.pill) svgDispNodes.pill.setAttribute('scale', String(pillScale));
         if (svgDispNodes.circle) svgDispNodes.circle.setAttribute('scale', String(circleScale));
@@ -389,9 +456,17 @@ const LiquidGlass = (() => {
   function setStyle(nextStyle, opts = {}) {
     const target = STYLE_PRESETS[nextStyle] ? nextStyle : 'balanced';
     activeStyle = target;
-    if (opts.applyDefaultIntensity !== false) {
+    if (opts.resetToDefault) {
       activeIntensity = STYLE_PRESETS[target].defaultIntensity;
-      try { localStorage.setItem(STORAGE_KEY_INTENSITY, String(activeIntensity)); } catch (e) {}
+      presetIntensities[target] = activeIntensity;
+      savePresetIntensities();
+    } else {
+      // Restore the user's saved intensity for this specific preset
+      activeIntensity = clampIntensity(
+        typeof presetIntensities[target] === 'number'
+          ? presetIntensities[target]
+          : STYLE_PRESETS[target].defaultIntensity
+      );
     }
     try { localStorage.setItem(STORAGE_KEY_STYLE, target); } catch (e) {}
 
@@ -404,9 +479,12 @@ const LiquidGlass = (() => {
     return { style: activeStyle, intensity: activeIntensity };
   }
 
-  function setIntensity(nextVal) {
+  function setIntensity(nextVal, opts = {}) {
     activeIntensity = clampIntensity(nextVal);
-    try { localStorage.setItem(STORAGE_KEY_INTENSITY, String(activeIntensity)); } catch (e) {}
+    presetIntensities[activeStyle] = activeIntensity;
+    if (opts.persist !== false) {
+      savePresetIntensities();
+    }
     applyOpticalTuning();
     return activeIntensity;
   }
@@ -830,13 +908,31 @@ const LiquidGlass = (() => {
     try {
       savedMode = localStorage.getItem(STORAGE_KEY_MODE) || 'auto';
       savedStyle = localStorage.getItem(STORAGE_KEY_STYLE) || 'balanced';
+      const rawMap = localStorage.getItem(STORAGE_KEY_PRESET_MAP);
+      if (rawMap) {
+        const parsed = JSON.parse(rawMap);
+        if (parsed && typeof parsed === 'object') {
+          ['clear', 'balanced', 'tinted'].forEach((k) => {
+            if (typeof parsed[k] === 'number' && Number.isFinite(parsed[k])) {
+              presetIntensities[k] = clampIntensity(parsed[k]);
+            }
+          });
+        }
+      }
       const rawInt = localStorage.getItem(STORAGE_KEY_INTENSITY);
       if (rawInt !== null && rawInt !== '') savedIntensity = clampIntensity(rawInt);
     } catch (e) {}
 
     requestedModeSetting = savedMode;
     activeStyle = STYLE_PRESETS[savedStyle] ? savedStyle : 'balanced';
-    activeIntensity = savedIntensity !== null ? savedIntensity : STYLE_PRESETS[activeStyle].defaultIntensity;
+    if (typeof presetIntensities[activeStyle] === 'number') {
+      activeIntensity = presetIntensities[activeStyle];
+    } else if (savedIntensity !== null) {
+      activeIntensity = savedIntensity;
+      presetIntensities[activeStyle] = savedIntensity;
+    } else {
+      activeIntensity = STYLE_PRESETS[activeStyle].defaultIntensity;
+    }
 
     applyMode(resolveMode(savedMode));
     DockDroplet.init();

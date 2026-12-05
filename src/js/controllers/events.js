@@ -3191,13 +3191,23 @@ if (themeSegmented) {
 applyTheme(currentThemeMode, true);
 
 // --------------------------------------------------------------------------
-// LIQUID GLASS CALIBRATION CONTROLLER (iOS 26 Style Presets + Glass Slider)
+// LIQUID GLASS CALIBRATION CONTROLLER (iOS 26 Style Presets + 60 FPS Slider)
 // --------------------------------------------------------------------------
-function updateLiquidGlassSliderVisual(intensity) {
+let lgCachedSliderTravel = 0;
+
+function updateLiquidGlassSliderVisual(intensity, forceMeasure = false) {
   const clamped = Math.max(0, Math.min(100, parseInt(intensity, 10) || 0));
+  const ratio = clamped / 100;
   const control = document.getElementById('lgSliderControl');
   if (control) {
-    control.style.setProperty('--lg-slider-ratio', (clamped / 100).toFixed(4));
+    if (forceMeasure || lgCachedSliderTravel <= 0) {
+      const thumb = document.getElementById('lgSliderThumb');
+      const thumbW = (thumb && thumb.offsetWidth) || 38;
+      lgCachedSliderTravel = Math.max(0, (control.clientWidth || 0) - thumbW);
+    }
+    const thumbX = ratio * lgCachedSliderTravel;
+    control.style.setProperty('--lg-slider-ratio', ratio.toFixed(4));
+    control.style.setProperty('--lg-thumb-x', `${thumbX.toFixed(2)}px`);
   }
   const valLabel = document.getElementById('lgIntensityValue');
   if (valLabel) valLabel.textContent = `${clamped}%`;
@@ -3218,7 +3228,10 @@ function syncLiquidGlassSettingsUI() {
 
   const slider = document.getElementById('lgIntensitySlider');
   if (slider) slider.value = String(intensity);
-  updateLiquidGlassSliderVisual(intensity);
+  updateLiquidGlassSliderVisual(intensity, true);
+  if (lgCachedSliderTravel <= 0) {
+    requestAnimationFrame(() => updateLiquidGlassSliderVisual(intensity, true));
+  }
 
   const hintEl = document.getElementById('lgCalibrationHint');
   if (hintEl) {
@@ -3227,7 +3240,7 @@ function syncLiquidGlassSettingsUI() {
     } else if (typeof LiquidGlass.isRefractionSupported === 'function' && !LiquidGlass.isRefractionSupported()) {
       hintEl.textContent = 'Cristal esmerilado nativo + gota táctil interactiva en la barra inferior.';
     } else {
-      hintEl.textContent = 'Desliza el dedo sobre la barra inferior para mover la gota refractiva.';
+      hintEl.textContent = 'Ajusta claridad, refracción y brillo del estilo seleccionado (guardado por modo).';
     }
   }
 }
@@ -3241,7 +3254,7 @@ function syncLiquidGlassSettingsUI() {
         e.stopPropagation();
         const nextStyle = btn.getAttribute('data-lg-style');
         if (nextStyle && typeof LiquidGlass !== 'undefined' && typeof LiquidGlass.setStyle === 'function') {
-          LiquidGlass.setStyle(nextStyle, { applyDefaultIntensity: true });
+          LiquidGlass.setStyle(nextStyle);
           syncLiquidGlassSettingsUI();
         }
       });
@@ -3252,22 +3265,61 @@ function syncLiquidGlassSettingsUI() {
   const control = document.getElementById('lgSliderControl');
   if (slider) {
     let lastDetent = null;
+    let pendingVal = null;
+    let rafVisualId = null;
+    let applyTimer = null;
+
+    const flushVisual = () => {
+      rafVisualId = null;
+      if (pendingVal !== null) {
+        updateLiquidGlassSliderVisual(pendingVal, false);
+      }
+    };
+
+    const commitIntensity = (val, persist) => {
+      clearTimeout(applyTimer);
+      applyTimer = null;
+      if (typeof LiquidGlass !== 'undefined' && typeof LiquidGlass.setIntensity === 'function') {
+        LiquidGlass.setIntensity(val, { persist });
+      }
+    };
+
     const setDragging = (active) => {
       if (control) control.classList.toggle('is-dragging', active);
+      if (active) {
+        updateLiquidGlassSliderVisual(parseInt(slider.value, 10), true);
+      } else if (pendingVal !== null) {
+        commitIntensity(pendingVal, true);
+        pendingVal = null;
+      }
     };
 
     slider.addEventListener('pointerdown', () => setDragging(true), { passive: true });
     slider.addEventListener('pointerup', () => setDragging(false), { passive: true });
     slider.addEventListener('pointercancel', () => setDragging(false), { passive: true });
     slider.addEventListener('blur', () => setDragging(false));
-    window.addEventListener('pointerup', () => setDragging(false), { passive: true });
+    window.addEventListener('pointerup', () => {
+      if (control && control.classList.contains('is-dragging')) setDragging(false);
+    }, { passive: true });
 
     slider.addEventListener('input', () => {
       const val = parseInt(slider.value, 10);
-      if (typeof LiquidGlass !== 'undefined' && typeof LiquidGlass.setIntensity === 'function') {
-        LiquidGlass.setIntensity(val);
+      pendingVal = val;
+
+      // 1. Zero-lag GPU visual update (transform only, batched per frame)
+      if (rafVisualId === null) {
+        rafVisualId = requestAnimationFrame(flushVisual);
       }
-      updateLiquidGlassSliderVisual(val);
+
+      // 2. Throttle heavy global optical recalc (~110ms) & defer localStorage write until release
+      if (!applyTimer) {
+        applyTimer = setTimeout(() => {
+          applyTimer = null;
+          if (pendingVal !== null) {
+            commitIntensity(pendingVal, false);
+          }
+        }, 110);
+      }
 
       const detent = (val === 0 || val === 50 || val === 100) ? val : null;
       if (detent !== null && detent !== lastDetent && window.Haptics && typeof window.Haptics.tick === 'function') {
@@ -3275,9 +3327,24 @@ function syncLiquidGlassSettingsUI() {
       }
       lastDetent = detent;
     });
+
+    slider.addEventListener('change', () => {
+      const val = parseInt(slider.value, 10);
+      pendingVal = null;
+      updateLiquidGlassSliderVisual(val, false);
+      commitIntensity(val, true);
+    });
   }
 
-  // Initial sync once LiquidGlass boots
+  // Re-measure thumb travel when Settings opens or viewport resizes
+  window.addEventListener('resize', () => {
+    lgCachedSliderTravel = 0;
+    const modal = document.getElementById('spotifyModal');
+    if (modal && modal.classList.contains('open')) {
+      syncLiquidGlassSettingsUI();
+    }
+  }, { passive: true });
+
   requestAnimationFrame(syncLiquidGlassSettingsUI);
 })();
 
