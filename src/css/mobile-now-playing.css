@@ -134,7 +134,7 @@ body.layout-mobile .np-main-grid.centered-layout {
 
 body.layout-mobile .np-main-grid.centered-layout.has-motion-artwork {
   padding-top: 0;
-  padding-bottom: calc(var(--mobile-bottom-offset) + 92px);
+  padding-bottom: calc(var(--mobile-bottom-offset) + 124px);
   justify-content: flex-end;
 }
 
@@ -184,7 +184,7 @@ body.layout-mobile .np-main-grid.centered-layout .np-cover-stage.has-motion-artw
   left: 0;
   right: 0;
   width: 100%;
-  height: 58dvh;
+  height: 64dvh;
   margin: 0;
   border-radius: 0;
   box-shadow: none;
@@ -192,15 +192,15 @@ body.layout-mobile .np-main-grid.centered-layout .np-cover-stage.has-motion-artw
   transform: scale(1) translateZ(0);
   -webkit-mask-image: linear-gradient(to bottom,
       #000000 0%,
-      #000000 58%,
-      rgba(0, 0, 0, 0.86) 73%,
-      rgba(0, 0, 0, 0.30) 88%,
+      #000000 56%,
+      rgba(0, 0, 0, 0.84) 72%,
+      rgba(0, 0, 0, 0.28) 88%,
       transparent 100%);
   mask-image: linear-gradient(to bottom,
       #000000 0%,
-      #000000 58%,
-      rgba(0, 0, 0, 0.86) 73%,
-      rgba(0, 0, 0, 0.30) 88%,
+      #000000 56%,
+      rgba(0, 0, 0, 0.84) 72%,
+      rgba(0, 0, 0, 0.28) 88%,
       transparent 100%);
 }
 
@@ -595,6 +595,12 @@ body.layout-mobile:not(.theme-dark) .np-dock-controls {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   pointer-events: none;
+}
+
+/* Lift bottom Lyrics/Queue bar cleanly together with HUD when Motion Artwork is active */
+body.layout-mobile .np-main-grid.centered-layout.has-motion-artwork ~ .np-dock-controls,
+body.layout-mobile:not(.theme-dark) .np-main-grid.centered-layout.has-motion-artwork ~ .np-dock-controls {
+  bottom: calc(var(--mobile-bottom-offset) + 34px);
 }
 
 body.layout-mobile .np-dock-btn,

@@ -1326,7 +1326,19 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   line-height: 1.3;
   letter-spacing: -0.015em;
   color: rgba(255, 255, 255, 0.38);
-  padding: 2px 0 4px 0;
+  padding: 4px 0 6px 0;
+  text-shadow: none !important;
+}
+
+.lyric-bg-inner .lyric-word,
+.lyric-bg-inner .lw-fill {
+  text-shadow: none !important;
+}
+
+.lyric-bg-inner .lw-clip {
+  top: -6px;
+  bottom: -6px;
+  padding-top: 6px;
 }
 
 .lyric-bg-wrap.is-open .lyric-word.pending {
