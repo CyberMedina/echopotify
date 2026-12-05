@@ -1081,13 +1081,6 @@ function cacheLyricLineOffsets() {
         if (bWidth > 0) bgWords[b].widthPx = bWidth;
       }
     }
-    const trWords = cache[i].translationWords;
-    if (trWords) {
-      for (let t = 0; t < trWords.length; t++) {
-        const tWidth = trWords[t].el.offsetWidth;
-        if (tWidth > 0) trWords[t].widthPx = tWidth;
-      }
-    }
   }
   const lastTarget = cache[cache.length - 1].targetOffset || 0;
   const viewH = (npRightLyrics && npRightLyrics.clientHeight) ? npRightLyrics.clientHeight : 0;
@@ -1760,7 +1753,6 @@ function buildLyricsDOM(lyricsArray) {
       lineEnd: lineData.lineEnd || lineData.end || ((lineData.start || 0) + 5),
       words: wordEls.map(buildCachedWordEntry),
       translationEl,
-      translationWords: [],
       bgWrapEl,
       bgWords: bgWordEls.map(buildCachedWordEntry),
       bgStart,
@@ -2168,9 +2160,6 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
       // Preserve in-flight glints during smooth forward line advance so sparkles/bloom never cut abruptly
       const isNaturalAdvance = !forceScroll && newActiveIdx === prevActiveIdx + 1;
       resetWordListState(prevLine.words, isNaturalAdvance);
-      if (prevLine.translationWords && prevLine.translationWords.length > 0) {
-        resetWordListState(prevLine.translationWords, false);
-      }
       // If prevLine has NO overlapping background vocal still singing, fold & reset it immediately
       const hasOverlappingBg = isNaturalAdvance && prevLine.bgWrapEl && prevLine.bgWords.length > 0 && lyricTime <= (prevLine.bgEnd + 0.55);
       if (!hasOverlappingBg && prevLine.bgWrapEl) {
@@ -2230,18 +2219,8 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
         clearWordWipeOverlay(words[i]);
       }
     }
-    if (activeLine.translationWords) {
-      for (let t = 0; t < activeLine.translationWords.length; t++) {
-        if (activeLine.translationWords[t].clipEl) {
-          clearWordWipeOverlay(activeLine.translationWords[t]);
-        }
-      }
-    }
   } else if (activeLine && isWordByWord) {
     updateWordListWipe(activeLine.words, lyricTime, activeLine, forceScroll, false);
-    if (state.lyricsTranslationEnabled && activeLine.translationWords && activeLine.translationWords.length > 0) {
-      updateWordListWipe(activeLine.translationWords, lyricTime, activeLine, forceScroll, true);
-    }
   }
 
   // Dynamic Apple Music Background Vocals:
@@ -3192,13 +3171,11 @@ function updateLyricsTranslateButtonUI() {
     npToggleTranslateBtn.classList.toggle('active', isActive);
     npToggleTranslateBtn.classList.toggle('is-loading', isLoading);
     npToggleTranslateBtn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
-    npToggleTranslateBtn.title = isLoading
+    const label = isLoading
       ? 'Traduciendo letra…'
       : (isActive ? 'Ocultar traducción' : 'Traducir letra al español');
-    const labelEl = document.getElementById('npTranslateLabel');
-    if (labelEl) {
-      labelEl.textContent = isLoading ? 'Traduciendo…' : 'Traducir';
-    }
+    npToggleTranslateBtn.title = label;
+    npToggleTranslateBtn.setAttribute('aria-label', label);
   }
 
   if (lyricsScrollTrack) {
@@ -3233,30 +3210,11 @@ function applyLyricsTranslationsToDOM(show) {
 
       if (trText) {
         hasAnyTranslation = true;
-        if (trEl.dataset.trText !== trText) {
-          trEl.dataset.trText = trText;
-          const lineStart = item.start || lineData.start || 0;
-          const lineEnd = Math.max(lineStart + 0.4, item.end || lineData.end || (lineStart + 3.2));
-          const trTimed = buildPhoneticWordTimings(trText, lineStart, lineEnd);
-          if (trTimed.length > 0) {
-            trEl.innerHTML = trTimed.map((wObj, wIdx) => (
-              buildLyricWordSpanHtml(wObj.text, wObj.start, wObj.end, wIdx === trTimed.length - 1, trTimed.length === 1, true)
-            )).join('');
-            const trWordEls = Array.from(trEl.querySelectorAll('.lyric-word'));
-            item.translationWords = trWordEls.map(buildCachedWordEntry);
-          } else {
-            trEl.textContent = trText;
-            item.translationWords = [];
-          }
-        }
+        if (trEl.textContent !== trText) trEl.textContent = trText;
         trEl.classList.add('has-translation');
         trEl.setAttribute('aria-hidden', show ? 'false' : 'true');
       } else {
-        if (trEl.dataset.trText || trEl.innerHTML) {
-          trEl.dataset.trText = '';
-          trEl.innerHTML = '';
-          item.translationWords = [];
-        }
+        if (trEl.textContent) trEl.textContent = '';
         trEl.classList.remove('has-translation');
         trEl.setAttribute('aria-hidden', 'true');
       }
@@ -3270,7 +3228,7 @@ function applyLyricsTranslationsToDOM(show) {
   requestAnimationFrame(() => {
     cacheLyricLineOffsets();
     if (!state.lyricsManualScrolling && state.nowPlayingMode === 'lyrics') {
-      updateScrubberAndLyricsUI(true);
+      applyLyricsScrollOffset(getLyricsActiveTargetOffset());
     }
   });
 }

@@ -597,35 +597,29 @@ body.layout-mobile:not(.theme-dark) .np-dock-controls {
   pointer-events: none;
 }
 
-/* Floating Apple Music iOS 26 Circular Translate Button (Bottom-Left of Lyrics View) */
+/* Mobile: unwrap cluster so bottom dock & floating translate FAB position independently */
+body.layout-mobile .np-dock-cluster {
+  display: contents;
+}
+
+/* Floating Liquid Glass Circular Translate Button (Bottom-Right above Lyrics/Queue Bar) */
 body.layout-mobile .np-translate-fab,
 body.layout-mobile:not(.theme-dark) .np-translate-fab {
   position: absolute;
-  left: 6px;
+  right: 20px;
+  left: auto;
   bottom: calc(var(--mobile-bottom-offset) + 64px);
+  z-index: 19;
   width: 44px;
   height: 44px;
   padding: 0;
-  gap: 0;
-  justify-content: center;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.20);
-  color: rgba(255, 255, 255, 0.84);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-}
-
-body.layout-mobile .np-translate-fab .np-translate-label {
-  display: none;
+  color: rgba(255, 255, 255, 0.88);
 }
 
 body.layout-mobile .np-translate-fab.active,
 body.layout-mobile:not(.theme-dark) .np-translate-fab.active {
-  background: rgba(255, 255, 255, 0.92);
   color: #14171a;
-  border-color: rgba(255, 255, 255, 0.95);
 }
 
 body.layout-mobile .np-translate-fab.active .np-translate-spinner,
@@ -635,8 +629,8 @@ body.layout-mobile:not(.theme-dark) .np-translate-fab.active .np-translate-spinn
 }
 
 /* Lift bottom Lyrics/Queue bar cleanly together with HUD when Motion Artwork is active */
-body.layout-mobile .np-main-grid.centered-layout.has-motion-artwork ~ .np-dock-controls,
-body.layout-mobile:not(.theme-dark) .np-main-grid.centered-layout.has-motion-artwork ~ .np-dock-controls {
+body.layout-mobile .np-main-grid.centered-layout.has-motion-artwork ~ .np-dock-cluster .np-dock-controls,
+body.layout-mobile:not(.theme-dark) .np-main-grid.centered-layout.has-motion-artwork ~ .np-dock-cluster .np-dock-controls {
   bottom: calc(var(--mobile-bottom-offset) + 34px);
 }
 

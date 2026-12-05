@@ -360,6 +360,7 @@ body.lg-perf-lite {
 .spotify-toast::before,
 .album-timeline-pill::before,
 body:not(.layout-mobile) .np-dock-controls::before,
+.np-translate-fab::before,
 .np-circle-btn::before,
 .landing-card-glass::before,
 body:not(.layout-mobile) .devices-flyout-card::before {
@@ -634,6 +635,55 @@ body:not(.layout-mobile):not(.theme-dark) .np-dock-controls {
   box-shadow: var(--lg-shadow);
   backdrop-filter: var(--lg-bf-pill);
   -webkit-backdrop-filter: var(--lg-bf-pill);
+}
+
+body:not(.layout-mobile) .np-translate-fab,
+body:not(.layout-mobile):not(.theme-dark) .np-translate-fab {
+  isolation: isolate;
+  background: var(--lg-tint);
+  border-color: transparent;
+  box-shadow: var(--lg-shadow-fab);
+  backdrop-filter: var(--lg-bf-hero-fab);
+  -webkit-backdrop-filter: var(--lg-bf-hero-fab);
+}
+
+body:not(.layout-mobile) .np-translate-fab.active,
+body:not(.layout-mobile):not(.theme-dark) .np-translate-fab.active {
+  background: var(--lg-tint-droplet);
+  border-color: transparent;
+  box-shadow: var(--lg-shadow-droplet);
+}
+
+body.layout-mobile .np-translate-fab,
+body.layout-mobile:not(.theme-dark) .np-translate-fab {
+  isolation: isolate;
+  border-color: transparent;
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.10) 100%);
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.28),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.42),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.10);
+  backdrop-filter: var(--lg-bf-hero-fab);
+  -webkit-backdrop-filter: var(--lg-bf-hero-fab);
+}
+
+body.layout-mobile .np-translate-fab::before {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.56) 0%,
+    rgba(255, 255, 255, 0.18) 30%,
+    rgba(255, 255, 255, 0.05) 55%,
+    rgba(255, 255, 255, 0.36) 100%
+  );
+}
+
+body.layout-mobile .np-translate-fab.active,
+body.layout-mobile:not(.theme-dark) .np-translate-fab.active {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.78) 100%);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.26),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
+    inset 0 -1px 1.5px rgba(255, 255, 255, 0.35);
 }
 
 body:not(.layout-mobile) .np-dock-btn.active,
@@ -1010,6 +1060,7 @@ body:not(.theme-dark) .modal-action-card-btn:hover {
 .screen-view:not(.active) *,
 .now-playing-overlay:not(.open) .np-circle-btn,
 .now-playing-overlay:not(.open) .np-dock-controls,
+.now-playing-overlay:not(.open) .np-translate-fab,
 .spotify-modal-backdrop:not(.open),
 .spotify-modal-backdrop:not(.open) *,
 .devices-backdrop:not(.open),
@@ -1047,7 +1098,8 @@ body.np-fully-open .search-bar-wrap {
   .artist-nav-btn,
   .lib-sort-pill,
   .search-bar-wrap,
-  body:not(.layout-mobile) .np-dock-controls {
+  body:not(.layout-mobile) .np-dock-controls,
+  .np-translate-fab {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     background: var(--glass-dock) !important;
@@ -1078,6 +1130,7 @@ body.perf-ab-no-rims .lib-sort-pill::before,
 body.perf-ab-no-rims .segmented-control::before,
 body.perf-ab-no-rims .search-bar-wrap::before,
 body.perf-ab-no-rims .np-dock-controls::before,
+body.perf-ab-no-rims .np-translate-fab::before,
 body.perf-ab-no-rims .np-circle-btn::before,
 body.perf-ab-no-rims .home-filter-pill::before,
 body.perf-ab-no-rims .quick-tile-play::before,
@@ -1088,6 +1141,7 @@ body.perf-ab-no-rims .banner-play-btn::before {
 body.perf-ab-no-rims .bottom-dock,
 body.perf-ab-no-rims .mini-player-v1,
 body.perf-ab-no-rims .np-dock-controls,
+body.perf-ab-no-rims .np-translate-fab,
 body.perf-ab-no-rims .np-circle-btn {
   box-shadow: none !important;
 }
