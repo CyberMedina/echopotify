@@ -2120,7 +2120,7 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
 
   const lyricTime = state.currentTimeSec + LYRIC_SYNC_LEAD_SEC;
 
-  // Update AMLL Interlude Dots (• • •) if any exist
+  // Update AMLL Interlude Dots (• • •): gentle breath during solo + rhythmic 3-2-1 dot entrance in final 3s + smooth tuck
   const interludes = state.interludeDOMCache;
   if (interludes && interludes.length > 0) {
     for (let k = 0; k < interludes.length; k++) {
@@ -2130,7 +2130,7 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
         inter.active = isNowActive;
         inter.el.classList.toggle('active', isNowActive);
         if (!isNowActive) {
-          inter.el.classList.remove('ready-pulse');
+          inter.el.classList.remove('ready-pulse', 'is-tucking');
           for (let d = 0; d < 3; d++) {
             if (inter.dotStates[d]) {
               inter.dotStates[d] = false;
@@ -2140,16 +2140,19 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
         }
       }
       if (isNowActive) {
-        const iProg = (lyricTime - inter.iStart) / inter.iDur;
-        const thresholds = [0.06, 0.36, 0.66];
+        const remaining = Math.max(0, inter.iEnd - lyricTime);
+        const cueWindow = Math.min(3.0, Math.max(1.5, inter.iDur * 0.72));
+        const step = cueWindow / 3;
+        const cueThresholds = [cueWindow, cueWindow - step, cueWindow - step * 2];
         for (let d = 0; d < 3; d++) {
-          const shouldLight = iProg >= thresholds[d];
+          const shouldLight = remaining <= cueThresholds[d];
           if (shouldLight !== inter.dotStates[d]) {
             inter.dotStates[d] = shouldLight;
             inter.dots[d].classList.toggle('lit', shouldLight);
           }
         }
-        inter.el.classList.toggle('ready-pulse', Boolean(inter.dotStates[2]));
+        inter.el.classList.toggle('ready-pulse', Boolean(inter.dotStates[2]) && remaining > 0.32);
+        inter.el.classList.toggle('is-tucking', remaining <= 0.32);
       }
     }
   }
@@ -2193,7 +2196,7 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
       const isNaturalAdvance = !forceScroll && newActiveIdx === prevActiveIdx + 1;
       resetWordListState(prevLine.words, isNaturalAdvance);
       // If prevLine has NO overlapping background vocal still singing, fold & reset it immediately
-      const hasOverlappingBg = isNaturalAdvance && prevLine.bgWrapEl && prevLine.bgWords.length > 0 && lyricTime <= (prevLine.bgEnd + 0.35);
+      const hasOverlappingBg = isNaturalAdvance && prevLine.bgWrapEl && prevLine.bgWords.length > 0 && lyricTime <= (prevLine.bgEnd + 0.55);
       if (!hasOverlappingBg && prevLine.bgWrapEl) {
         prevLine.bgOpen = false;
         prevLine.bgWrapEl.classList.remove('is-open');
@@ -2255,7 +2258,9 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
     updateWordListWipe(activeLine.words, lyricTime, activeLine, forceScroll, false);
   }
 
-  // Dynamic Apple Music Background Vocals (active line + overlapping previous line!)
+  // Dynamic Apple Music Background Vocals:
+  // Opens immediately when parent line becomes active (so fast ad-libs like "(¡Bad!)" are readable in advance),
+  // and stays open on prevLine if overlapping chorus is still finishing!
   if (activeLine && activeLine.bgWrapEl && activeLine.bgWords.length > 0) {
     activeBgLineIndices.add(newActiveIdx);
   }
@@ -2266,16 +2271,16 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
         activeBgLineIndices.delete(bIdx);
         return;
       }
-      const inWindow = (lyricTime >= (bItem.bgStart - 0.28)) && (lyricTime <= (bItem.bgEnd + 0.38));
-      const isStillRelevant = (bIdx === newActiveIdx) || (bIdx === newActiveIdx - 1 && lyricTime <= (bItem.bgEnd + 0.38));
-      const shouldOpen = inWindow && isStillRelevant;
+      const isActiveLineBg = (bIdx === newActiveIdx);
+      const isOverlappingPrevBg = (bIdx === newActiveIdx - 1) && (lyricTime <= (bItem.bgEnd + 0.55));
+      const shouldOpen = isActiveLineBg || isOverlappingPrevBg;
 
       if (shouldOpen !== bItem.bgOpen) {
         bItem.bgOpen = shouldOpen;
         bItem.bgWrapEl.classList.toggle('is-open', shouldOpen);
         if (!shouldOpen) {
           resetWordListState(bItem.bgWords, false);
-          if (bIdx !== newActiveIdx) activeBgLineIndices.delete(bIdx);
+          if (!isActiveLineBg) activeBgLineIndices.delete(bIdx);
         }
       }
 

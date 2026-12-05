@@ -1308,9 +1308,9 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   opacity: 0;
   margin-top: 0;
   transition:
-    grid-template-rows 0.38s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.28s ease,
-    margin-top 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+    grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease,
+    margin-top 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .lyric-bg-wrap.is-open {
@@ -1714,21 +1714,28 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   animation: amllInterludeBreath 2.4s ease-in-out infinite;
 }
 
+.amll-interlude-dots.active.is-tucking {
+  animation: none;
+  opacity: 0.45;
+  transform: translate3d(0, -4px, 0) scale(0.84);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.26s ease;
+}
+
 .amll-interlude-dot {
   position: relative;
   width: 10px;
   height: 10px;
   border-radius: 50%;
   background-color: #ffffff;
-  opacity: 0.25;
-  transform: scale(0.88);
-  transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1.35, 0.36, 1), box-shadow 0.25s ease;
+  opacity: 0.28;
+  transform: scale(0.86);
+  transition: opacity 0.22s ease, transform 0.30s cubic-bezier(0.22, 1.42, 0.36, 1), box-shadow 0.25s ease;
 }
 
 .amll-interlude-dot.lit {
-  opacity: 0.96;
-  transform: scale(1.10);
-  box-shadow: 0 0 12px rgba(255, 255, 255, 0.55);
+  opacity: 0.98;
+  transform: scale(1.16);
+  box-shadow: 0 0 14px rgba(255, 255, 255, 0.65);
 }
 
 @keyframes amllDotDropRing {
