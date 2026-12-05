@@ -1537,48 +1537,10 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   display: none !important;
 }
 
-/* Fast rapid-fire flow word: snappy low-latency lift */
-.lyric-line.active .lyric-word.singing.fast {
-  transform: translate3d(0, -3.5px, 0) scale(1.03);
-  transition: transform 0.16s cubic-bezier(0.22, 1.38, 0.36, 1);
-}
-
 /* Punchy short rhythmic word: crisp micro-pop */
 .lyric-line.active .lyric-word.singing.punchy {
   transform: translate3d(0, -3.5px, 0) scale(1.03);
-  transition: transform 0.20s cubic-bezier(0.22, 1.42, 0.36, 1);
-}
-
-/* RÁPIDO ¡BOOM! Impact Pop for Explosive Short Remates & Exclamations */
-@keyframes lwBoomPop {
-  0% {
-    transform: translate3d(0, 1px, 0) scale(0.93);
-  }
-  26% {
-    transform: translate3d(0, -6.5px, 0) scale(1.13);
-    text-shadow: 0 0 22px rgba(255, 255, 255, 0.82), 0 0 8px rgba(255, 255, 255, 0.92);
-  }
-  62% {
-    transform: translate3d(0, -1.5px, 0) scale(0.985);
-    text-shadow: 0 0 10px rgba(255, 255, 255, 0.34);
-  }
-  100% {
-    transform: translate3d(0, -2.5px, 0) scale(1.02);
-    text-shadow: 0 0 0 rgba(255, 255, 255, 0);
-  }
-}
-
-.lyric-line .lyric-word.boom-hit {
-  animation: lwBoomPop 340ms cubic-bezier(0.18, 1.28, 0.34, 1) forwards;
-  will-change: transform;
-}
-
-.lyric-line .lyric-word.boom-hit .lw-fill {
-  text-shadow: 0 0 18px rgba(255, 255, 255, 0.72);
-}
-
-.lyrics-scroll-track.mode-line .lyric-word.boom-hit {
-  animation: none !important;
+  transition: transform 0.22s cubic-bezier(0.22, 1.42, 0.36, 1);
 }
 
 /* Emphasized / Held singing word (AMLL createEmphasizeAnimation equivalent, GPU-only) */
