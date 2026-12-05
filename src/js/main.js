@@ -242,7 +242,7 @@ function tick(now) {
     if (state.isPlaying && state.pcmFlowing) {
       state.currentTimeSec += dt * (state.clockRate || 1.0);
       const inLyrics = state.hasValidLyrics && state.nowPlayingMode === 'lyrics';
-      const syncInterval = inLyrics ? ((typeof isLowHwTier !== 'undefined' && isLowHwTier) ? 16 : 0) : 90;
+      const syncInterval = inLyrics ? ((typeof isLowHwTier !== 'undefined' && isLowHwTier) ? 33 : 0) : 90;
       if (state.isNowPlayingOpen && (now - lastUiSync >= syncInterval)) {
         lastUiSync = now;
         updateScrubberAndLyricsUI(false);

@@ -1606,6 +1606,16 @@ body.hw-tier-low .lyric-line.active .lyric-word.singing.sustained .lw-char {
   will-change: auto;
 }
 
+body.hw-tier-low .lyric-line.active .lyric-word {
+  transition: transform 0.24s cubic-bezier(0.22, 1.18, 0.36, 1),
+              color 0.20s ease-out;
+}
+
+body.hw-tier-low .lyric-line.active .lyric-word.singing {
+  color: #ffffff;
+  transform: translate3d(0, -3px, 0) scale(1.02);
+}
+
 /* Punchy short rhythmic word: crisp micro-pop */
 .lyric-line.active .lyric-word.singing.punchy {
   transform: translate3d(0, -3.5px, 0) scale(1.03);

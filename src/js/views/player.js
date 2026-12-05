@@ -1933,6 +1933,7 @@ function resetWordListState(words, preserveGlint = false) {
 
 function updateWordListWipe(words, lyricTime, lineItem, forceScroll, isBg = false) {
   if (!words || words.length === 0) return;
+  const lowHw = typeof isLowHwTier !== 'undefined' && isLowHwTier;
   for (let i = 0; i < words.length; i++) {
     const wObj = words[i];
     if (lyricTime >= wObj.wEnd) {
@@ -1950,6 +1951,23 @@ function updateWordListWipe(words, lyricTime, lineItem, forceScroll, isBg = fals
         }
       }
     } else if (lyricTime >= wObj.wStart) {
+      if (lowHw) {
+        if (wObj.clipEl) clearWordWipeOverlay(wObj);
+        if (wObj.state !== 'singing') {
+          wObj.state = 'singing';
+          if (wObj.isSustained) {
+            wObj.el.className = 'lyric-word singing held sustained';
+          } else if (wObj.isHeld) {
+            wObj.el.className = 'lyric-word singing held';
+          } else if (wObj.isPunchy) {
+            wObj.el.className = 'lyric-word singing punchy';
+          } else {
+            wObj.el.className = 'lyric-word singing';
+          }
+        }
+        continue;
+      }
+
       // Real Human Vocal Curve (Attack-Sustain):
       // Smooth subpixel sweep across the word duration without abrupt jumps
       const rawProg = Math.min(1, Math.max(0, (lyricTime - wObj.wStart) / wObj.wDur));
@@ -1960,9 +1978,7 @@ function updateWordListWipe(words, lyricTime, lineItem, forceScroll, isBg = fals
       if (!wObj.widthPx) {
         wObj.widthPx = wObj.el.offsetWidth || 60;
       }
-      const lowHw = typeof isLowHwTier !== 'undefined' && isLowHwTier;
-      const totalW = wObj.widthPx + (lowHw ? 0 : LYRIC_WIPE_FEATHER_PX);
-      const minShiftDelta = lowHw ? 0.5 : 0.08;
+      const totalW = wObj.widthPx + LYRIC_WIPE_FEATHER_PX;
       const shiftPx = Math.max(0, (1 - wipeProg) * totalW);
 
       if (wObj.state !== 'singing') {
@@ -1978,7 +1994,7 @@ function updateWordListWipe(words, lyricTime, lineItem, forceScroll, isBg = fals
         }
         ensureWordWipeOverlay(wObj, shiftPx);
         wObj.lastShiftPx = shiftPx;
-      } else if (Math.abs(shiftPx - wObj.lastShiftPx) >= minShiftDelta) {
+      } else if (Math.abs(shiftPx - wObj.lastShiftPx) >= 0.08) {
         wObj.lastShiftPx = shiftPx;
         const s = shiftPx <= 0.01 ? '0' : shiftPx.toFixed(2);
         wObj.clipEl.style.transform = `translate3d(${s === '0' ? '0px' : `-${s}px`}, 0, 0)`;
@@ -2188,7 +2204,7 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
     const useWindowedUpdate = !forceScroll && prevActiveIdx >= 0 && newActiveIdx >= 0 && Math.abs(newActiveIdx - prevActiveIdx) <= 4;
     const startIdx = useWindowedUpdate ? Math.max(0, Math.min(prevActiveIdx, newActiveIdx) - 4) : 0;
     const endIdx = useWindowedUpdate ? Math.min(cacheLen - 1, Math.max(prevActiveIdx, newActiveIdx) + 8) : (cacheLen - 1);
-    const shouldCascade = !forceScroll && !state.lyricsManualScrolling && prevActiveIdx >= 0 && newActiveIdx === prevActiveIdx + 1;
+    const shouldCascade = !(typeof isLowHwTier !== 'undefined' && isLowHwTier) && !forceScroll && !state.lyricsManualScrolling && prevActiveIdx >= 0 && newActiveIdx === prevActiveIdx + 1;
 
     for (let idx = startIdx; idx <= endIdx; idx++) {
       const item = cache[idx];
