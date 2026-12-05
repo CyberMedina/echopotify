@@ -156,6 +156,16 @@ const Viewport = (() => {
   window.addEventListener('orientationchange', scheduleFit);
   window.addEventListener('pageshow', scheduleFit);
   window.addEventListener('load', scheduleFit);
+  window.addEventListener('focus', () => {
+    scheduleFit();
+    if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      scheduleFit();
+      if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor();
+    }
+  });
 
   if (screen && screen.orientation && typeof screen.orientation.addEventListener === 'function') {
     screen.orientation.addEventListener('change', scheduleFit);

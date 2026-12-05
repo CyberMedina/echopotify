@@ -25,7 +25,13 @@ body.layout-mobile .echo-viewport {
   inset: 0;
   width: 100% !important;
   height: 100% !important;
+  min-height: 100dvh;
   transform: none !important;
+}
+
+body.layout-mobile .ambient-bg {
+  position: fixed;
+  inset: -2px;
 }
 
 /* Do not override live synced background behind Android edge-to-edge gesture bar */
