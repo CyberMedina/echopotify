@@ -24,6 +24,7 @@ spotify_oauth_catcher.py
 generate_spotify_session.py
 .spotify_stored_session
 *.png
+!src/assets/*.png
 *.zip
 lambda-streamer/
 lambda-streamer-clean/
