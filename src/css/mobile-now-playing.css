@@ -597,9 +597,41 @@ body.layout-mobile:not(.theme-dark) .np-dock-controls {
   pointer-events: none;
 }
 
-body.layout-mobile .np-dock-controls.has-translate-btn,
-body.layout-mobile:not(.theme-dark) .np-dock-controls.has-translate-btn {
-  gap: 52px;
+/* Floating Apple Music iOS 26 Circular Translate Button (Bottom-Left of Lyrics View) */
+body.layout-mobile .np-translate-fab,
+body.layout-mobile:not(.theme-dark) .np-translate-fab {
+  position: absolute;
+  left: 6px;
+  bottom: calc(var(--mobile-bottom-offset) + 64px);
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  gap: 0;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  color: rgba(255, 255, 255, 0.84);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+body.layout-mobile .np-translate-fab .np-translate-label {
+  display: none;
+}
+
+body.layout-mobile .np-translate-fab.active,
+body.layout-mobile:not(.theme-dark) .np-translate-fab.active {
+  background: rgba(255, 255, 255, 0.92);
+  color: #14171a;
+  border-color: rgba(255, 255, 255, 0.95);
+}
+
+body.layout-mobile .np-translate-fab.active .np-translate-spinner,
+body.layout-mobile:not(.theme-dark) .np-translate-fab.active .np-translate-spinner {
+  border-color: rgba(20, 23, 26, 0.22);
+  border-top-color: #14171a;
 }
 
 /* Lift bottom Lyrics/Queue bar cleanly together with HUD when Motion Artwork is active */

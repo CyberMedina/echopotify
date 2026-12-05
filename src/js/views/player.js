@@ -782,7 +782,7 @@ function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = '
     }
     state.lyricsScrollOffset = 0;
     if (shouldAnimateTransition && lyricsScrollTrack) {
-      lyricsScrollTrack.classList.remove('lyrics-translated');
+      lyricsScrollTrack.classList.remove('lyrics-translated', 'lyrics-translating');
   lyricsScrollTrack.classList.add('lyrics-fade-out');
     }
     updateScrubberAndLyricsUI(true);
@@ -1079,6 +1079,13 @@ function cacheLyricLineOffsets() {
       for (let b = 0; b < bgWords.length; b++) {
         const bWidth = bgWords[b].el.offsetWidth;
         if (bWidth > 0) bgWords[b].widthPx = bWidth;
+      }
+    }
+    const trWords = cache[i].translationWords;
+    if (trWords) {
+      for (let t = 0; t < trWords.length; t++) {
+        const tWidth = trWords[t].el.offsetWidth;
+        if (tWidth > 0) trWords[t].widthPx = tWidth;
       }
     }
   }
@@ -1540,7 +1547,7 @@ function renderLyricsLoadingSkeleton() {
   if (!lyricsScrollTrack.querySelector('.lyrics-skeleton-list')) {
     lyricsScrollTrack.innerHTML = buildLyricsSkeletonHTML();
     applyLyricsScrollOffset(0);
-    lyricsScrollTrack.classList.remove('lyrics-translated');
+    lyricsScrollTrack.classList.remove('lyrics-translated', 'lyrics-translating');
   lyricsScrollTrack.classList.add('lyrics-fade-out');
     requestAnimationFrame(() => {
       if (state.lyricsLoading && !state.hasValidLyrics && lyricsScrollTrack) {
@@ -1753,6 +1760,7 @@ function buildLyricsDOM(lyricsArray) {
       lineEnd: lineData.lineEnd || lineData.end || ((lineData.start || 0) + 5),
       words: wordEls.map(buildCachedWordEntry),
       translationEl,
+      translationWords: [],
       bgWrapEl,
       bgWords: bgWordEls.map(buildCachedWordEntry),
       bgStart,
@@ -1761,7 +1769,7 @@ function buildLyricsDOM(lyricsArray) {
       cascadeTimer: null
     };
   });
-  lyricsScrollTrack.classList.remove('lyrics-translated');
+  lyricsScrollTrack.classList.remove('lyrics-translated', 'lyrics-translating');
   lyricsScrollTrack.classList.add('lyrics-fade-out');
   requestAnimationFrame(() => {
     cacheLyricLineOffsets();
@@ -2160,6 +2168,9 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
       // Preserve in-flight glints during smooth forward line advance so sparkles/bloom never cut abruptly
       const isNaturalAdvance = !forceScroll && newActiveIdx === prevActiveIdx + 1;
       resetWordListState(prevLine.words, isNaturalAdvance);
+      if (prevLine.translationWords && prevLine.translationWords.length > 0) {
+        resetWordListState(prevLine.translationWords, false);
+      }
       // If prevLine has NO overlapping background vocal still singing, fold & reset it immediately
       const hasOverlappingBg = isNaturalAdvance && prevLine.bgWrapEl && prevLine.bgWords.length > 0 && lyricTime <= (prevLine.bgEnd + 0.55);
       if (!hasOverlappingBg && prevLine.bgWrapEl) {
@@ -2219,8 +2230,18 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
         clearWordWipeOverlay(words[i]);
       }
     }
+    if (activeLine.translationWords) {
+      for (let t = 0; t < activeLine.translationWords.length; t++) {
+        if (activeLine.translationWords[t].clipEl) {
+          clearWordWipeOverlay(activeLine.translationWords[t]);
+        }
+      }
+    }
   } else if (activeLine && isWordByWord) {
     updateWordListWipe(activeLine.words, lyricTime, activeLine, forceScroll, false);
+    if (state.lyricsTranslationEnabled && activeLine.translationWords && activeLine.translationWords.length > 0) {
+      updateWordListWipe(activeLine.translationWords, lyricTime, activeLine, forceScroll, true);
+    }
   }
 
   // Dynamic Apple Music Background Vocals:
@@ -3158,26 +3179,40 @@ function updateNowPlayingRightPanelMode() {
 }
 
 function updateLyricsTranslateButtonUI() {
-  const dockEl = document.getElementById('npDockControls');
   const showBtn = Boolean(
     state.nowPlayingMode === 'lyrics' &&
     state.hasValidLyrics &&
     state.lyricsTranslationAvailable
   );
+  const isActive = Boolean(showBtn && state.lyricsTranslationEnabled);
+  const isLoading = Boolean(showBtn && state.lyricsTranslationLoading);
 
   if (npToggleTranslateBtn) {
     npToggleTranslateBtn.classList.toggle('hidden', !showBtn);
-    const isActive = Boolean(showBtn && state.lyricsTranslationEnabled);
-    const isLoading = Boolean(showBtn && state.lyricsTranslationLoading);
     npToggleTranslateBtn.classList.toggle('active', isActive);
     npToggleTranslateBtn.classList.toggle('is-loading', isLoading);
     npToggleTranslateBtn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     npToggleTranslateBtn.title = isLoading
       ? 'Traduciendo letra…'
       : (isActive ? 'Ocultar traducción' : 'Traducir letra al español');
+    const labelEl = document.getElementById('npTranslateLabel');
+    if (labelEl) {
+      labelEl.textContent = isLoading ? 'Traduciendo…' : 'Traducir';
+    }
   }
-  if (dockEl) {
-    dockEl.classList.toggle('has-translate-btn', showBtn);
+
+  if (lyricsScrollTrack) {
+    const showSkeleton = Boolean(isLoading && isActive && !lyricsScrollTrack.classList.contains('lyrics-translated'));
+    const hadSkeleton = lyricsScrollTrack.classList.contains('lyrics-translating');
+    lyricsScrollTrack.classList.toggle('lyrics-translating', showSkeleton);
+    if (showSkeleton !== hadSkeleton) {
+      requestAnimationFrame(() => {
+        cacheLyricLineOffsets();
+        if (!state.lyricsManualScrolling && state.nowPlayingMode === 'lyrics') {
+          applyLyricsScrollOffset(getLyricsActiveTargetOffset());
+        }
+      });
+    }
   }
 }
 
@@ -3190,16 +3225,38 @@ function applyLyricsTranslationsToDOM(show) {
   if (Array.isArray(cache) && Array.isArray(lines)) {
     const count = Math.min(cache.length, lines.length);
     for (let i = 0; i < count; i++) {
-      const trEl = cache[i] && cache[i].translationEl;
+      const item = cache[i];
+      const trEl = item && item.translationEl;
       if (!trEl) continue;
-      const trText = String((lines[i] && lines[i].translation) || '').trim();
+      const lineData = lines[i] || {};
+      const trText = String(lineData.translation || '').trim();
+
       if (trText) {
         hasAnyTranslation = true;
-        if (trEl.textContent !== trText) trEl.textContent = trText;
+        if (trEl.dataset.trText !== trText) {
+          trEl.dataset.trText = trText;
+          const lineStart = item.start || lineData.start || 0;
+          const lineEnd = Math.max(lineStart + 0.4, item.end || lineData.end || (lineStart + 3.2));
+          const trTimed = buildPhoneticWordTimings(trText, lineStart, lineEnd);
+          if (trTimed.length > 0) {
+            trEl.innerHTML = trTimed.map((wObj, wIdx) => (
+              buildLyricWordSpanHtml(wObj.text, wObj.start, wObj.end, wIdx === trTimed.length - 1, trTimed.length === 1, true)
+            )).join('');
+            const trWordEls = Array.from(trEl.querySelectorAll('.lyric-word'));
+            item.translationWords = trWordEls.map(buildCachedWordEntry);
+          } else {
+            trEl.textContent = trText;
+            item.translationWords = [];
+          }
+        }
         trEl.classList.add('has-translation');
         trEl.setAttribute('aria-hidden', show ? 'false' : 'true');
       } else {
-        if (trEl.textContent) trEl.textContent = '';
+        if (trEl.dataset.trText || trEl.innerHTML) {
+          trEl.dataset.trText = '';
+          trEl.innerHTML = '';
+          item.translationWords = [];
+        }
         trEl.classList.remove('has-translation');
         trEl.setAttribute('aria-hidden', 'true');
       }
@@ -3207,13 +3264,13 @@ function applyLyricsTranslationsToDOM(show) {
   }
 
   const shouldShow = Boolean(show && hasAnyTranslation);
+  lyricsScrollTrack.classList.remove('lyrics-translating');
   lyricsScrollTrack.classList.toggle('lyrics-translated', shouldShow);
 
   requestAnimationFrame(() => {
     cacheLyricLineOffsets();
     if (!state.lyricsManualScrolling && state.nowPlayingMode === 'lyrics') {
-      const targetOffset = getLyricsActiveTargetOffset();
-      applyLyricsScrollOffset(targetOffset);
+      updateScrubberAndLyricsUI(true);
     }
   });
 }

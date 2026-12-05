@@ -897,6 +897,22 @@
             <div class="lyrics-scroll-track" id="lyricsScrollTrack"></div>
           </div>
 
+          <!-- Floating Apple Music Lyrics Translation Button (Bottom-Left of Lyrics View) -->
+          <button class="np-translate-fab hidden" id="npToggleTranslateBtn" type="button" title="Traducir letra al español" aria-pressed="false">
+            <span class="np-translate-icon-wrap" aria-hidden="true">
+              <svg class="np-translate-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 8l6 6"></path>
+                <path d="M4 14l6-6 2-3"></path>
+                <path d="M2 5h12"></path>
+                <path d="M7 2h1"></path>
+                <path d="M22 22l-5-10-5 10"></path>
+                <path d="M14 18h6"></path>
+              </svg>
+              <span class="np-translate-spinner"></span>
+            </span>
+            <span class="np-translate-label" id="npTranslateLabel">Traducir</span>
+          </button>
+
           <!-- RIGHT COLUMN MODE B: Queue ("A continuación") + Empty State + API Discovery -->
           <div class="np-right-queue hidden" id="npRightQueue">
             <div class="np-queue-header">
@@ -948,24 +964,13 @@
         </div>
       </div>
 
-      <!-- Bottom-Right Apple Music Pill Controls (Letras / Traducir / Cola) -->
+      <!-- Bottom-Right Apple Music Dual Pill Controls (Letras / Cola) -->
       <div class="np-dock-controls" id="npDockControls">
         <button class="np-dock-btn" id="npToggleLyricsBtn" type="button" title="Letras sincronizadas">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor">
             <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-9 11H7V9h4v4zm6 0h-4V9h4v4z" />
           </svg>
           <span class="np-dock-label">Letra</span>
-        </button>
-        <button class="np-dock-btn np-translate-btn hidden" id="npToggleTranslateBtn" type="button" title="Traducir letra al español" aria-pressed="false">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M5 8l6 6"></path>
-            <path d="M4 14l6-6 2-3"></path>
-            <path d="M2 5h12"></path>
-            <path d="M7 2h1"></path>
-            <path d="M22 22l-5-10-5 10"></path>
-            <path d="M14 18h6"></path>
-          </svg>
-          <span class="np-dock-label">Traducir</span>
         </button>
         <button class="np-dock-btn" id="npToggleQueueBtn" type="button" title="A continuación (Cola)">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"
