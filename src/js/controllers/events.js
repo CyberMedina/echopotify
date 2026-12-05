@@ -1460,7 +1460,7 @@ async function togglePlayPause() {
         const alreadyPlayingNative = Boolean(
           typeof bridge !== 'undefined' && bridge && bridge.getPlaybackClockJson &&
           retryDevId === spotifyAuth.engineDeviceId &&
-          (() => { try { const hw = JSON.parse(bridge.getPlaybackClockJson()); return Boolean(hw && (hw.playing || hw.flowing)); } catch (_) { return false; } })()
+          (() => { try { const hw = JSON.parse(bridge.getPlaybackClockJson()); return Boolean(hw && hw.flowing); } catch (_) { return false; } })()
         );
         if (alreadyPlayingNative) {
           if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(false);
