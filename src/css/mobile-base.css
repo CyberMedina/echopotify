@@ -40,8 +40,12 @@ body.layout-mobile.np-fully-open .echo-viewport {
   background: transparent;
 }
 
-/* Seamless top-edge blend matching installed PWA <meta name="theme-color"> & camera cutout across Home, Search, Library, Login & Album */
+/* Seamless top-edge blend & comfortable bottom gesture clearance in installed fullscreen/standalone PWA */
 @media (display-mode: standalone), (display-mode: fullscreen) {
+  body.layout-mobile {
+    --mobile-bottom-offset: max(26px, calc(var(--safe-bottom) + 14px));
+  }
+
   body.layout-mobile .ambient-bg::after,
   body.phone-landscape .ambient-bg::after {
     content: '';
@@ -234,7 +238,7 @@ body.layout-mobile.album-view-active .mobile-detail-fab,
 body.layout-mobile.artist-view-active .mobile-detail-fab {
   display: flex !important;
   position: fixed;
-  bottom: max(12px, var(--safe-bottom));
+  bottom: var(--mobile-bottom-offset);
   z-index: 26;
   width: 52px;
   height: 52px;
@@ -282,7 +286,7 @@ body.layout-mobile.artist-view-active .mobile-detail-fab {
 body.layout-mobile.album-view-active .mini-player-v1,
 body.layout-mobile.artist-view-active .mini-player-v1 {
   top: auto;
-  bottom: max(12px, var(--safe-bottom));
+  bottom: var(--mobile-bottom-offset);
   left: calc(14px + 52px + 10px + var(--safe-left));
   right: calc(14px + 52px + 10px + var(--safe-right));
   width: auto;
@@ -414,7 +418,7 @@ body.layout-mobile .devices-flyout-card {
   border-bottom: none;
   border-left: none;
   border-right: none;
-  padding: 20px 20px calc(22px + var(--safe-bottom)) 20px;
+  padding: 20px 20px calc(18px + var(--mobile-bottom-offset)) 20px;
   transform: translate3d(0, 100%, 0);
   animation: none;
   will-change: transform;
