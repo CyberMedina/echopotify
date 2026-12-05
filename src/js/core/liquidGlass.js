@@ -229,11 +229,11 @@ const LiquidGlass = (() => {
    * droplet loupe (only active during touch/drag/glide -> 0% scroll cost).
    */
   function buildChromaticDropletMarkup(id, dataUrl, baseScale) {
-    const sR = (baseScale * 1.15).toFixed(1);
+    const sR = (baseScale * 1.07).toFixed(1);
     const sG = baseScale.toFixed(1);
-    const sB = (baseScale * 0.85).toFixed(1);
+    const sB = (baseScale * 0.93).toFixed(1);
     return (
-      `<filter id="${id}" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">` +
+      `<filter id="${id}" x="-6%" y="-6%" width="112%" height="112%" color-interpolation-filters="sRGB">` +
         `<feImage href="${dataUrl}" x="0%" y="0%" width="100%" height="100%" preserveAspectRatio="none" result="dMap" />` +
         `<feDisplacementMap id="lgDispDropR" in="SourceGraphic" in2="dMap" scale="${sR}" xChannelSelector="R" yChannelSelector="G" result="dispR" />` +
         `<feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="rOnly" />` +
@@ -262,7 +262,8 @@ const LiquidGlass = (() => {
       const circleUrl = createSnellDisplacementDataUrl(96, 96, 48, 26);
       const pillUrl = createSnellDisplacementDataUrl(224, 56, 28, 20);
       const cardUrl = createSnellDisplacementDataUrl(192, 120, 22, 18);
-      const dropletUrl = createSnellDisplacementDataUrl(144, 56, 28, 26, { domeMagnify: 0.20 });
+      // Tight rim-only convex bezel (13px) keeps icons razor-sharp inside the droplet with zero ghosting
+      const dropletUrl = createSnellDisplacementDataUrl(144, 56, 28, 13, { domeMagnify: 0 });
 
       if (!circleUrl || !pillUrl || !cardUrl || !dropletUrl) return;
 
@@ -357,14 +358,14 @@ const LiquidGlass = (() => {
         const pillScale = k <= 0 ? 0 : Math.round(6 + k * 36);
         const circleScale = k <= 0 ? 0 : Math.round(5 + k * 30);
         const cardScale = k <= 0 ? 0 : Math.round(4 + k * 20);
-        const dropBase = k <= 0 ? 0 : (10 + k * 24);
+        const dropBase = k <= 0 ? 0 : (4.5 + k * 9.5);
 
         if (svgDispNodes.pill) svgDispNodes.pill.setAttribute('scale', String(pillScale));
         if (svgDispNodes.circle) svgDispNodes.circle.setAttribute('scale', String(circleScale));
         if (svgDispNodes.card) svgDispNodes.card.setAttribute('scale', String(cardScale));
-        if (svgDispNodes.dropR) svgDispNodes.dropR.setAttribute('scale', (dropBase * 1.15).toFixed(1));
+        if (svgDispNodes.dropR) svgDispNodes.dropR.setAttribute('scale', (dropBase * 1.07).toFixed(1));
         if (svgDispNodes.dropG) svgDispNodes.dropG.setAttribute('scale', dropBase.toFixed(1));
-        if (svgDispNodes.dropB) svgDispNodes.dropB.setAttribute('scale', (dropBase * 0.85).toFixed(1));
+        if (svgDispNodes.dropB) svgDispNodes.dropB.setAttribute('scale', (dropBase * 0.93).toFixed(1));
       }
     }
   }
@@ -502,12 +503,15 @@ const LiquidGlass = (() => {
     }
 
     function getTabMetrics(tab) {
-      if (!tab) return null;
+      if (!tab || !dockEl) return null;
+      const h = tab.offsetHeight;
+      const dockInnerH = dockEl.clientHeight || h;
+      const centeredY = Math.max(0, (dockInnerH - h) * 0.5);
       return {
         x: tab.offsetLeft,
-        y: tab.offsetTop,
+        y: centeredY,
         w: tab.offsetWidth,
-        h: tab.offsetHeight,
+        h,
         nav: tab.getAttribute('data-nav') || ''
       };
     }
@@ -583,9 +587,9 @@ const LiquidGlass = (() => {
         const instVel = (curX - prevX) / dt;
         dragVelocity = dragVelocity * 0.65 + instVel * 0.35;
 
-        const stretch = Math.min(0.20, Math.abs(dragVelocity) * 0.00028);
-        const targetSx = 1.07 + stretch;
-        const targetSy = 1.13 - stretch * 0.42;
+        const stretch = Math.min(0.11, Math.abs(dragVelocity) * 0.00018);
+        const targetSx = 1.03 + stretch;
+        const targetSy = 1.04 - stretch * 0.30;
         activeScaleX += (targetSx - activeScaleX) * 0.32;
         activeScaleY += (targetSy - activeScaleY) * 0.32;
         applyTransform(activeScaleX, activeScaleY);
@@ -604,11 +608,11 @@ const LiquidGlass = (() => {
       curW += (targetW - curW) * Math.min(1, dt * 18);
 
       // Squash & stretch proportional to glide speed, plus subtle swell while pressed
-      const speedStretch = Math.min(0.18, Math.abs(velX) * 0.00022);
-      const restSx = isPointerDown ? 1.06 : 1.0;
-      const restSy = isPointerDown ? 1.08 : 1.0;
+      const speedStretch = Math.min(0.11, Math.abs(velX) * 0.00016);
+      const restSx = isPointerDown ? 1.03 : 1.0;
+      const restSy = isPointerDown ? 1.04 : 1.0;
       const desiredSx = restSx + speedStretch;
-      const desiredSy = restSy - speedStretch * 0.45;
+      const desiredSy = restSy - speedStretch * 0.32;
       activeScaleX += (desiredSx - activeScaleX) * Math.min(1, dt * 22);
       activeScaleY += (desiredSy - activeScaleY) * Math.min(1, dt * 22);
 

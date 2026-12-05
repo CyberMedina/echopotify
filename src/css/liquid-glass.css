@@ -739,32 +739,32 @@ body.theme-dark .dock-liquid-droplet.is-liquid-active,
 body.album-dark-active .dock-liquid-droplet.is-liquid-active {
   background: linear-gradient(
     165deg,
-    rgba(255, 255, 255, 0.20) 0%,
-    rgba(255, 255, 255, 0.04) 50%,
-    rgba(255, 255, 255, 0.14) 100%
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.09) 48%,
+    rgba(255, 255, 255, 0.16) 100%
   );
   box-shadow:
-    0 14px 32px rgba(0, 0, 0, 0.50),
-    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.62),
-    inset 0 -1.5px 3px rgba(255, 255, 255, 0.18);
+    0 10px 26px rgba(0, 0, 0, 0.44),
+    inset 0 2px 2.5px rgba(255, 255, 255, 0.58),
+    inset 0 -1.5px 3px rgba(255, 255, 255, 0.20);
 }
 
 body.theme-dark .dock-liquid-droplet.is-liquid-active::before,
 body.album-dark-active .dock-liquid-droplet.is-liquid-active::before {
   background: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.80) 0%,
-    rgba(165, 224, 255, 0.42) 26%,
-    rgba(255, 255, 255, 0.08) 52%,
-    rgba(255, 188, 232, 0.32) 78%,
-    rgba(255, 255, 255, 0.68) 100%
+    rgba(255, 255, 255, 0.82) 0%,
+    rgba(190, 232, 255, 0.44) 26%,
+    rgba(255, 255, 255, 0.10) 52%,
+    rgba(255, 205, 238, 0.34) 78%,
+    rgba(255, 255, 255, 0.70) 100%
   );
 }
 
-/* On Chromium with Snell SVG refraction enabled: real chromatic magnifying loupe over the tabs! */
+/* On Chromium with Snell SVG refraction enabled: crisp rim-only lens over the tabs (zero ghosting!) */
 body.lg-refraction-on:not(.lg-refract-zero) .dock-liquid-droplet.is-liquid-active {
-  backdrop-filter: url(#lg-refract-droplet) saturate(165%) brightness(1.06);
-  -webkit-backdrop-filter: url(#lg-refract-droplet) saturate(165%) brightness(1.06);
+  backdrop-filter: url(#lg-refract-droplet) saturate(145%) brightness(1.06);
+  -webkit-backdrop-filter: url(#lg-refract-droplet) saturate(145%) brightness(1.06);
 }
 
 /* 4B. Floating Mini-Player — Calibrated to match Dock's crystal clarity & refraction */
