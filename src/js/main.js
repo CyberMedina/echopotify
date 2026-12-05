@@ -138,9 +138,30 @@ function checkHashToken() {
   ]);
 })();
 
-// Poll Spotify live player state every 4s and auto-refresh token every 40 mins
-setInterval(pollSpotifyCurrentPlayback, 4000);
-setInterval(refreshSpotifyAccessToken, 40 * 60 * 1000);
+// Adaptive Battery- & Network-Aware Playback Poller
+// - Background (document.hidden): 0 HTTP polls & 0 cellular radio wakeups (handleAppForegroundResume syncs on return)
+// - Active & Playing: 4s | Active & Paused: 12s (3x fewer idle requests)
+let adaptivePollTimer = null;
+function scheduleNextPlaybackPoll() {
+  clearTimeout(adaptivePollTimer);
+  const delayMs = (typeof document !== 'undefined' && document.hidden)
+    ? 15000
+    : ((typeof state !== 'undefined' && state.isPlaying) ? 4000 : 12000);
+  adaptivePollTimer = setTimeout(async () => {
+    if (typeof document === 'undefined' || !document.hidden) {
+      try {
+        await pollSpotifyCurrentPlayback();
+      } catch (_) { }
+    }
+    scheduleNextPlaybackPoll();
+  }, delayMs);
+}
+scheduleNextPlaybackPoll();
+
+setInterval(() => {
+  if (typeof document !== 'undefined' && document.hidden) return;
+  refreshSpotifyAccessToken();
+}, 40 * 60 * 1000);
 
 let lastTick = performance.now();
 let lastHwPoll = 0;

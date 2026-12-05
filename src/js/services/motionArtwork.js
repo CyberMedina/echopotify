@@ -301,7 +301,13 @@ const MotionArtwork = (() => {
   }
 
   function isEnabled() {
-    return typeof state !== 'undefined' && state.motionArtworkEnabled !== false;
+    if (typeof state === 'undefined' || state.motionArtworkEnabled === false) return false;
+    // Automatically respect Android/browser Data Saver mode so animated videos never burn metered data
+    try {
+      const conn = (typeof navigator !== 'undefined') ? (navigator.connection || navigator.mozConnection || navigator.webkitConnection) : null;
+      if (conn && conn.saveData === true) return false;
+    } catch (_) { }
+    return true;
   }
 
   function pickVariantUrl(data, mode) {

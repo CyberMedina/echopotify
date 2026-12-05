@@ -532,13 +532,18 @@ async function loadAllRealSpotifyData() {
   renderSearch(recentCards);
   renderLibrary(liveCatalog.libraryFilter);
 
-  // Pre-warm Library, Search & Top Artists thumbnails in background idle time so tab switching is 0ms
-  const urlsToPrewarm = [];
-  liveCatalog.recentSearches.forEach(s => { if (s && s.avatar) urlsToPrewarm.push(s.avatar); });
-  liveCatalog.playlists.slice(0, 18).forEach(p => { if (p && p.cover) urlsToPrewarm.push(p.cover); });
-  liveCatalog.albums.slice(0, 12).forEach(a => { if (a && a.cover) urlsToPrewarm.push(a.cover); });
-  liveCatalog.artists.slice(0, 12).forEach(ar => { if (ar && ar.cover) urlsToPrewarm.push(ar.cover); });
-  prewarmImageUrls(urlsToPrewarm);
+  // Smart Data-Aware Pre-warming: skip background prefetch on Data Saver / slow cellular,
+  // and keep Wi-Fi/4G prefetch lean (~14 top covers instead of 47) to save mobile data & RAM.
+  const netConn = (typeof navigator !== 'undefined') ? (navigator.connection || navigator.mozConnection || navigator.webkitConnection) : null;
+  const isConstrainedNet = Boolean(netConn && (netConn.saveData === true || /^(slow-)?2g$|^3g$/i.test(netConn.effectiveType || '')));
+  if (!isConstrainedNet) {
+    const urlsToPrewarm = [];
+    liveCatalog.recentSearches.slice(0, 4).forEach(s => { if (s && s.avatar) urlsToPrewarm.push(s.avatar); });
+    liveCatalog.playlists.slice(0, 6).forEach(p => { if (p && p.cover) urlsToPrewarm.push(p.cover); });
+    liveCatalog.albums.slice(0, 4).forEach(a => { if (a && a.cover) urlsToPrewarm.push(a.cover); });
+    liveCatalog.artists.slice(0, 4).forEach(ar => { if (ar && ar.cover) urlsToPrewarm.push(ar.cover); });
+    prewarmImageUrls(urlsToPrewarm);
+  }
 
   // Build Spotify-Native Local Recommendation Graph in background (zero startup impact)
   if (typeof EchoRadio !== 'undefined' && typeof EchoRadio.initGraphFromCatalog === 'function') {

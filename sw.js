@@ -1,13 +1,45 @@
+const STATIC_CACHE = 'spotiecho-static-v1';
+
 self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(
+        keys
+          .filter((k) => k !== STATIC_CACHE)
+          .map((k) => caches.delete(k))
+      )
+    ).then(() => self.clients.claim())
+  );
 });
 
+function isCacheableStaticAsset(url) {
+  if (!url || url.origin !== self.location.origin) return false;
+  const p = url.pathname;
+  const isSrcAsset = p.includes('/src/css/') || p.includes('/src/js/') || p.includes('/src/assets/');
+  if (!isSrcAsset) return false;
+  // Cache versioned CSS/JS/assets (?v=...) and local PNG icons; never cache API/OAuth or HTML
+  return url.searchParams.has('v') || p.endsWith('.png');
+}
+
+async function pruneOlderVersions(cache, currentUrl) {
+  try {
+    const keys = await cache.keys();
+    const deletions = [];
+    for (const req of keys) {
+      const u = new URL(req.url);
+      if (u.pathname === currentUrl.pathname && u.href !== currentUrl.href) {
+        deletions.push(cache.delete(req));
+      }
+    }
+    if (deletions.length > 0) await Promise.all(deletions);
+  } catch (_) { }
+}
+
 self.addEventListener('fetch', (event) => {
-  // Pass-through network fetch: satisfies PWA installability without caching OAuth or Spotify API traffic
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
@@ -18,6 +50,7 @@ self.addEventListener('fetch', (event) => {
     url.pathname.endsWith('/index.html');
 
   if (isHtmlNav) {
+    // Always fetch fresh HTML so app updates & cache-busted ?v= tags arrive immediately
     const cacheMode = (url.searchParams.has('_') || url.searchParams.has('r')) ? 'no-store' : 'no-cache';
     event.respondWith(
       fetch(event.request, { cache: cacheMode }).catch(() => fetch(event.request))
@@ -25,6 +58,21 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  if (isCacheableStaticAsset(url)) {
+    // Cache-First for versioned CSS/JS/Icons -> 0 KB re-download on repeat boots!
+    event.respondWith(
+      caches.open(STATIC_CACHE).then(async (cache) => {
+        const cached = await cache.match(event.request);
+        if (cached) return cached;
+        const fresh = await fetch(event.request);
+        if (fresh && fresh.ok && fresh.type === 'basic') {
+          cache.put(event.request, fresh.clone()).then(() => pruneOlderVersions(cache, url));
+        }
+        return fresh;
+      })
+    );
+    return;
+  }
+
   event.respondWith(fetch(event.request));
 });
-
