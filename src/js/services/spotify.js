@@ -859,6 +859,71 @@ function startNativeEngine() {
   }
 }
 
+const trackAlbumUriCache = new Map();
+
+async function resolveNativeContextPayloadForUris(urisBody, cmdSeq) {
+  const firstUri = urisBody && Array.isArray(urisBody.uris) ? urisBody.uris[0] : '';
+  if (!firstUri || !firstUri.startsWith('spotify:track:')) return urisBody;
+  const trackId = (typeof cleanTrackId === 'function') ? cleanTrackId(firstUri) : firstUri.replace('spotify:track:', '');
+  const posMs = typeof urisBody.position_ms === 'number' ? urisBody.position_ms : 0;
+
+  // 1. If playing from Liked Songs without custom queue/radio override, use native user collection context
+  if (
+    state.activeContextType === 'liked' &&
+    spotifyAuth.userId &&
+    !state.isAutoplayQueue &&
+    !state.hasCustomReorderedQueue &&
+    Array.isArray(liveCatalog.likedTracks) &&
+    liveCatalog.likedTracks.some(t => t && cleanTrackId(t.id || t.uri) === trackId)
+  ) {
+    return {
+      context_uri: `spotify:user:${spotifyAuth.userId}:collection`,
+      offset: { uri: firstUri },
+      position_ms: posMs
+    };
+  }
+
+  // 2. Resolve track's album URI locally (0ms) or via /tracks/:id (cached in memory)
+  let albumUri = trackAlbumUriCache.get(trackId) || '';
+  if (!albumUri && state.playingAlbumId && (state.playingTrackUri === firstUri || cleanTrackId(state.playingTrackId) === trackId)) {
+    const rawAlb = String(state.playingAlbumId).replace(/^alb_/, '');
+    albumUri = rawAlb.startsWith('spotify:album:') ? rawAlb : `spotify:album:${rawAlb}`;
+  }
+  if (!albumUri) {
+    const pools = [state.liveQueueTracks, state.contextUpcomingTracks, state.autoplaySessionTracks, liveCatalog.likedTracks];
+    for (let p = 0; p < pools.length && !albumUri; p++) {
+      const arr = pools[p];
+      if (!Array.isArray(arr)) continue;
+      const hit = arr.find(t => t && cleanTrackId(t.id || t.uri) === trackId && (t.albumUri || t.albumId));
+      if (hit) {
+        const rawAlb = String(hit.albumUri || hit.albumId).replace(/^alb_/, '');
+        albumUri = rawAlb.startsWith('spotify:album:') ? rawAlb : `spotify:album:${rawAlb}`;
+      }
+    }
+  }
+  if (!albumUri && trackId) {
+    const tr = await spotifyFetch(`/tracks/${encodeURIComponent(trackId)}`).catch(() => null);
+    if (cmdSeq !== playbackActionSeq) return null;
+    if (tr && tr.album && tr.album.uri) {
+      albumUri = tr.album.uri;
+    }
+  }
+
+  if (albumUri) {
+    trackAlbumUriCache.set(trackId, albumUri);
+    // When substituting album context for a custom/local URI list, mark singleTrackPlayback so player.js advances via skipNextTrack() at track end
+    if (urisBody.uris.length > 1 || (Array.isArray(state.contextUpcomingTracks) && state.contextUpcomingTracks.length > 0)) {
+      state.singleTrackPlayback = true;
+    }
+    return {
+      context_uri: albumUri,
+      offset: { uri: firstUri },
+      position_ms: posMs
+    };
+  }
+  return urisBody;
+}
+
 async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
   if (typeof setPlaybackBuffering === 'function') {
     setPlaybackBuffering(true);
@@ -892,9 +957,23 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
     if (cmdSeq !== playbackActionSeq) return null;
   }
 
-  const finalPlayBody = (playBody && typeof playBody === 'object' && typeof playBody.position_ms !== 'number')
+  let finalPlayBody = (playBody && typeof playBody === 'object' && typeof playBody.position_ms !== 'number')
     ? { ...playBody, position_ms: 0 }
     : playBody;
+
+  if (
+    hasNativeAudioEngine() &&
+    targetDeviceId &&
+    targetDeviceId === spotifyAuth.engineDeviceId &&
+    finalPlayBody &&
+    Array.isArray(finalPlayBody.uris) &&
+    finalPlayBody.uris.length > 0 &&
+    !finalPlayBody.context_uri
+  ) {
+    const resolvedBody = await resolveNativeContextPayloadForUris(finalPlayBody, cmdSeq);
+    if (cmdSeq !== playbackActionSeq || !resolvedBody) return null;
+    finalPlayBody = resolvedBody;
+  }
 
   const playSentAt = Date.now();
   let playRes = await spotifyFetch(`/me/player/play${buildDevQuery(targetDeviceId)}`, {

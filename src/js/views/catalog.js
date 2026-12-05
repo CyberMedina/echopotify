@@ -66,7 +66,8 @@ async function loadAllRealSpotifyData() {
     if (spotifyStatusDot) spotifyStatusDot.classList.add('connected');
     if (spotifyStatusText) spotifyStatusText.textContent = `Conectado: ${me.display_name} (${me.product || 'Premium'})`;
     const avatarUrl = (me.images && me.images.length > 0) ? getSpotifyImage(me.images, 'small') : null;
-    currentUserProfile = { name: me.display_name, avatar: avatarUrl, product: me.product };
+    spotifyAuth.userId = me.id || '';
+    currentUserProfile = { id: me.id || '', name: me.display_name, avatar: avatarUrl, product: me.product };
     renderUserProfile(currentUserProfile);
   }
 
@@ -82,6 +83,7 @@ async function loadAllRealSpotifyData() {
         title: i.track.name,
         artist: i.track.artists.map(a => a.name).join(', '),
         album: i.track.album ? i.track.album.name : '',
+        albumId: (i.track.album && i.track.album.id) ? i.track.album.id : null,
         thumb: imgs.length > 0 ? getSpotifyImage(imgs, 'small') : DEFAULT_ALBUM_COVER,
         cover: imgs.length > 0 ? getSpotifyImage(imgs, 'medium') : DEFAULT_ALBUM_COVER,
         coverLarge: imgs.length > 0 ? getSpotifyImage(imgs, 'large') : DEFAULT_ALBUM_COVER,

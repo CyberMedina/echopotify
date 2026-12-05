@@ -26,6 +26,9 @@ if (!hasAuth) {
     Object.assign(liveCatalog.entities, cachedHome.entities);
   }
   if (cachedHome.userProfile) {
+    if (cachedHome.userProfile.id) {
+      spotifyAuth.userId = cachedHome.userProfile.id;
+    }
     renderUserProfile(cachedHome.userProfile);
   }
   const startupLastTrack = (typeof loadLastPlayedTrack === 'function' ? loadLastPlayedTrack() : null)
