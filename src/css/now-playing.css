@@ -1381,11 +1381,15 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
 }
 
 .lyric-line.distance-3 {
-  opacity: 0.14;
+  opacity: 0.18;
 }
 
 .lyric-line.distance-4 {
-  opacity: 0.06;
+  opacity: 0.10;
+}
+
+.lyric-line.distance-5 {
+  opacity: 0.05;
 }
 
 .lyric-line.distance-far {

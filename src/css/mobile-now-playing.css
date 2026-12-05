@@ -656,14 +656,15 @@ body.layout-mobile .lyric-line {
     opacity 0.32s ease;
 }
 
-/* Promote ONLY the 6 visible lines to isolated GPU texture layers so Skia caches each line's
+/* Promote ONLY the visible lines to isolated GPU texture layers so Skia caches each line's
    Gaussian blur bitmap ONCE per verse instead of re-blurring on every karaoke/scroll frame! */
 body.layout-mobile .lyric-line.distance-prev,
 body.layout-mobile .lyric-line.active,
 body.layout-mobile .lyric-line.distance-1,
 body.layout-mobile .lyric-line.distance-2,
 body.layout-mobile .lyric-line.distance-3,
-body.layout-mobile .lyric-line.distance-4 {
+body.layout-mobile .lyric-line.distance-4,
+body.layout-mobile .lyric-line.distance-5 {
   visibility: visible;
   will-change: transform, opacity;
   backface-visibility: hidden;
@@ -697,28 +698,35 @@ body.layout-mobile .lyric-line.active {
 
 body.layout-mobile .lyric-line.distance-1 {
   --line-scale: 0.97;
-  opacity: 0.48;
+  opacity: 0.54;
   filter: blur(1.2px);
   transform: translate3d(0, 0, 0) scale(var(--line-scale));
 }
 
 body.layout-mobile .lyric-line.distance-2 {
   --line-scale: 0.96;
-  opacity: 0.34;
-  filter: blur(2.2px);
+  opacity: 0.40;
+  filter: blur(2px);
   transform: translate3d(0, 0, 0) scale(var(--line-scale));
 }
 
 body.layout-mobile .lyric-line.distance-3 {
   --line-scale: 0.95;
-  opacity: 0.22;
-  filter: blur(3.2px);
+  opacity: 0.30;
+  filter: blur(2.8px);
   transform: translate3d(0, 0, 0) scale(var(--line-scale));
 }
 
 body.layout-mobile .lyric-line.distance-4 {
   --line-scale: 0.94;
-  opacity: 0.14;
+  opacity: 0.22;
+  filter: blur(3.4px);
+  transform: translate3d(0, 0, 0) scale(var(--line-scale));
+}
+
+body.layout-mobile .lyric-line.distance-5 {
+  --line-scale: 0.93;
+  opacity: 0.15;
   filter: blur(4px);
   transform: translate3d(0, 0, 0) scale(var(--line-scale));
 }

@@ -2213,21 +2213,32 @@ body.album-dark-active .mini-like-btn.liked {
   bottom: 96px;
   left: 50%;
   transform: translateX(-50%) translateY(24px);
+  width: max-content;
+  max-width: calc(100% - 48px);
   background: rgba(24, 28, 25, 0.95);
   color: #ffffff;
-  padding: 11px 22px;
+  padding: 10px 20px;
   border-radius: 999px;
-  font-size: 14.5px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  gap: 8px;
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
   border: 1px solid rgba(255, 255, 255, 0.14);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.22s ease, transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1);
   z-index: 9999;
+}
+
+#spotifyToastText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .spotify-toast.show {

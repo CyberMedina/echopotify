@@ -2006,6 +2006,12 @@ body:not(.theme-dark) .modal-action-chevron {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.devices-content-body::-webkit-scrollbar {
+  display: none;
 }
 
 /* Active Device Row (Monochrome Translucent Selection + White Radio Check) */
@@ -2086,7 +2092,7 @@ body:not(.theme-dark) .modal-action-chevron {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: rgba(255, 255, 255, 0.46);
-  margin: 14px 0 8px 6px;
+  margin: 16px 0 8px 2px;
 }
 
 /* iOS Inset Grouped List Container */
@@ -2100,20 +2106,13 @@ body:not(.theme-dark) .modal-action-chevron {
   max-height: 224px;
   overflow-y: auto;
   overflow-x: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   padding: 0;
 }
 
 .devices-other-list::-webkit-scrollbar {
-  width: 4px;
-}
-
-.devices-other-list::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.devices-other-list::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.16);
-  border-radius: 4px;
+  display: none;
 }
 
 /* Inactive Device Row inside iOS Grouped List */
@@ -2360,9 +2359,17 @@ body:not(.theme-dark) .devices-spinner {
 }
 
 .editorial-sheet-body {
-  padding: 2px 2px 6px 2px;
+  padding: 4px 0 24px 0;
   overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   -webkit-overflow-scrolling: touch;
+  -webkit-mask-image: linear-gradient(to bottom, #000000 0%, #000000 calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000000 0%, #000000 calc(100% - 24px), transparent 100%);
+}
+
+.editorial-sheet-body::-webkit-scrollbar {
+  display: none;
 }
 
 .editorial-sheet-text {

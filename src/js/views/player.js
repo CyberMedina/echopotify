@@ -1013,6 +1013,8 @@ function getLyricLineClass(idx, activeIdx) {
     if (idx === 0) return 'lyric-line distance-1';
     if (idx === 1) return 'lyric-line distance-2';
     if (idx === 2) return 'lyric-line distance-3';
+    if (idx === 3) return 'lyric-line distance-4';
+    if (idx === 4) return 'lyric-line distance-5';
     if (idx <= 9) return 'lyric-line distance-far';
     return 'lyric-line distance-far lyric-offscreen';
   }
@@ -1025,6 +1027,7 @@ function getLyricLineClass(idx, activeIdx) {
   if (diff === 2) return 'lyric-line distance-2';
   if (diff === 3) return 'lyric-line distance-3';
   if (diff === 4) return 'lyric-line distance-4';
+  if (diff === 5) return 'lyric-line distance-5';
   if (diff <= 7) return 'lyric-line distance-far';
   return 'lyric-line distance-far lyric-offscreen';
 }
