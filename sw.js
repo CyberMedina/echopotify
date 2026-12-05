@@ -50,10 +50,33 @@ self.addEventListener('fetch', (event) => {
     url.pathname.endsWith('/index.html');
 
   if (isHtmlNav) {
-    // Always fetch fresh HTML so app updates & cache-busted ?v= tags arrive immediately
-    const cacheMode = (url.searchParams.has('_') || url.searchParams.has('r')) ? 'no-store' : 'no-cache';
+    // OAuth callbacks or explicit cache-bust params must always go network-first
+    if (url.searchParams.has('code') || url.searchParams.has('error') || url.searchParams.has('_') || url.searchParams.has('r')) {
+      event.respondWith(
+        fetch(event.request, { cache: 'no-store' }).catch(() => fetch(event.request))
+      );
+      return;
+    }
+    // Stale-While-Revalidate for index.html -> instant ~20ms PWA boot (eliminates Chrome top loading bar)
+    // while silently updating cache in the background for the next launch
+    const cacheKey = new Request(url.origin + url.pathname);
     event.respondWith(
-      fetch(event.request, { cache: cacheMode }).catch(() => fetch(event.request))
+      caches.open(STATIC_CACHE).then(async (cache) => {
+        const cached = await cache.match(cacheKey);
+        const networkPromise = fetch(event.request, { cache: 'no-cache' })
+          .then((fresh) => {
+            if (fresh && fresh.ok && fresh.type === 'basic') {
+              cache.put(cacheKey, fresh.clone());
+            }
+            return fresh;
+          })
+          .catch(() => null);
+        if (cached) {
+          event.waitUntil(networkPromise);
+          return cached;
+        }
+        return (await networkPromise) || fetch(event.request);
+      })
     );
     return;
   }

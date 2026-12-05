@@ -40,8 +40,8 @@ body.layout-mobile.np-fully-open .echo-viewport {
   background: transparent;
 }
 
-/* Seamless top-edge blend matching installed PWA <meta name="theme-color"> across Home, Search, Library, Login & Album (Portrait & Phone Landscape) */
-@media (display-mode: standalone) {
+/* Seamless top-edge blend matching installed PWA <meta name="theme-color"> & camera cutout across Home, Search, Library, Login & Album */
+@media (display-mode: standalone), (display-mode: fullscreen) {
   body.layout-mobile .ambient-bg::after,
   body.phone-landscape .ambient-bg::after {
     content: '';
@@ -49,11 +49,11 @@ body.layout-mobile.np-fully-open .echo-viewport {
     top: 0;
     left: 0;
     right: 0;
-    height: calc(var(--safe-top, 0px) + 48px);
+    height: calc(var(--safe-top, 0px) + 44px);
     pointer-events: none;
     background: linear-gradient(
       to bottom,
-      var(--status-bar-color, #0f1217) 0%,
+      var(--status-bar-color, #111820) 0%,
       transparent 100%
     );
   }

@@ -138,7 +138,7 @@ function syncSystemBarsColor() {
   if (typeof getComputedStyle !== 'function') return;
   const isDark = document.body && document.body.classList.contains('theme-dark');
   const rootStyle = getComputedStyle(document.documentElement);
-  let topColor = isDark ? '#0f1217' : '#c4d4dd';
+  let topColor = isDark ? '#111820' : '#b9cbd6';
   let bottomColor = isDark ? '#0f1013' : '#e4d8c5';
 
   if (typeof state !== 'undefined' && state.isNowPlayingOpen) {
@@ -172,7 +172,7 @@ function syncSystemBarsColor() {
   }
   if (document.documentElement) {
     document.documentElement.style.setProperty('--status-bar-color', topColor);
-    document.documentElement.style.backgroundColor = bottomColor;
+    document.documentElement.style.backgroundColor = topColor;
   }
   if (document.body) {
     document.body.style.backgroundColor = bottomColor;
