@@ -10,13 +10,24 @@
   align-items: center;
   justify-content: center;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.24s ease;
+  transition: opacity 0.22s ease, visibility 0s linear 0.22s;
 }
 
 .spotify-modal-backdrop.open {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
+  transition: opacity 0.22s ease, visibility 0s linear 0s;
+}
+
+/* Zero GPU backdrop-filter cost while any modal/sheet is closed */
+.spotify-modal-backdrop:not(.open),
+.spotify-modal-backdrop:not(.open) .spotify-modal-card,
+.spotify-modal-backdrop:not(.open) .devices-flyout-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .spotify-modal-card {
@@ -1616,6 +1627,131 @@ body:not(.theme-dark) .modal-action-chevron {
   color: #f1f5f9;
 }
 
+/* Integrated Performance Profiler & A/B Bottleneck Evaluator */
+.debug-log-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.debug-perf-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 11.5px;
+  color: #e2e8f0;
+  max-height: 320px;
+}
+
+.perf-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.perf-stat {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 8px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.perf-k {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+}
+
+.perf-stat strong {
+  font-size: 13px;
+  color: #ffffff;
+}
+
+.perf-stat small {
+  font-size: 10px;
+  font-weight: 500;
+  color: #94a3b8;
+}
+
+.perf-meta-line {
+  font-size: 10.5px;
+  color: #cbd5e1;
+  line-height: 1.4;
+}
+
+.perf-meta-line b {
+  color: #ffffff;
+}
+
+.perf-controls-bar,
+.perf-ab-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.perf-ab-label {
+  font-size: 10.5px;
+  color: #94a3b8;
+  min-width: 44px;
+}
+
+.perf-btn-primary {
+  background: rgba(30, 215, 96, 0.24);
+  border-color: rgba(74, 222, 128, 0.55);
+  color: #86efac;
+}
+
+.perf-bench-status {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.14);
+  color: #bae6fd;
+  font-size: 11px;
+}
+
+.perf-bench-summary {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(30, 215, 96, 0.14);
+  border: 1px solid rgba(74, 222, 128, 0.28);
+  color: #dcfce7;
+  font-size: 11px;
+  margin-bottom: 6px;
+}
+
+.perf-bench-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.perf-bench-table th,
+.perf-bench-table td {
+  text-align: left;
+  padding: 4px 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.perf-bench-table th {
+  color: #94a3b8;
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.perf-row-culprit td {
+  background: rgba(250, 204, 21, 0.12);
+  color: #fef08a;
+}
+
 /* ==========================================================================
    SPOTIFY CONNECT: AUDIO OUTPUT FLYOUT MODAL & SELECTOR PILL
    ========================================================================== */
@@ -1736,20 +1872,25 @@ body:not(.theme-dark) .modal-action-chevron {
   inset: 0;
   z-index: 9999;
   background: rgba(0, 0, 0, 0.34);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0.22s;
 }
 
 .devices-backdrop.open {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0s;
 }
 
 /* Neutral Frosted Glass AirPlay Popover Card */

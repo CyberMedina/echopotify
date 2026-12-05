@@ -519,6 +519,12 @@ async function loadAllRealSpotifyData() {
   });
 
   if (dynamicHomeModel) {
+    // Pre-decode newly arrived above-the-fold Home covers BEFORE swapping DOM so cache -> live refresh has ZERO image pops
+    const qaGrid = document.getElementById('homeQuickAccessGrid');
+    const isReplacingCachedHome = Boolean(qaGrid && qaGrid.dataset.sig);
+    if (isReplacingCachedHome && typeof decodeImageInBackground === 'function') {
+      await predecodeHomeModelCovers(dynamicHomeModel, 420);
+    }
     renderHomeFromModel(dynamicHomeModel);
   } else {
     renderHome(jumpCards, recentCards, madeForYouBanners, topArtistsCards, savedAlbumsCards);
@@ -828,6 +834,40 @@ function renderCardRail(gridEl, items, opts = {}) {
     `;
   }).join('');
   hydrateImages(gridEl);
+}
+
+async function predecodeHomeModelCovers(model, timeoutMs = 420) {
+  if (!model || typeof decodeImageInBackground !== 'function') return;
+  const urls = new Set();
+  const collect = (u) => {
+    if (!u || typeof u !== 'string' || u.startsWith('data:')) return;
+    if (typeof decodedImageUrls !== 'undefined' && decodedImageUrls.has(u)) return;
+    urls.add(u);
+  };
+
+  (Array.isArray(model.quickAccess) ? model.quickAccess.slice(0, 6) : []).forEach((q) => collect(q && q.cover));
+  (Array.isArray(model.mixes) ? model.mixes.slice(0, 4) : []).forEach((m) => {
+    if (!m) return;
+    if (Array.isArray(m.collageCovers) && m.collageCovers.length >= 4) {
+      m.collageCovers.slice(0, 4).forEach(collect);
+    } else {
+      collect(m.cover);
+    }
+  });
+  (Array.isArray(model.quickPicks) ? model.quickPicks.slice(0, 8) : []).forEach((t) => collect(t && (t.thumb || t.cover)));
+  (Array.isArray(model.recentlyPlayed) ? model.recentlyPlayed.slice(0, 4) : []).forEach((r) => collect(r && r.cover));
+
+  const pending = Array.from(urls);
+  if (pending.length === 0) return;
+
+  const t0 = performance.now();
+  await Promise.race([
+    Promise.allSettled(pending.map((u) => decodeImageInBackground(u))),
+    new Promise((resolve) => setTimeout(resolve, timeoutMs))
+  ]);
+  if (typeof uiLog === 'function') {
+    uiLog('HOME', `Pre-decodificadas ${pending.length} portadas nuevas en ${Math.round(performance.now() - t0)}ms (0 pops)`);
+  }
 }
 
 function renderHomeFromModel(model) {

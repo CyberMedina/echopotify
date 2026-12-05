@@ -426,6 +426,99 @@ function transitionTrackMetadataUI(newTitle, newArtist, thumbUrl, animateSwap) {
   });
 }
 
+// Zero-GPU-Lag 128x128 Pre-Blurred Mobile Apple Music Liquid Mesh Texture Cache
+// Matches prod `blur(26px) saturate(195%) brightness(0.68)` mathematically ONCE per track
+// with full DOM reuse + `?cors=1` cache-bypass retry (same pipeline as color.js).
+const preblurredMeshCache = new Map();
+let lastMeshTextureUrl = '';
+
+function bakeMeshCanvasFromImage(imgEl) {
+  const size = 128;
+  const cOut = document.createElement('canvas');
+  cOut.width = size;
+  cOut.height = size;
+  const ctxO = cOut.getContext('2d');
+  ctxO.imageSmoothingEnabled = true;
+  ctxO.imageSmoothingQuality = 'high';
+
+  if ('filter' in ctxO) {
+    // 9px on 128px (~7% width) matches prod 26px on 431px with rich Apple Music color depth
+    ctxO.filter = 'blur(9px) saturate(205%) brightness(0.74)';
+    ctxO.drawImage(imgEl, -18, -18, size + 36, size + 36);
+    ctxO.filter = 'none';
+  } else {
+    const cSmall = document.createElement('canvas');
+    cSmall.width = 12;
+    cSmall.height = 12;
+    const ctxS = cSmall.getContext('2d');
+    ctxS.imageSmoothingEnabled = true;
+    ctxS.imageSmoothingQuality = 'high';
+    ctxS.drawImage(imgEl, 0, 0, 12, 12);
+    ctxO.drawImage(cSmall, -12, -12, size + 24, size + 24);
+  }
+  return cOut.toDataURL('image/jpeg', 0.85);
+}
+
+function updatePreblurredMeshTexture(meshBgEl, sourceUrl) {
+  if (!meshBgEl || !sourceUrl) return;
+  const cleanUrl = String(sourceUrl);
+  lastMeshTextureUrl = cleanUrl;
+
+  if (preblurredMeshCache.has(cleanUrl)) {
+    meshBgEl.style.setProperty('--np-cover-url', `url("${preblurredMeshCache.get(cleanUrl)}")`);
+    return;
+  }
+
+  // 1. Instant 0ms synchronous bake if already decoded with CORS in DOM
+  if (document.images) {
+    for (let i = 0; i < document.images.length; i++) {
+      const domImg = document.images[i];
+      if (domImg && domImg.complete && domImg.naturalWidth > 0 && domImg.src === cleanUrl) {
+        try {
+          const dataUrl = bakeMeshCanvasFromImage(domImg);
+          if (preblurredMeshCache.size > 24) preblurredMeshCache.delete(preblurredMeshCache.keys().next().value);
+          preblurredMeshCache.set(cleanUrl, dataUrl);
+          meshBgEl.style.setProperty('--np-cover-url', `url("${dataUrl}")`);
+          return;
+        } catch (e) {
+          // Non-CORS cached image -> fall through to async ?cors=1 bypass
+        }
+      }
+    }
+  }
+
+  // 2. Async load with automatic ?cors=1 retry (prevents non-CORS disk cache from blanking the mesh!)
+  function loadMeshImg(targetSrc, isRetry) {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.decoding = 'async';
+    img.onload = () => {
+      try {
+        const dataUrl = bakeMeshCanvasFromImage(img);
+        if (preblurredMeshCache.size > 24) preblurredMeshCache.delete(preblurredMeshCache.keys().next().value);
+        preblurredMeshCache.set(cleanUrl, dataUrl);
+        if (lastMeshTextureUrl === cleanUrl) {
+          meshBgEl.style.setProperty('--np-cover-url', `url("${dataUrl}")`);
+        }
+      } catch (err) {
+        if (!isRetry) {
+          const sep = cleanUrl.includes('?') ? '&' : '?';
+          loadMeshImg(`${cleanUrl}${sep}cors=1`, true);
+        }
+      }
+    };
+    img.onerror = () => {
+      if (!isRetry) {
+        const sep = cleanUrl.includes('?') ? '&' : '?';
+        loadMeshImg(`${cleanUrl}${sep}cors=1`, true);
+      }
+    };
+    img.src = targetSrc;
+  }
+
+  loadMeshImg(cleanUrl, false);
+}
+
 function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = 'user') {
   const artistsList = parseArtistsList(trackObj);
   const artistName = artistsList.map(a => a.name).join(', ') || (trackObj.artist || 'Spotify');
@@ -544,9 +637,9 @@ function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = '
   state.playingThumb = thumbUrl;
   state.durationSec = durationSec;
   const meshBgEl = document.getElementById('npMeshBg');
-  if (meshBgEl && (thumbUrl || coverUrl)) {
-    const safeMeshUrl = String(thumbUrl || coverUrl).replace(/"/g, '\\"');
-    meshBgEl.style.setProperty('--np-cover-url', `url("${safeMeshUrl}")`);
+  const meshSourceUrl = thumbUrl || coverUrl;
+  if (meshBgEl && meshSourceUrl) {
+    updatePreblurredMeshTexture(meshBgEl, meshSourceUrl);
   }
   state.playingTrackHasRealDuration = hasRealDuration;
 

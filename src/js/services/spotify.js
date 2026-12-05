@@ -477,11 +477,15 @@ function initWebPlayer() {
 
 // Always route playback to the local librespot receiver ("Echo Show 8") when available
 let webPlayerAudioActivated = false;
-function activateWebPlayerAudio() {
+let webPlayerResumeStale = false;
+let lastAppHiddenAt = 0;
+
+function activateWebPlayerAudio(force = false) {
   if (!webPlayer && window.Spotify && spotifyAuth.accessToken) {
     initWebPlayer();
   }
   if (!webPlayer || typeof webPlayer.activateElement !== 'function') return false;
+  if (!force && webPlayerAudioActivated && !webPlayerResumeStale) return true;
   try {
     const res = webPlayer.activateElement();
     if (res && typeof res.then === 'function') {
@@ -501,14 +505,97 @@ function activateWebPlayerAudio() {
   }
 }
 
+function triggerNativeHaptic(pattern = 8) {
+  try {
+    if (
+      typeof navigator !== 'undefined' &&
+      typeof navigator.vibrate === 'function' &&
+      document.body &&
+      document.body.classList.contains('layout-mobile')
+    ) {
+      navigator.vibrate(pattern);
+    }
+  } catch (e) { }
+}
+
+async function handleAppForegroundResume(triggerSource = 'visibility') {
+  const awayMs = lastAppHiddenAt > 0 ? Math.max(0, Date.now() - lastAppHiddenAt) : 0;
+  lastAppHiddenAt = 0;
+
+  // Android suspends EME/AudioContext while backgrounded -> force re-activation on next gesture/play
+  webPlayerAudioActivated = false;
+  webPlayerResumeStale = true;
+
+  if (typeof uiLog === 'function' && awayMs >= 1000) {
+    uiLog('RESUME', `Regreso a primer plano (${triggerSource}, ausente ${Math.round(awayMs / 1000)}s)`);
+  }
+
+  // 1. Android freezes setInterval while suspended: proactively refresh token if >35 min elapsed
+  if (
+    spotifyAuth.refreshToken &&
+    spotifyAuth.clientId &&
+    (lastTokenRefreshAt === 0 || (Date.now() - lastTokenRefreshAt) > 35 * 60 * 1000)
+  ) {
+    await refreshSpotifyAccessToken().catch(() => false);
+  }
+
+  // 2. Verify local Spotify Web Playback SDK health & reconnect silently if Android killed its socket
+  const hasNativeBridge = (typeof bridge !== 'undefined' && Boolean(bridge));
+  if (spotifyAuth.accessToken && window.Spotify && !hasNativeBridge) {
+    if (!webPlayer) {
+      initWebPlayer();
+    } else if (!webPlayerDeviceId && typeof webPlayer.connect === 'function') {
+      try { webPlayer.connect(); } catch (e) { }
+    } else if (awayMs >= 5000 && typeof webPlayer.getCurrentState === 'function') {
+      try {
+        const sdkAlive = await Promise.race([
+          webPlayer.getCurrentState(),
+          new Promise((r) => setTimeout(() => r('__timeout__'), 1600))
+        ]);
+        if (sdkAlive === '__timeout__' && typeof webPlayer.connect === 'function') {
+          if (typeof uiLog === 'function') uiLog('RESUME', 'SDK sin respuesta tras sleep -> reconectando');
+          webPlayer.connect();
+        }
+      } catch (e) { }
+    }
+  }
+
+  // 3. Immediately sync live playback state/position so UI & scrubber snap to reality
+  if (spotifyAuth.accessToken && typeof pollSpotifyCurrentPlayback === 'function') {
+    pollSpotifyCurrentPlayback();
+  }
+}
+
 if (typeof document !== 'undefined') {
   const onUserGesture = () => {
-    if (!webPlayerAudioActivated) {
-      activateWebPlayerAudio();
+    if (!webPlayerAudioActivated || webPlayerResumeStale) {
+      activateWebPlayerAudio(true);
     }
   };
   document.addEventListener('pointerdown', onUserGesture, { capture: true, passive: true });
   document.addEventListener('keydown', onUserGesture, { capture: true, passive: true });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      lastAppHiddenAt = Date.now();
+    } else {
+      handleAppForegroundResume('visibility');
+    }
+  });
+
+  window.addEventListener('pagehide', () => {
+    lastAppHiddenAt = Date.now();
+  });
+
+  window.addEventListener('pageshow', (e) => {
+    if (e && e.persisted) {
+      handleAppForegroundResume('bfcache');
+    }
+  });
+
+  window.addEventListener('online', () => {
+    handleAppForegroundResume('online');
+  });
 }
 
 async function findEngineDeviceId() {

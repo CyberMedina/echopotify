@@ -18,6 +18,7 @@ const hasAuth = !!(spotifyAuth.refreshToken || spotifyAuth.accessToken);
 if (!hasAuth) {
   // Si no está autenticado, pantalla de aterrizaje / login limpia
   switchScreen('login');
+  if (typeof window.dismissAppBootVeil === 'function') window.dismissAppBootVeil('login');
 } else if (cachedHome && cachedHome.model) {
   // Instant Cache Render (v8): popular UI completa en 0ms sin parpadeos mientras refresca en paralelo
   switchScreen('home');
@@ -41,10 +42,12 @@ if (!hasAuth) {
     renderHomeFromModel(cachedHome.model);
   }
   renderSearch(cachedHome.recentCards || (cachedHome.model && cachedHome.model.recentTracks) || []);
+  if (typeof window.dismissAppBootVeil === 'function') window.dismissAppBootVeil('cached_home');
 } else {
   // Autenticado pero sin caché v8 aún: Home limpio con Skeletons shimmer en todas las secciones hasta que cargue todo
   switchScreen('home');
   renderInitialSkeletons();
+  if (typeof window.dismissAppBootVeil === 'function') window.dismissAppBootVeil('skeleton_home');
 }
 
 async function initAlexaSDK() {
@@ -148,6 +151,7 @@ let fpsMaxFrameMs = 0;
 const fpsReadoutSpan = document.querySelector('#debugLogToggleBtn > span');
 
 function tick(now) {
+  const tickStart = performance.now();
   const rawFrameMs = Math.max(0, now - lastTick);
   const dt = Math.min(0.1, rawFrameMs / 1000);
   lastTick = now;
@@ -190,6 +194,10 @@ function tick(now) {
       lastUiSync = now;
       updateScrubberAndLyricsUI(false);
     }
+  }
+
+  if (typeof PerfProfiler !== 'undefined' && typeof PerfProfiler.recordFrame === 'function') {
+    PerfProfiler.recordFrame(rawFrameMs, performance.now() - tickStart);
   }
   requestAnimationFrame(tick);
 }

@@ -1,0 +1,1115 @@
+/* ==========================================================================
+   LIQUID GLASS DESIGN SYSTEM (Apple iOS 26 / macOS Tahoe Optical Material)
+   ==========================================================================
+   Complete 3-Tier Optical Hierarchy (Fidelity + Locked 60 FPS):
+     - Level A (Floating Chrome — Real Snell Refraction):
+       Fixed navigation & floating controls (3–6 visible at once). Uses
+       Snell's-law SVG convex-bezel refraction (`url(#lg-refract-*)`) on
+       capable Chromium engines, crisp frosted CSS fallback on Safari/Firefox,
+       and lightweight blur on Echo Show Silk (`body.lg-perf-lite`).
+     - Level B (Interactive Specular Controls — Pure CSS, 0% Scroll Lag):
+       Chips, filter pills, circular play/action buttons, modal controls.
+       Uses translucent optical gradients, 135deg masked specular bevel rims,
+       and multi-layer caustic inner shadows with ZERO SVG displacement so
+       scrolling stays locked at 60 FPS.
+     - Level C (Content Layer — Unmodified):
+       Music cards, mixes, album grids, tracklists, and lyrics remain crisp
+       content passing underneath the floating Liquid Glass plane.
+
+   Reusable Utility Classes:
+     .lg-surface      Base adaptive glass material
+     .lg-pill         Capsule/pill geometry (docks, bars, toasts, chips)
+     .lg-fab          Circular convex lens (floating action & icon buttons)
+     .lg-card         Rounded-rectangle glass container (cards, sheets)
+     .lg-bar          Translucent glass input bar
+     .lg-droplet      Raised inner glass pill for active tab/segment states
+     .lg-interactive  Spring-physics press & hover response
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. ADAPTIVE OPTICAL TOKENS (Light, Dark, Immersive Album & Artist Modes)
+   -------------------------------------------------------------------------- */
+:root {
+  /* Light Atmospheric Glass Tokens */
+  --lg-tint: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.56) 0%,
+    rgba(250, 248, 245, 0.34) 52%,
+    rgba(255, 255, 255, 0.44) 100%
+  );
+  --lg-tint-strong: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.70) 0%,
+    rgba(250, 247, 243, 0.48) 55%,
+    rgba(255, 255, 255, 0.60) 100%
+  );
+  --lg-tint-subtle: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.46) 0%,
+    rgba(255, 255, 255, 0.24) 100%
+  );
+  --lg-tint-chip: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.60) 0%,
+    rgba(255, 255, 255, 0.34) 100%
+  );
+  --lg-tint-chip-hover: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.80) 0%,
+    rgba(255, 255, 255, 0.54) 100%
+  );
+  --lg-tint-droplet: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 255, 255, 0.70) 100%
+  );
+
+  /* Specular Rim Gradients (135deg directional light: bright top-left + bounce bottom-right) */
+  --lg-rim-gradient: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(255, 255, 255, 0.52) 22%,
+    rgba(255, 255, 255, 0.14) 50%,
+    rgba(255, 255, 255, 0.38) 78%,
+    rgba(255, 255, 255, 0.86) 100%
+  );
+  --lg-rim-soft: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(255, 255, 255, 0.34) 28%,
+    rgba(255, 255, 255, 0.08) 54%,
+    rgba(255, 255, 255, 0.52) 100%
+  );
+  --lg-rim-width: 1.25px;
+  --lg-rim-width-soft: 1px;
+
+  /* Optical Caustic Depth & Ambient Elevation Shadows (3-layer fast Skia raster) */
+  --lg-shadow:
+    0 14px 32px rgba(15, 20, 28, 0.14),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.84),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.26);
+
+  --lg-shadow-fab:
+    0 12px 26px rgba(15, 20, 28, 0.15),
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.90),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.28);
+
+  --lg-shadow-chip:
+    0 4px 12px rgba(15, 20, 28, 0.07),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.82);
+
+  --lg-shadow-droplet:
+    0 3px 10px rgba(15, 20, 28, 0.10),
+    inset 0 1.25px 0.5px rgba(255, 255, 255, 0.96);
+
+  /* Backdrop Filter Tokens (2-stage GPU fast-path: single fused Skia blur+color pass) */
+  --lg-blur: 18px;
+  --lg-blur-refract: 6px;
+  --lg-blur-lite: 11px;
+  --lg-sat: 185%;
+
+  --lg-bf-pill: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  --lg-bf-fab: blur(16px) saturate(var(--lg-sat));
+  --lg-bf-card: blur(20px) saturate(var(--lg-sat));
+  --lg-bf-bar: blur(14px) saturate(var(--lg-sat));
+
+  /* Hero floating lenses (Dock, Mini-Player, Detail FABs) — eligible for SVG Snell refraction */
+  --lg-bf-hero-pill: var(--lg-bf-pill);
+  --lg-bf-hero-fab: var(--lg-bf-fab);
+
+  /* Spring curve matching Apple Liquid Glass tactile elasticity */
+  --lg-spring: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Dark Mode & Immersive Dark Surfaces */
+body.theme-dark,
+body.album-dark-active,
+body.artist-view-active {
+  --lg-tint: linear-gradient(
+    165deg,
+    rgba(42, 46, 56, 0.48) 0%,
+    rgba(20, 23, 30, 0.36) 52%,
+    rgba(32, 36, 46, 0.42) 100%
+  );
+  --lg-tint-strong: linear-gradient(
+    165deg,
+    rgba(40, 44, 54, 0.62) 0%,
+    rgba(18, 21, 28, 0.50) 55%,
+    rgba(28, 32, 40, 0.56) 100%
+  );
+  --lg-tint-subtle: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.06) 100%
+  );
+  --lg-tint-chip: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.13) 0%,
+    rgba(255, 255, 255, 0.05) 100%
+  );
+  --lg-tint-chip-hover: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.10) 100%
+  );
+  --lg-tint-droplet: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.25) 0%,
+    rgba(255, 255, 255, 0.13) 100%
+  );
+
+  --lg-rim-gradient: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.48) 0%,
+    rgba(255, 255, 255, 0.16) 24%,
+    rgba(255, 255, 255, 0.04) 50%,
+    rgba(255, 255, 255, 0.12) 76%,
+    rgba(255, 255, 255, 0.36) 100%
+  );
+  --lg-rim-soft: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.36) 0%,
+    rgba(255, 255, 255, 0.11) 28%,
+    rgba(255, 255, 255, 0.03) 54%,
+    rgba(255, 255, 255, 0.24) 100%
+  );
+
+  --lg-shadow:
+    0 16px 38px rgba(0, 0, 0, 0.44),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.28),
+    inset 0 -1px 1.5px rgba(255, 255, 255, 0.08);
+
+  --lg-shadow-fab:
+    0 14px 32px rgba(0, 0, 0, 0.46),
+    inset 0 1px 1px rgba(255, 255, 255, 0.30),
+    inset 0 -1px 1.5px rgba(255, 255, 255, 0.08);
+
+  --lg-shadow-chip:
+    0 5px 14px rgba(0, 0, 0, 0.24),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.22);
+
+  --lg-shadow-droplet:
+    0 4px 12px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.38);
+}
+
+/* Light Album Immersion override (wins over theme-dark when viewing a bright album) */
+body.album-light-active {
+  --lg-tint: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.60) 0%,
+    rgba(252, 250, 246, 0.40) 52%,
+    rgba(255, 255, 255, 0.48) 100%
+  );
+  --lg-tint-strong: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.74) 0%,
+    rgba(252, 250, 246, 0.54) 55%,
+    rgba(255, 255, 255, 0.64) 100%
+  );
+  --lg-tint-chip: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.62) 0%,
+    rgba(255, 255, 255, 0.36) 100%
+  );
+  --lg-tint-chip-hover: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.82) 0%,
+    rgba(255, 255, 255, 0.56) 100%
+  );
+  --lg-rim-gradient: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.98) 0%,
+    rgba(255, 255, 255, 0.56) 24%,
+    rgba(255, 255, 255, 0.16) 50%,
+    rgba(255, 255, 255, 0.42) 78%,
+    rgba(255, 255, 255, 0.88) 100%
+  );
+  --lg-rim-soft: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 255, 255, 0.38) 28%,
+    rgba(255, 255, 255, 0.10) 54%,
+    rgba(255, 255, 255, 0.56) 100%
+  );
+  --lg-shadow:
+    0 14px 32px rgba(15, 20, 28, 0.13),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.88),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.30);
+  --lg-shadow-fab:
+    0 12px 26px rgba(15, 20, 28, 0.14),
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.92),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.30);
+  --lg-shadow-chip:
+    0 4px 12px rgba(15, 20, 28, 0.08),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.86);
+}
+
+/* Tier 2: Chromium Snell's-law refraction ONLY on hero chrome over scrolling artwork
+   (Now Playing & static header buttons stay on 60 FPS native GPU fast-path blur!) */
+body.lg-refraction-on {
+  --lg-bf-hero-pill: blur(var(--lg-blur-refract)) url(#lg-refract-pill) saturate(180%);
+  --lg-bf-hero-fab: blur(5px) url(#lg-refract-circle) saturate(180%);
+}
+
+/* Lite Performance Tier (Echo Show Silk / low-memory / reduced motion) */
+body.lg-perf-lite {
+  --lg-bf-pill: blur(var(--lg-blur-lite)) saturate(170%);
+  --lg-bf-fab: blur(var(--lg-blur-lite)) saturate(170%);
+  --lg-bf-card: blur(var(--lg-blur-lite)) saturate(170%);
+  --lg-bf-bar: blur(var(--lg-blur-lite)) saturate(165%);
+  --lg-bf-hero-pill: var(--lg-bf-pill);
+  --lg-bf-hero-fab: var(--lg-bf-fab);
+}
+
+/* --------------------------------------------------------------------------
+   2. REUSABLE LIQUID GLASS COMPONENT CLASSES
+   -------------------------------------------------------------------------- */
+.lg-surface,
+.lg-pill,
+.lg-fab,
+.lg-card,
+.lg-bar {
+  position: relative;
+  isolation: isolate;
+  background: var(--lg-tint);
+  border: 1px solid transparent;
+  box-shadow: var(--lg-shadow);
+  backdrop-filter: var(--lg-bf-pill);
+  -webkit-backdrop-filter: var(--lg-bf-pill);
+}
+
+.lg-surface::before,
+.lg-pill::before,
+.lg-fab::before,
+.lg-card::before,
+.lg-bar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: var(--lg-rim-width);
+  background: var(--lg-rim-gradient);
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.lg-pill { border-radius: 999px; }
+
+.lg-fab {
+  border-radius: 50%;
+  box-shadow: var(--lg-shadow-fab);
+  backdrop-filter: var(--lg-bf-fab);
+  -webkit-backdrop-filter: var(--lg-bf-fab);
+}
+
+.lg-card {
+  border-radius: 22px;
+  background: var(--lg-tint-strong);
+  backdrop-filter: var(--lg-bf-card);
+  -webkit-backdrop-filter: var(--lg-bf-card);
+}
+
+.lg-bar {
+  border-radius: 999px;
+  background: var(--lg-tint-subtle);
+  backdrop-filter: var(--lg-bf-bar);
+  -webkit-backdrop-filter: var(--lg-bf-bar);
+}
+
+.lg-droplet {
+  background: var(--lg-tint-droplet);
+  box-shadow: var(--lg-shadow-droplet);
+  border-radius: 999px;
+}
+
+.lg-interactive {
+  transition:
+    transform 0.22s var(--lg-spring),
+    box-shadow 0.22s var(--lg-spring),
+    background 0.22s ease;
+}
+
+.lg-interactive:active {
+  transform: scale(0.95);
+}
+
+/* --------------------------------------------------------------------------
+   3. SHARED MASKED SPECULAR BEVEL RIMS (Zero Pseudo-Element Collisions)
+   -------------------------------------------------------------------------- */
+
+/* Primary Rim (1.25px — Level A floating lenses & chrome) */
+.bottom-dock::before,
+.mini-player-v1::before,
+.mobile-detail-fab::before,
+.profile-btn::before,
+.album-back-btn::before,
+.artist-nav-btn::before,
+.lib-icon-btn::before,
+.lib-sort-pill::before,
+.segmented-control::before,
+.search-bar-wrap::before,
+.spotify-toast::before,
+.album-timeline-pill::before,
+body:not(.layout-mobile) .np-dock-controls::before,
+.np-circle-btn::before,
+.landing-card-glass::before,
+body:not(.layout-mobile) .devices-flyout-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: var(--lg-rim-width);
+  background: var(--lg-rim-gradient);
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Soft Specular Rim (1px — Level B interactive chips, play circles & modal controls) */
+.home-filter-pill::before,
+.search-filter-pill::before,
+.recent-chip::before,
+.quick-tile-play::before,
+.banner-play-btn::before,
+.quick-pick-play-icon::before,
+.btn-circle-action::before,
+.btn-artist-circle::before,
+.artist-verified-pill::before,
+.artist-more-tracks-btn::before,
+.album-editorial-more::before,
+.search-clear-btn::before,
+.np-queue-shuffle-btn::before,
+.np-queue-see-all::before,
+.modal-close-btn::before,
+.devices-flyout-close::before,
+.theme-segmented-control::before,
+.modal-action-card-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: var(--lg-rim-width-soft);
+  background: var(--lg-rim-soft);
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* --------------------------------------------------------------------------
+   4. LEVEL A — FLOATING CHROME (Real Snell Refraction on Capable Chromium)
+   -------------------------------------------------------------------------- */
+
+/* 4A. Bottom Navigation Pill Dock */
+.bottom-dock,
+body.theme-dark .bottom-dock,
+body.album-dark-active .bottom-dock,
+body.album-light-active .bottom-dock,
+body.layout-mobile .bottom-dock,
+body.layout-mobile.theme-dark .bottom-dock {
+  isolation: isolate;
+  background: var(--lg-tint);
+  border-color: transparent;
+  box-shadow: var(--lg-shadow);
+  backdrop-filter: var(--lg-bf-hero-pill);
+  -webkit-backdrop-filter: var(--lg-bf-hero-pill);
+}
+
+.dock-tab {
+  position: relative;
+  transition:
+    color 0.18s ease,
+    transform 0.2s var(--lg-spring),
+    background 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.dock-tab.active,
+body.theme-dark .dock-tab.active,
+body.album-dark-active .dock-tab.active {
+  background: var(--lg-tint-droplet);
+  box-shadow: var(--lg-shadow-droplet);
+}
+
+/* 4B. Floating Mini-Player — Calibrated to match Dock's crystal clarity & refraction */
+.mini-player-v1,
+body.theme-dark .mini-player-v1,
+body.album-dark-active .mini-player-v1,
+body.album-light-active .mini-player-v1,
+body:not(.layout-mobile).artist-view-active .mini-player-v1,
+body.layout-mobile .mini-player-v1,
+body.layout-mobile.theme-dark .mini-player-v1,
+body.layout-mobile.album-dark-active .mini-player-v1,
+body.layout-mobile.album-light-active .mini-player-v1,
+body.layout-mobile.artist-view-active .mini-player-v1 {
+  isolation: isolate;
+  background: var(--lg-tint);
+  border-color: transparent;
+  box-shadow: var(--lg-shadow);
+  backdrop-filter: var(--lg-bf-hero-pill);
+  -webkit-backdrop-filter: var(--lg-bf-hero-pill);
+}
+
+body.theme-dark .mini-player-title,
+body.album-dark-active .mini-player-title,
+body.artist-view-active .mini-player-title {
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.32);
+}
+
+.mini-player-v1:hover {
+  box-shadow:
+    0 18px 42px rgba(15, 20, 28, 0.18),
+    0 4px 12px rgba(15, 20, 28, 0.08),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.88),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.28),
+    inset 0 0 18px rgba(255, 255, 255, 0.24);
+}
+
+body.theme-dark .mini-player-v1:hover,
+body.album-dark-active .mini-player-v1:hover,
+body.artist-view-active .mini-player-v1:hover {
+  box-shadow:
+    0 20px 48px rgba(0, 0, 0, 0.52),
+    0 4px 14px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.34),
+    inset 0 -1px 1.5px rgba(255, 255, 255, 0.10),
+    inset 0 0 20px rgba(255, 255, 255, 0.07);
+}
+
+/* 4C. Floating Circular Detail FABs (Home & Search on Album/Artist views) */
+body.layout-mobile.album-view-active .mobile-detail-fab,
+body.layout-mobile.artist-view-active .mobile-detail-fab,
+body.layout-mobile.theme-dark.album-view-active:not(.album-light-active) .mobile-detail-fab,
+body.layout-mobile.album-dark-active .mobile-detail-fab,
+body:not(.layout-mobile).album-view-active .mobile-detail-fab,
+body:not(.layout-mobile).artist-view-active .mobile-detail-fab,
+body:not(.layout-mobile).theme-dark.album-view-active:not(.album-light-active) .mobile-detail-fab,
+body:not(.layout-mobile).album-dark-active .mobile-detail-fab {
+  isolation: isolate;
+  background: var(--lg-tint);
+  border-color: transparent;
+  box-shadow: var(--lg-shadow-fab);
+  backdrop-filter: var(--lg-bf-hero-fab);
+  -webkit-backdrop-filter: var(--lg-bf-hero-fab);
+}
+
+/* 4D. Floating Circular Navigation Lenses (Profile, Back, Artist Top Nav, Library Search) */
+.profile-btn,
+.lib-icon-btn,
+body.theme-dark .lib-icon-btn {
+  position: relative;
+  isolation: isolate;
+  background: var(--lg-tint);
+  border-color: transparent;
+  box-shadow: var(--lg-shadow-fab);
+  backdrop-filter: var(--lg-bf-fab);
+  -webkit-backdrop-filter: var(--lg-bf-fab);
+  transition: transform 0.2s var(--lg-spring), background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.lib-icon-btn:hover,
+body.theme-dark .lib-icon-btn:hover {
+  background: var(--lg-tint-chip-hover);
+  transform: scale(1.04);
+}
+
+.album-back-btn,
+.artist-nav-btn,
+body.layout-mobile .artist-nav-btn {
+  position: relative;
+  isolation: isolate;
+  background: var(--lg-tint);
+  border-color: transparent;
+  box-shadow: var(--lg-shadow-fab);
+  backdrop-filter: var(--lg-bf-fab);
+  -webkit-backdrop-filter: var(--lg-bf-fab);
+  transition: transform 0.2s var(--lg-spring), background 0.2s ease;
+}
+
+.artist-nav-btn:hover {
+  background: var(--lg-tint-chip-hover);
+}
+
+/* 4E. Library Toolbar Controls (Segmented Control + Sort Pill) */
+.segmented-control,
+body.theme-dark .segmented-control {
+  position: relative;
+  isolation: isolate;
+  background: var(--lg-tint-subtle);
+  border-color: transparent;
+  box-shadow:
+    0 6px 20px rgba(0, 0, 0, 0.08),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.45),
+    inset 0 0 10px rgba(255, 255, 255, 0.08);
+  backdrop-filter: var(--lg-bf-bar);
+  -webkit-backdrop-filter: var(--lg-bf-bar);
+}
+
+.seg-btn {
+  transition: color 0.18s ease, background 0.2s ease, box-shadow 0.2s ease, transform 0.18s var(--lg-spring);
+}
+
+.seg-btn.active,
+body.theme-dark .seg-btn.active {
+  background: var(--lg-tint-droplet);
+  box-shadow: var(--lg-shadow-droplet);
+}
+
+.lib-sort-pill,
+body.theme-dark .lib-sort-pill,
+body.layout-mobile .lib-sort-pill {
+  position: relative;
+  isolation: isolate;
+  background: var(--lg-tint);
+  border-color: transparent;
+  box-shadow: var(--lg-shadow-chip);
+  backdrop-filter: var(--lg-bf-bar);
+  -webkit-backdrop-filter: var(--lg-bf-bar);
+  transition: transform 0.2s var(--lg-spring), background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.lib-sort-pill:hover,
+body.theme-dark .lib-sort-pill:hover {
+  background: var(--lg-tint-chip-hover);
+}
+
+.lib-sort-pill:active {
+  transform: scale(0.96);
+}
+
+/* 4F. Search Bar Pill */
+.search-bar-wrap,
+body.theme-dark .search-bar-wrap {
+  isolation: isolate;
+  background: var(--lg-tint);
+  border-color: transparent;
+  box-shadow: var(--lg-shadow);
+  backdrop-filter: var(--lg-bf-bar);
+  -webkit-backdrop-filter: var(--lg-bf-bar);
+  transition: box-shadow 0.22s var(--lg-spring), background 0.22s ease;
+}
+
+.search-bar-wrap:focus-within {
+  box-shadow:
+    0 16px 38px rgba(15, 20, 28, 0.18),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.90),
+    inset 0 0 18px rgba(255, 255, 255, 0.22);
+}
+
+body.theme-dark .search-bar-wrap:focus-within {
+  box-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.50),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.36),
+    inset 0 0 18px rgba(255, 255, 255, 0.08);
+}
+
+/* 4G. Now Playing Floating Chrome (Dual Pill Dock + Circle Buttons) */
+body:not(.layout-mobile) .np-dock-controls,
+body:not(.layout-mobile):not(.theme-dark) .np-dock-controls {
+  isolation: isolate;
+  background: var(--lg-tint);
+  border-color: transparent;
+  box-shadow: var(--lg-shadow);
+  backdrop-filter: var(--lg-bf-pill);
+  -webkit-backdrop-filter: var(--lg-bf-pill);
+}
+
+body:not(.layout-mobile) .np-dock-btn.active,
+body:not(.layout-mobile):not(.theme-dark) .np-dock-btn.active {
+  background: var(--lg-tint-droplet);
+  border-color: transparent;
+  box-shadow: var(--lg-shadow-droplet);
+}
+
+/* Mobile Now Playing active icon droplet */
+body.layout-mobile .np-dock-btn.active,
+body.layout-mobile:not(.theme-dark) .np-dock-btn.active {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.30) 0%, rgba(255, 255, 255, 0.16) 100%);
+  box-shadow:
+    0 4px 16px rgba(0, 0, 0, 0.24),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.42),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.08);
+}
+
+.np-circle-btn {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid transparent;
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.09) 100%);
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.24),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.34),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.08);
+  backdrop-filter: var(--lg-bf-fab);
+  -webkit-backdrop-filter: var(--lg-bf-fab);
+}
+
+.np-circle-btn::before {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.50) 0%,
+    rgba(255, 255, 255, 0.14) 30%,
+    rgba(255, 255, 255, 0.04) 55%,
+    rgba(255, 255, 255, 0.30) 100%
+  );
+}
+
+/* 4H. Floating Feedback Pills (Toast + Album Timeline Pill) */
+.spotify-toast {
+  isolation: isolate;
+  background: linear-gradient(165deg, rgba(32, 36, 44, 0.68) 0%, rgba(16, 19, 24, 0.56) 100%);
+  border-color: transparent;
+  box-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.30),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.08);
+  backdrop-filter: var(--lg-bf-pill);
+  -webkit-backdrop-filter: var(--lg-bf-pill);
+}
+
+.spotify-toast::before {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.44) 0%,
+    rgba(255, 255, 255, 0.12) 32%,
+    rgba(255, 255, 255, 0.04) 55%,
+    rgba(255, 255, 255, 0.28) 100%
+  );
+}
+
+.album-timeline-pill {
+  isolation: isolate;
+  border-color: transparent;
+  box-shadow: var(--lg-shadow);
+  backdrop-filter: var(--lg-bf-pill);
+  -webkit-backdrop-filter: var(--lg-bf-pill);
+}
+
+/* 4I. Modals, Flyout Sheets & Login Glass Card */
+body:not(.layout-mobile) .devices-flyout-card {
+  position: relative;
+  isolation: isolate;
+  background: var(--lg-tint-strong);
+  border-color: transparent;
+  box-shadow: var(--lg-shadow);
+  backdrop-filter: var(--lg-bf-card);
+  -webkit-backdrop-filter: var(--lg-bf-card);
+}
+
+.spotify-modal-card {
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.24),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.06);
+}
+
+body:not(.theme-dark) .spotify-modal-card {
+  box-shadow:
+    0 24px 64px rgba(15, 20, 28, 0.18),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.90),
+    inset 0 -1px 1px rgba(15, 20, 28, 0.04);
+}
+
+.landing-card-glass {
+  position: relative;
+  isolation: isolate;
+  background: var(--lg-tint-strong);
+  border-color: transparent;
+  box-shadow: var(--lg-shadow);
+  backdrop-filter: var(--lg-bf-card);
+  -webkit-backdrop-filter: var(--lg-bf-card);
+}
+
+/* --------------------------------------------------------------------------
+   5. LEVEL B — INTERACTIVE SPECULAR CONTROLS (Pure CSS, Zero Scroll Lag)
+   -------------------------------------------------------------------------- */
+
+/* 5A. Home & Search Filter Pills + Recent Search Chips (no isolation -> zero extra Skia layer) */
+.home-filter-pill,
+body.theme-dark .home-filter-pill,
+body.layout-mobile .home-filter-pill,
+.search-filter-pill,
+body.theme-dark .search-filter-pill,
+body.layout-mobile .search-filter-pill,
+.recent-chip,
+body.theme-dark .recent-chip,
+body.layout-mobile .recent-chip {
+  position: relative;
+  background: var(--lg-tint-chip);
+  border-color: transparent;
+  box-shadow: var(--lg-shadow-chip);
+  transition:
+    background 0.2s ease,
+    color 0.18s ease,
+    transform 0.2s var(--lg-spring),
+    box-shadow 0.2s ease;
+}
+
+.home-filter-pill:hover,
+body.theme-dark .home-filter-pill:hover,
+.search-filter-pill:hover,
+body.theme-dark .search-filter-pill:hover,
+.recent-chip:hover,
+body.theme-dark .recent-chip:hover {
+  background: var(--lg-tint-chip-hover);
+}
+
+.home-filter-pill:active,
+.search-filter-pill:active,
+.recent-chip:active {
+  transform: scale(0.95);
+}
+
+/* Active Filter Pill: High-Contrast Luminous Glass Capsule */
+.home-filter-pill.active,
+.search-filter-pill.active {
+  background: linear-gradient(165deg, #272c33 0%, #15181d 100%);
+  color: #ffffff;
+  border-color: transparent;
+  box-shadow:
+    0 8px 20px rgba(15, 20, 28, 0.24),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.36),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.08);
+}
+
+body.theme-dark .home-filter-pill.active,
+body.theme-dark .search-filter-pill.active {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(235, 240, 248, 0.88) 100%);
+  color: #14171a;
+  border-color: transparent;
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.34),
+    inset 0 1.5px 1px rgba(255, 255, 255, 1),
+    inset 0 -1px 1px rgba(15, 20, 28, 0.08);
+}
+
+/* 5B. Circular Play Buttons inside Home Tiles, Mix Banners & Quick Picks */
+.quick-tile-play,
+body.theme-dark .quick-tile-play,
+.banner-play-btn,
+body.theme-dark .banner-play-btn,
+.quick-pick-play-icon {
+  position: relative;
+  background: var(--lg-tint-chip);
+  border: 1px solid transparent;
+  box-shadow: var(--lg-shadow-chip);
+  transition: transform 0.2s var(--lg-spring), background 0.18s ease, box-shadow 0.2s ease;
+}
+
+.quick-tile-play:hover,
+body.theme-dark .quick-tile-play:hover,
+.banner-play-btn:hover,
+body.theme-dark .banner-play-btn:hover {
+  background: var(--lg-tint-chip-hover);
+  transform: scale(1.06);
+}
+
+.quick-tile-play:active,
+.banner-play-btn:active {
+  transform: scale(0.92);
+}
+
+/* 5C. Album & Artist Action Controls */
+.btn-circle-action,
+body.layout-mobile .btn-circle-action,
+body.layout-mobile.album-light-active .btn-circle-action,
+.btn-artist-circle,
+body.layout-mobile .btn-artist-circle {
+  position: relative;
+  isolation: isolate;
+  background: var(--lg-tint-chip);
+  border-color: transparent;
+  box-shadow: var(--lg-shadow-chip);
+  transition: transform 0.2s var(--lg-spring), background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.btn-circle-action:hover,
+.btn-artist-circle:hover {
+  background: var(--lg-tint-chip-hover);
+}
+
+.btn-circle-action:active,
+.btn-artist-circle:active {
+  transform: scale(0.93);
+}
+
+/* Primary Play Pills (preserve solid high-contrast Apple Music look + crisp specular sheen) */
+.btn-play-pill,
+.btn-artist-play {
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.24),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.55),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.12);
+  transition: transform 0.2s var(--lg-spring), box-shadow 0.2s ease, opacity 0.18s ease;
+}
+
+.btn-play-pill:active,
+.btn-artist-play:active {
+  transform: scale(0.95);
+}
+
+/* Secondary Detail Pills (Verified badge, Editorial "MÁS", Artist "Ver más") */
+.artist-verified-pill,
+.artist-more-tracks-btn {
+  position: relative;
+  isolation: isolate;
+  background: var(--lg-tint-chip);
+  border-color: transparent;
+  box-shadow: var(--lg-shadow-chip);
+  transition: transform 0.2s var(--lg-spring), background 0.18s ease;
+}
+
+.artist-more-tracks-btn:hover {
+  background: var(--lg-tint-chip-hover);
+}
+
+.album-editorial-more {
+  position: relative;
+  isolation: isolate;
+  border-radius: 999px;
+}
+
+/* 5D. Search Clear Button & Category Icon Circles */
+.search-clear-btn {
+  position: relative;
+  isolation: isolate;
+  background: var(--lg-tint-chip);
+  border: 1px solid transparent;
+  box-shadow: var(--lg-shadow-chip);
+  transition: transform 0.18s var(--lg-spring), background 0.18s ease;
+}
+
+.cat-icon-circle {
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.14),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.42),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.10);
+}
+
+/* 5E. Now Playing Queue Controls, Device Pill & Grabber */
+.np-queue-shuffle-btn,
+.np-queue-see-all {
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0.08) 100%);
+  border: 1px solid transparent;
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.22),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.30),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.06);
+  transition: transform 0.2s var(--lg-spring), background 0.18s ease;
+}
+
+.np-queue-shuffle-btn::before,
+.np-queue-see-all::before {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.44) 0%,
+    rgba(255, 255, 255, 0.12) 32%,
+    rgba(255, 255, 255, 0.04) 56%,
+    rgba(255, 255, 255, 0.26) 100%
+  );
+}
+
+.np-device-icon-badge {
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.34),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.12);
+}
+
+.np-grabber-pill {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+/* 5F. Modal & Sheet Interactive Controls (Close, Theme Segmented, Switches, Action Rows) */
+.modal-close-btn,
+body.theme-dark .modal-close-btn,
+body:not(.theme-dark) .modal-close-btn,
+.devices-flyout-close,
+body:not(.theme-dark) .devices-flyout-close {
+  position: relative;
+  isolation: isolate;
+  background: var(--lg-tint-chip);
+  border-color: transparent;
+  box-shadow: var(--lg-shadow-chip);
+  transition: transform 0.2s var(--lg-spring), background 0.18s ease;
+}
+
+.modal-close-btn:hover,
+body.theme-dark .modal-close-btn:hover,
+body:not(.theme-dark) .modal-close-btn:hover,
+.devices-flyout-close:hover,
+body:not(.theme-dark) .devices-flyout-close:hover {
+  background: var(--lg-tint-chip-hover);
+}
+
+.theme-segmented-control,
+body.theme-dark .theme-segmented-control,
+body:not(.theme-dark) .theme-segmented-control {
+  position: relative;
+  isolation: isolate;
+  background: var(--lg-tint-subtle);
+  border-color: transparent;
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.08),
+    inset 0 -1px 0.5px rgba(255, 255, 255, 0.24);
+}
+
+.theme-seg-btn.active,
+body.theme-dark .theme-seg-btn.active {
+  background: var(--lg-tint-droplet);
+  box-shadow: var(--lg-shadow-droplet);
+}
+
+.apple-switch-thumb {
+  box-shadow:
+    0 3px 8px rgba(0, 0, 0, 0.26),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.08);
+}
+
+.modal-action-card-btn,
+body:not(.theme-dark) .modal-action-card-btn {
+  position: relative;
+  isolation: isolate;
+  background: var(--lg-tint-chip);
+  border-color: transparent;
+  box-shadow: var(--lg-shadow-chip);
+  transition: transform 0.2s var(--lg-spring), background 0.18s ease, box-shadow 0.2s ease;
+}
+
+.modal-action-card-btn:hover,
+body:not(.theme-dark) .modal-action-card-btn:hover {
+  background: var(--lg-tint-chip-hover);
+}
+
+/* --------------------------------------------------------------------------
+   6. PERFORMANCE & ACCESSIBILITY SAFEGUARDS
+   -------------------------------------------------------------------------- */
+/* Suspend backdrop compositing on ALL hidden overlays, closed modals, toasts & inactive views */
+.screen-view:not(.active) *,
+.now-playing-overlay:not(.open) .np-circle-btn,
+.now-playing-overlay:not(.open) .np-dock-controls,
+.spotify-modal-backdrop:not(.open),
+.spotify-modal-backdrop:not(.open) *,
+.devices-backdrop:not(.open),
+.devices-backdrop:not(.open) *,
+.spotify-toast:not(.show),
+.album-timeline-pill:not(.is-visible),
+body.np-fully-open .bottom-dock,
+body.np-fully-open .mini-player-v1,
+body.np-fully-open .mobile-detail-fab,
+body.np-fully-open .profile-btn,
+body.np-fully-open .album-back-btn,
+body.np-fully-open .artist-nav-btn,
+body.np-fully-open .lib-icon-btn,
+body.np-fully-open .lib-sort-pill,
+body.np-fully-open .segmented-control,
+body.np-fully-open .search-bar-wrap {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.spotify-toast:not(.show),
+.album-timeline-pill:not(.is-visible) {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .lg-surface,
+  .lg-pill,
+  .lg-fab,
+  .lg-card,
+  .lg-bar,
+  .bottom-dock,
+  .mini-player-v1,
+  .mobile-detail-fab,
+  .artist-nav-btn,
+  .lib-sort-pill,
+  .search-bar-wrap,
+  body:not(.layout-mobile) .np-dock-controls {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: var(--glass-dock) !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   7. PERF PROFILER A/B ISOLATION MODES (Used only during diagnostics)
+   -------------------------------------------------------------------------- */
+body.perf-ab-no-svg {
+  --lg-bf-hero-pill: var(--lg-bf-pill) !important;
+  --lg-bf-hero-fab: var(--lg-bf-fab) !important;
+}
+
+body.perf-ab-no-blur * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body.perf-ab-no-rims .bottom-dock::before,
+body.perf-ab-no-rims .mini-player-v1::before,
+body.perf-ab-no-rims .mobile-detail-fab::before,
+body.perf-ab-no-rims .profile-btn::before,
+body.perf-ab-no-rims .album-back-btn::before,
+body.perf-ab-no-rims .artist-nav-btn::before,
+body.perf-ab-no-rims .lib-icon-btn::before,
+body.perf-ab-no-rims .lib-sort-pill::before,
+body.perf-ab-no-rims .segmented-control::before,
+body.perf-ab-no-rims .search-bar-wrap::before,
+body.perf-ab-no-rims .np-dock-controls::before,
+body.perf-ab-no-rims .np-circle-btn::before,
+body.perf-ab-no-rims .home-filter-pill::before,
+body.perf-ab-no-rims .quick-tile-play::before,
+body.perf-ab-no-rims .banner-play-btn::before {
+  display: none !important;
+}
+
+body.perf-ab-no-rims .bottom-dock,
+body.perf-ab-no-rims .mini-player-v1,
+body.perf-ab-no-rims .np-dock-controls,
+body.perf-ab-no-rims .np-circle-btn {
+  box-shadow: none !important;
+}
+
+body.perf-ab-no-lyric-mask .lw-clip {
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}
+
+body.perf-ab-no-lyric-blur .lyric-line {
+  filter: none !important;
+}
+
+body.perf-ab-no-container-mask .np-right-lyrics,
+body.perf-ab-no-container-mask .np-right-queue {
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}
+
+body.perf-ab-no-mesh-spin .np-lava-blob {
+  animation-play-state: paused !important;
+  display: none !important;
+}

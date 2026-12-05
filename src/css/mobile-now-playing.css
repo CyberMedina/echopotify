@@ -63,8 +63,8 @@ body.layout-mobile .now-playing-overlay.np-mode-lyrics .np-mesh-bg::after {
   z-index: 2;
   pointer-events: none;
   background: radial-gradient(ellipse 92% 88% at 50% 42%,
-      rgba(0, 0, 0, 0.18) 0%,
-      rgba(0, 0, 0, 0.48) 100%);
+      rgba(0, 0, 0, 0.16) 0%,
+      rgba(0, 0, 0, 0.44) 100%);
 }
 
 body.layout-mobile .now-playing-overlay.np-mode-lyrics .np-lava-blob.blob-1 {
@@ -72,21 +72,22 @@ body.layout-mobile .now-playing-overlay.np-mode-lyrics .np-lava-blob.blob-1 {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 220%;
-  height: 220%;
-  margin-top: -110%;
-  margin-left: -110%;
-  border-radius: 0;
+  /* Seamless circle > half-res diagonal (70.7vmax): matches prod blur(26px) look at 0% live GPU filter cost */
+  width: 78vmax;
+  height: 78vmax;
+  margin-top: -39vmax;
+  margin-left: -39vmax;
+  border-radius: 50%;
   z-index: 1;
-  opacity: 0.88;
+  opacity: 0.90;
   background-image: var(--np-cover-url);
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
-  filter: blur(26px) saturate(195%) brightness(0.68);
+  filter: none;
   pointer-events: none;
   will-change: transform;
-  animation: appleMeshSpinLite 44s linear infinite !important;
+  animation: appleMeshSpinLite 38s linear infinite !important;
   animation-play-state: paused !important;
 }
 
@@ -419,16 +420,17 @@ body.layout-mobile .np-main-grid.np-mode-lyrics .np-transport-btn {
   display: none;
 }
 
+/* Soft Apple Music top/bottom lyrics edge melt (prevents hard-clipped top verses) */
 body.layout-mobile .np-main-grid.np-mode-lyrics .np-right-lyrics {
   -webkit-mask-image: linear-gradient(to bottom,
       transparent 0%,
       #000000 9%,
-      #000000 84%,
+      #000000 86%,
       transparent 100%);
   mask-image: linear-gradient(to bottom,
       transparent 0%,
       #000000 9%,
-      #000000 84%,
+      #000000 86%,
       transparent 100%);
 }
 
@@ -646,59 +648,88 @@ body.layout-mobile .lyric-line {
   padding: 4px 0;
   border-radius: 10px;
   transform-origin: 0% 50%;
+  /* Animate ONLY compositor-thread transform & opacity; real filter: blur() is GPU-cached per visible line */
   transition:
     transform 0.44s cubic-bezier(0.22, 1.06, 0.36, 1),
-    opacity 0.34s ease,
-    filter 0.38s ease;
+    opacity 0.32s ease;
+}
+
+/* Promote ONLY the 6 visible lines to isolated GPU texture layers so Skia caches each line's
+   Gaussian blur bitmap ONCE per verse instead of re-blurring on every karaoke/scroll frame! */
+body.layout-mobile .lyric-line.distance-prev,
+body.layout-mobile .lyric-line.active,
+body.layout-mobile .lyric-line.distance-1,
+body.layout-mobile .lyric-line.distance-2,
+body.layout-mobile .lyric-line.distance-3,
+body.layout-mobile .lyric-line.distance-4 {
+  visibility: visible;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  contain: layout style;
+}
+
+/* Cull all 60+ off-screen verses from paint & GPU layer tree while preserving offsetTop geometry */
+body.layout-mobile .lyric-line.distance-prev-far,
+body.layout-mobile .lyric-line.distance-far {
+  opacity: 0;
+  visibility: hidden;
+  filter: none;
+  will-change: auto;
+  pointer-events: none;
 }
 
 body.layout-mobile .lyric-line.distance-prev {
   --line-scale: 0.96;
   opacity: 0.34;
   filter: blur(2.2px);
-  transform: scale(var(--line-scale));
+  transform: translate3d(0, 0, 0) scale(var(--line-scale));
 }
 
 body.layout-mobile .lyric-line.active {
   --line-scale: 1;
   opacity: 1;
-  filter: blur(0px);
-  transform: scale(var(--line-scale));
-  text-shadow: 0 2px 24px rgba(255, 255, 255, 0.16);
+  filter: none;
+  transform: translate3d(0, 0, 0) scale(var(--line-scale));
+  text-shadow: 0 2px 20px rgba(255, 255, 255, 0.16);
 }
 
 body.layout-mobile .lyric-line.distance-1 {
   --line-scale: 0.97;
   opacity: 0.48;
   filter: blur(1.2px);
-  transform: scale(var(--line-scale));
+  transform: translate3d(0, 0, 0) scale(var(--line-scale));
 }
 
 body.layout-mobile .lyric-line.distance-2 {
   --line-scale: 0.96;
   opacity: 0.34;
   filter: blur(2.2px);
-  transform: scale(var(--line-scale));
+  transform: translate3d(0, 0, 0) scale(var(--line-scale));
 }
 
 body.layout-mobile .lyric-line.distance-3 {
   --line-scale: 0.95;
   opacity: 0.22;
   filter: blur(3.2px);
-  transform: scale(var(--line-scale));
+  transform: translate3d(0, 0, 0) scale(var(--line-scale));
 }
 
-body.layout-mobile .lyric-line.distance-4,
-body.layout-mobile .lyric-line.distance-far {
+body.layout-mobile .lyric-line.distance-4 {
   --line-scale: 0.94;
   opacity: 0.14;
   filter: blur(4px);
-  transform: scale(var(--line-scale));
+  transform: translate3d(0, 0, 0) scale(var(--line-scale));
 }
 
 /* Snap all verses into sharp focus while user scrolls lyrics manually */
 body.layout-mobile .np-right-lyrics.is-manual-scroll .lyric-line {
-  filter: blur(0px) !important;
+  visibility: visible !important;
+  filter: none !important;
+  opacity: 0.78;
+}
+
+body.layout-mobile .np-right-lyrics.is-manual-scroll .lyric-line.active {
+  opacity: 1;
 }
 
 body.layout-mobile .np-right-queue {

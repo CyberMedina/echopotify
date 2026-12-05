@@ -156,10 +156,13 @@ body.theme-dark.album-light-active .ambient-bg {
   inset: 0;
   padding: 32px 48px 108px 48px;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
+  contain: strict;
   transform: translate3d(0, 8px, 0);
-  transition: opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0.24s;
   overflow-y: auto;
   scrollbar-width: none;
 }
@@ -170,8 +173,12 @@ body.theme-dark.album-light-active .ambient-bg {
 
 .screen-view.active {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
   transform: translate3d(0, 0, 0);
+  transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0s;
 }
 
 /* ==========================================================================
@@ -220,6 +227,71 @@ body.theme-dark.album-light-active .ambient-bg {
 .profile-btn:hover {
   background: rgba(255, 255, 255, 0.82);
   transform: scale(1.04);
+}
+
+/* ==========================================================================
+   NATIVE ZERO-POP IMAGE HYDRATION & BUILT-IN SHIMMER SKELETONS
+   - Images already in GPU cache (.img-cached) paint instantaneously (0ms)
+   - Fresh network images fade in cleanly after img.decode() (.img-ready)
+   - Parent cover frames show a subtle shimmer placeholder while decoding
+   ========================================================================== */
+img[data-opt-img] {
+  opacity: 0;
+  transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity;
+}
+
+img[data-opt-img].img-cached {
+  opacity: 1;
+  transition: none;
+  will-change: auto;
+}
+
+img[data-opt-img].img-ready {
+  opacity: 1;
+  will-change: auto;
+}
+
+@keyframes nativeCoverPulse {
+  0%, 100% {
+    background-color: rgba(23, 26, 29, 0.06);
+  }
+  50% {
+    background-color: rgba(23, 26, 29, 0.12);
+  }
+}
+
+@keyframes nativeCoverPulseDark {
+  0%, 100% {
+    background-color: rgba(255, 255, 255, 0.055);
+  }
+  50% {
+    background-color: rgba(255, 255, 255, 0.115);
+  }
+}
+
+.media-card-cover-wrap,
+.artist-card-avatar-wrap,
+.mix-card-art {
+  background-color: rgba(23, 26, 29, 0.07);
+}
+
+body.theme-dark .media-card-cover-wrap,
+body.theme-dark .artist-card-avatar-wrap,
+body.theme-dark .mix-card-art {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+.media-card-cover-wrap:has(img[data-opt-img]:not(.img-cached):not(.img-ready)),
+.artist-card-avatar-wrap:has(img[data-opt-img]:not(.img-cached):not(.img-ready)),
+.mix-card-art:has(img[data-opt-img]:not(.img-cached):not(.img-ready)) {
+  animation: nativeCoverPulse 1.4s ease-in-out infinite;
+}
+
+body.theme-dark .media-card-cover-wrap:has(img[data-opt-img]:not(.img-cached):not(.img-ready)),
+body.theme-dark .artist-card-avatar-wrap:has(img[data-opt-img]:not(.img-cached):not(.img-ready)),
+body.theme-dark .mix-card-art:has(img[data-opt-img]:not(.img-cached):not(.img-ready)) {
+  animation: nativeCoverPulseDark 1.4s ease-in-out infinite;
 }
 
 /* Section Headers */
