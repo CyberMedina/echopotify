@@ -557,6 +557,12 @@ function closeNowPlaying(opts = {}) {
       clearTimeout(snapBackTimer);
       snapBackTimer = null;
       document.body.classList.remove('np-fully-open');
+      if (typeof MotionArtwork !== 'undefined') {
+        if (typeof MotionArtwork.syncNowPlayingPlayback === 'function') MotionArtwork.syncNowPlayingPlayback();
+        if (typeof MotionArtwork.syncAlbumPlayback === 'function') MotionArtwork.syncAlbumPlayback();
+        if (typeof MotionArtwork.syncArtistVideoPlayback === 'function') MotionArtwork.syncArtistVideoPlayback();
+      }
+      if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor();
 
       const remaining = Math.max(0, cachedOverlayH - finalDy);
       const exitDuration = Math.min(0.38, Math.max(0.20, remaining / (Math.max(velocityY, 1.4) * 1000)));
