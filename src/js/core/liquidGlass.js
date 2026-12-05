@@ -224,30 +224,6 @@ const LiquidGlass = (() => {
     );
   }
 
-  /**
-   * Chromatic-aberration lens filter specifically for the interactive Dock
-   * droplet loupe (only active during touch/drag/glide -> 0% scroll cost).
-   */
-  function buildChromaticDropletMarkup(id, dataUrl, baseScale) {
-    const sR = (baseScale * 1.07).toFixed(1);
-    const sG = baseScale.toFixed(1);
-    const sB = (baseScale * 0.93).toFixed(1);
-    return (
-      `<filter id="${id}" x="-6%" y="-6%" width="112%" height="112%" color-interpolation-filters="sRGB">` +
-        `<feImage href="${dataUrl}" x="0%" y="0%" width="100%" height="100%" preserveAspectRatio="none" result="dMap" />` +
-        `<feDisplacementMap id="lgDispDropR" in="SourceGraphic" in2="dMap" scale="${sR}" xChannelSelector="R" yChannelSelector="G" result="dispR" />` +
-        `<feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="rOnly" />` +
-        `<feDisplacementMap id="lgDispDropG" in="SourceGraphic" in2="dMap" scale="${sG}" xChannelSelector="R" yChannelSelector="G" result="dispG" />` +
-        `<feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="gOnly" />` +
-        `<feDisplacementMap id="lgDispDropB" in="SourceGraphic" in2="dMap" scale="${sB}" xChannelSelector="R" yChannelSelector="G" result="dispB" />` +
-        `<feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="bOnly" />` +
-        `<feBlend in="rOnly" in2="gOnly" mode="screen" result="rg" />` +
-        `<feBlend in="rg" in2="bOnly" mode="screen" result="rgb" />` +
-        `<feComposite in="rgb" in2="dispG" operator="in" />` +
-      `</filter>`
-    );
-  }
-
   function injectSvgFilters() {
     if (filtersInjected || typeof document === 'undefined' || !document.body) return;
     const existing = document.getElementById(SVG_ID);
@@ -262,8 +238,8 @@ const LiquidGlass = (() => {
       const circleUrl = createSnellDisplacementDataUrl(96, 96, 48, 26);
       const pillUrl = createSnellDisplacementDataUrl(224, 56, 28, 20);
       const cardUrl = createSnellDisplacementDataUrl(192, 120, 22, 18);
-      // Tight rim-only convex bezel (13px) keeps icons razor-sharp inside the droplet with zero ghosting
-      const dropletUrl = createSnellDisplacementDataUrl(144, 56, 28, 13, { domeMagnify: 0 });
+      // Clean 1:1 Snell convex bezel for the dock droplet (zero coordinate shift, zero chromatic ghosting)
+      const dropletUrl = createSnellDisplacementDataUrl(144, 56, 28, 16, { domeMagnify: 0 });
 
       if (!circleUrl || !pillUrl || !cardUrl || !dropletUrl) return;
 
@@ -279,7 +255,7 @@ const LiquidGlass = (() => {
           buildFilterMarkup('lg-refract-circle', circleUrl, 24, 'lgDispCircle') +
           buildFilterMarkup('lg-refract-pill', pillUrl, 28, 'lgDispPill') +
           buildFilterMarkup('lg-refract-card', cardUrl, 16, 'lgDispCard') +
-          buildChromaticDropletMarkup('lg-refract-droplet', dropletUrl, 24) +
+          buildFilterMarkup('lg-refract-droplet', dropletUrl, 16, 'lgDispDroplet') +
         '</defs>';
 
       document.body.appendChild(svg);
@@ -295,9 +271,7 @@ const LiquidGlass = (() => {
       circle: document.getElementById('lgDispCircle'),
       pill: document.getElementById('lgDispPill'),
       card: document.getElementById('lgDispCard'),
-      dropR: document.getElementById('lgDispDropR'),
-      dropG: document.getElementById('lgDispDropG'),
-      dropB: document.getElementById('lgDispDropB')
+      droplet: document.getElementById('lgDispDroplet')
     };
   }
 
@@ -358,14 +332,12 @@ const LiquidGlass = (() => {
         const pillScale = k <= 0 ? 0 : Math.round(6 + k * 36);
         const circleScale = k <= 0 ? 0 : Math.round(5 + k * 30);
         const cardScale = k <= 0 ? 0 : Math.round(4 + k * 20);
-        const dropBase = k <= 0 ? 0 : (4.5 + k * 9.5);
+        const dropScale = k <= 0 ? 0 : Math.round(6 + k * 14);
 
         if (svgDispNodes.pill) svgDispNodes.pill.setAttribute('scale', String(pillScale));
         if (svgDispNodes.circle) svgDispNodes.circle.setAttribute('scale', String(circleScale));
         if (svgDispNodes.card) svgDispNodes.card.setAttribute('scale', String(cardScale));
-        if (svgDispNodes.dropR) svgDispNodes.dropR.setAttribute('scale', (dropBase * 1.07).toFixed(1));
-        if (svgDispNodes.dropG) svgDispNodes.dropG.setAttribute('scale', dropBase.toFixed(1));
-        if (svgDispNodes.dropB) svgDispNodes.dropB.setAttribute('scale', (dropBase * 0.93).toFixed(1));
+        if (svgDispNodes.droplet) svgDispNodes.droplet.setAttribute('scale', String(dropScale));
       }
     }
   }
