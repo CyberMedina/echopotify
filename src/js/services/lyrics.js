@@ -21,6 +21,28 @@ function estimateWordSyllables(cleanWord) {
   return Math.max(1, count);
 }
 
+const METADATA_CREDIT_LINE_REGEX = /^(?:作词|作曲|编曲|制作人|词|曲|演唱|歌手|混音|母带|录音|监制|出品|统筹|和声|吉他|贝斯|鼓|键盘|弦乐|Lyrics?\s*by|Composed\s*by|Produced\s*by|Written\s*by|Arranged\s*by)\s*[:：]/i;
+
+function isFakeLyricMetadataLine(rawText, startSec, idx, trackTitle = '', artistName = '') {
+  const s = (rawText || '').trim();
+  if (!s) return true;
+  if (METADATA_CREDIT_LINE_REGEX.test(s)) return true;
+
+  // Catch QQ Music / NetEase fake "[00:00.00] Title (Explicit) - Artist (中文名)" header lines
+  if (idx <= 2 && startSec <= 5.0 && /\s[-–—]\s/.test(s)) {
+    const low = s.toLowerCase();
+    const hasExplicitTag = /\((?:explicit|clean)\)/i.test(s);
+    const hasCjkParen = /\([\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]{1,20}\)/.test(s);
+    const tClean = (trackTitle || '').toLowerCase().replace(/\s*\(.*?\)\s*/g, '').trim();
+    const aClean = (artistName || '').toLowerCase().split(',')[0].trim();
+    const matchesTitleAndArtist = Boolean(tClean && aClean && low.includes(tClean) && low.includes(aClean));
+    if (hasExplicitTag || hasCjkParen || matchesTitleAndArtist) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function splitTrailingParenAdlibWords(words) {
   if (!Array.isArray(words) || words.length < 2) return null;
   const lastText = (words[words.length - 1].text || '').trim();
@@ -95,7 +117,7 @@ function groupSyllablesIntoWords(syllabusList) {
   return out;
 }
 
-function parseLrcToWordSync(lrcString, totalDuration) {
+function parseLrcToWordSync(lrcString, totalDuration, trackTitle = '', artistName = '') {
   const lines = lrcString.split('\n');
   const parsed = [];
   const timeRegex = /^\s*\[(\d+):(\d+(?:\.\d+)?)\](.*)/;
@@ -117,6 +139,9 @@ function parseLrcToWordSync(lrcString, totalDuration) {
         text = text.replace(inlineWordRegex, ' ').replace(/\s+/g, ' ').trim();
       }
       if (text) {
+        if (isFakeLyricMetadataLine(text, timestamp, parsed.length, trackTitle, artistName)) {
+          return;
+        }
         const split = splitTrailingParenText(text);
         if (split) {
           parsed.push({ start: timestamp, text: split.mainText, bgText: split.bgText, explicitEnd: null });
@@ -186,7 +211,7 @@ function parseMetaDurationSec(str) {
   return parseFloat(m[2]) || 0;
 }
 
-function parseLyricsPlusWordSync(lyricsData, expectedDurationSec, cleanTrackTitle) {
+function parseLyricsPlusWordSync(lyricsData, expectedDurationSec, cleanTrackTitle, cleanArtistName = '') {
   if (!lyricsData || !Array.isArray(lyricsData.lyrics) || lyricsData.lyrics.length === 0) {
     return null;
   }
@@ -245,6 +270,9 @@ function parseLyricsPlusWordSync(lyricsData, expectedDurationSec, cleanTrackTitl
   for (let i = 0; i < lines.length; i++) {
     const rawLine = lines[i];
     const lineStartSec = (rawLine.time || 0) / 1000;
+    if (isFakeLyricMetadataLine(rawLine.text, lineStartSec, parsed.length, cleanTrackTitle, cleanArtistName)) {
+      continue;
+    }
     const lineDurSec = (rawLine.duration || 0) / 1000;
     const lineEndSec = lineStartSec + lineDurSec;
     const nextStartSec = i < lines.length - 1 ? (lines[i + 1].time || 0) / 1000 : (expectedDurationSec || lineEndSec + 4);
@@ -382,7 +410,7 @@ async function fetchLyricsPlusCandidates(meta, durationSec, fetchId, tag, timeou
       if (shouldAbortFn && shouldAbortFn()) return null;
       if (lpRes && lpRes.ok) {
         const lpData = await lpRes.json();
-        const wordParsed = parseLyricsPlusWordSync(lpData, durationSec, meta.rawTrack || titleCandidate);
+        const wordParsed = parseLyricsPlusWordSync(lpData, durationSec, meta.rawTrack || titleCandidate, meta.cleanArtist);
         if (wordParsed && wordParsed.length > 0) {
           return wordParsed;
         }
@@ -477,7 +505,7 @@ async function prefetchSingleTrackLyrics(track) {
 
     const rawSyncedLrc = await fetchLrclibGetCandidates(meta, durationSec, 0, 'prefetch-get', 4500, false, null);
     if (rawSyncedLrc) {
-      const parsed = parseLrcToWordSync(rawSyncedLrc, durationSec);
+      const parsed = parseLrcToWordSync(rawSyncedLrc, durationSec, meta.rawTrack || meta.cleanTrack, meta.cleanArtist);
       if (parsed && parsed.length > 0) {
         setLyricsMemoryCache(cacheKey, parsed);
         lyrLog(`prefetch CACHE HIT (lrclib) "${cacheKey}" (${parsed.length} lines)`);
@@ -719,7 +747,7 @@ async function fetchSyncedLyricsForTrack(trackName, artistName, albumName, durat
   // ONLY parse and illuminate genuine timestamped lyrics [mm:ss.xx]
   // Never use fake linear synchronization for plain text lyrics!
   if (rawSyncedLrc) {
-    const parsed = parseLrcToWordSync(rawSyncedLrc, durationSec);
+    const parsed = parseLrcToWordSync(rawSyncedLrc, durationSec, rawTrack || cleanTrack, cleanArtist);
     if (parsed && parsed.length > 0) {
       lyrLog(`#${fetchId} OK ${parsed.length} lines, total ${Date.now() - tStart}ms`);
       setLyricsMemoryCache(cacheKey, parsed);
