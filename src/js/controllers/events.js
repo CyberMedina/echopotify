@@ -1493,6 +1493,7 @@ async function skipNextTrack() {
     radioChannel: curRadioEntry ? curRadioEntry.radioChannel : null
   } : null;
 
+  let didReRankRadioTail = false;
   if (skippedSnapshot && typeof EchoRadio !== 'undefined' && typeof EchoRadio.recordPlaybackOutcome === 'function') {
     EchoRadio.recordPlaybackOutcome(skippedSnapshot, playedBeforeSkip, durBeforeSkip, 'skip');
     // Fast skip (<10s) in Radio: preserve visible #1 and only re-rank #2+ so UI Queue #1 matches what plays
@@ -1511,6 +1512,7 @@ async function skipNextTrack() {
         state.autoplaySessionTracks = head.concat(nextTail);
         state.liveQueueTracks = nextTail;
         state.contextUpcomingTracks = nextTail;
+        didReRankRadioTail = true;
       }
     }
   }
@@ -1529,7 +1531,23 @@ async function skipNextTrack() {
       state.autoplaySessionIndex = nextIdx;
       const nextTrack = state.autoplaySessionTracks[nextIdx];
       const remaining = state.autoplaySessionTracks.slice(nextIdx + 1);
-      state.sdkNextTracks = [];
+      const nextTrackCid = cleanTrackId(nextTrack.id || nextTrack.uri);
+      const sdkFirstCid = (Array.isArray(state.sdkNextTracks) && state.sdkNextTracks[0])
+        ? cleanTrackId(state.sdkNextTracks[0].id || state.sdkNextTracks[0].uri)
+        : '';
+      const canUseSdkDirectSkip = Boolean(
+        !didReRankRadioTail &&
+        nextTrackCid &&
+        sdkFirstCid &&
+        sdkFirstCid === nextTrackCid &&
+        remaining.length >= 2 &&
+        typeof isLocalWebPlayerActive === 'function' &&
+        isLocalWebPlayerActive() &&
+        typeof webPlayer !== 'undefined' &&
+        webPlayer &&
+        typeof webPlayer.nextTrack === 'function'
+      );
+      state.sdkNextTracks = canUseSdkDirectSkip ? state.sdkNextTracks.slice(1) : [];
       state.liveQueueTracks = remaining;
       state.contextUpcomingTracks = remaining;
       if (typeof recordAutoplayHistory === 'function') {
@@ -1549,6 +1567,12 @@ async function skipNextTrack() {
       }, 0, true);
       if (remaining.length < 5 && typeof replenishAutoplayQueue === 'function') {
         replenishAutoplayQueue();
+      }
+      if (canUseSdkDirectSkip) {
+        try {
+          await webPlayer.nextTrack();
+          return;
+        } catch (e) { }
       }
       const forwardUris = [nextTrack.uri, ...remaining.slice(0, 19).map(t => t.uri)].filter(Boolean);
       if (forwardUris.length > 0) {
@@ -1590,7 +1614,22 @@ async function skipNextTrack() {
   if (queueSource.length > 0) {
     pickedNextTrack = queueSource[0];
     pickedRemaining = queueSource.slice(1);
-    if (wasCustomReordered || wasLocalContext) {
+    const pickedCid = cleanTrackId(pickedNextTrack.id || pickedNextTrack.uri);
+    const sdkFirstCid = (Array.isArray(state.sdkNextTracks) && state.sdkNextTracks[0])
+      ? cleanTrackId(state.sdkNextTracks[0].id || state.sdkNextTracks[0].uri)
+      : '';
+    const canUseSdkDirectLocalSkip = Boolean(
+      !wasCustomReordered &&
+      usingLocalSdk &&
+      pickedCid &&
+      sdkFirstCid &&
+      sdkFirstCid === pickedCid &&
+      pickedRemaining.length >= 1 &&
+      typeof webPlayer !== 'undefined' &&
+      webPlayer &&
+      typeof webPlayer.nextTrack === 'function'
+    );
+    if ((wasCustomReordered || wasLocalContext) && !canUseSdkDirectLocalSkip) {
       state.sdkNextTracks = [];
     } else if (Array.isArray(state.sdkNextTracks) && state.sdkNextTracks.length > 0) {
       state.sdkNextTracks = state.sdkNextTracks.slice(1);
@@ -1622,7 +1661,7 @@ async function skipNextTrack() {
     if (state.isAutoplayQueue && pickedRemaining.length < 8 && typeof replenishAutoplayQueue === 'function') {
       replenishAutoplayQueue();
     }
-    if ((wasCustomReordered || wasLocalContext) && pickedNextTrack.uri) {
+    if ((wasCustomReordered || wasLocalContext) && !canUseSdkDirectLocalSkip && pickedNextTrack.uri) {
       const nextUris = [pickedNextTrack.uri, ...pickedRemaining.slice(0, 19).map(t => t.uri)].filter(Boolean);
       if (nextUris.length > 0) {
         await playSpotifyUris(nextUris, pickedRemaining, {

@@ -1,7 +1,9 @@
 /* ==========================================================================
    SERVICE: Native Lockscreen & System Media Session Controller
    Standard navigator.mediaSession integration (Metadata, PlaybackState,
-   PositionState, Play/Pause/Prev/Next/Seek) — Zero silent-audio hacks.
+   PositionState, Play/Pause/Prev/Next/Seek) + silent PCM WAV anchor while
+   local Web Playback SDK is playing so Android Live Updates / Dynamic Island
+   stays open continuously across track switches without collapsing.
    ========================================================================== */
 'use strict';
 
@@ -10,8 +12,73 @@ window.NativeMediaSession = (function initNativeMediaSession() {
   let lastMetaKey = '';
   let lastPosSyncMs = 0;
   let handlersBound = false;
-  let reassertTimerA = null;
-  let reassertTimerB = null;
+  let reassertTimer = null;
+  let anchorAudio = null;
+  let anchorBlobUrl = '';
+
+  function createSilentWavUrl() {
+    if (anchorBlobUrl) return anchorBlobUrl;
+    if (typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      return '';
+    }
+    const sampleRate = 8000;
+    const numSamples = sampleRate; // 1s of 16-bit mono digital silence (~16KB)
+    const dataSize = numSamples * 2;
+    const buf = new ArrayBuffer(44 + dataSize);
+    const view = new DataView(buf);
+    const writeStr = (off, str) => {
+      for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+    };
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + dataSize, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, dataSize, true);
+    anchorBlobUrl = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+    return anchorBlobUrl;
+  }
+
+  function getAnchorAudio() {
+    if (anchorAudio) return anchorAudio;
+    if (typeof Audio === 'undefined') return null;
+    const url = createSilentWavUrl();
+    if (!url) return null;
+    const el = new Audio(url);
+    el.loop = true;
+    el.preload = 'auto';
+    el.volume = 0.01; // Unmuted & >0 so Chromium Android holds MediaSession across SDK track switches
+    try { el.setAttribute('playsinline', ''); } catch (_) { }
+    anchorAudio = el;
+    return anchorAudio;
+  }
+
+  function shouldKeepSessionAlive() {
+    if (!supported || typeof state === 'undefined') return false;
+    if (!state.isPlaying || !state.playingTrackTitle) return false;
+    return typeof isLocalWebPlayerActive === 'function' && isLocalWebPlayerActive();
+  }
+
+  function syncAudioAnchor() {
+    if (shouldKeepSessionAlive()) {
+      const el = getAnchorAudio();
+      if (el && el.paused) {
+        try {
+          const p = el.play();
+          if (p && typeof p.catch === 'function') p.catch(() => { });
+        } catch (_) { }
+      }
+    } else if (anchorAudio && !anchorAudio.paused) {
+      try { anchorAudio.pause(); } catch (_) { }
+    }
+  }
 
   function safeSetActionHandler(action, handler) {
     if (!supported) return;
@@ -173,22 +240,19 @@ window.NativeMediaSession = (function initNativeMediaSession() {
 
   function scheduleReassert() {
     if (!supported) return;
-    clearTimeout(reassertTimerA);
-    clearTimeout(reassertTimerB);
-    // Re-assert after Spotify Web Playback SDK iframe starts/switches audio
-    reassertTimerA = setTimeout(() => {
+    clearTimeout(reassertTimer);
+    // Single gentle re-assert after Spotify Web Playback SDK iframe starts/switches audio
+    reassertTimer = setTimeout(() => {
+      syncAudioAnchor();
       syncMetadata(true);
       syncPlaybackState();
-    }, 450);
-    reassertTimerB = setTimeout(() => {
-      syncMetadata(true);
-      syncPlaybackState();
-    }, 1500);
+    }, 650);
   }
 
   function syncPlaybackState() {
     if (!supported || typeof state === 'undefined') return;
     bindActionHandlers();
+    syncAudioAnchor();
     try {
       if (!state.playingTrackTitle) {
         navigator.mediaSession.playbackState = 'none';
@@ -200,6 +264,7 @@ window.NativeMediaSession = (function initNativeMediaSession() {
   }
 
   function sync(forceReassert = false) {
+    syncAudioAnchor();
     syncMetadata(Boolean(forceReassert));
     syncPlaybackState();
     if (forceReassert) scheduleReassert();
@@ -214,6 +279,14 @@ window.NativeMediaSession = (function initNativeMediaSession() {
           syncPlaybackState();
         }
       });
+      // Ensure anchor unlocks on first user gesture if playback was already active
+      const unlockAnchor = () => {
+        if (shouldKeepSessionAlive() && (!anchorAudio || anchorAudio.paused)) {
+          syncAudioAnchor();
+        }
+      };
+      document.addEventListener('pointerdown', unlockAnchor, { passive: true });
+      document.addEventListener('keydown', unlockAnchor, { passive: true });
     }
   }
 

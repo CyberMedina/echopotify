@@ -78,6 +78,37 @@ function findReadyCoverVariant(coverUrl, thumbUrl, extraPreviewUrls = []) {
   return null;
 }
 
+const preloadedCoverUrls = new Set();
+function preloadUpcomingCovers() {
+  if (typeof Image === 'undefined' || typeof state === 'undefined') return;
+  const upcoming = [];
+  if (Array.isArray(state.sdkNextTracks)) upcoming.push(...state.sdkNextTracks.slice(0, 2));
+  if (Array.isArray(state.liveQueueTracks)) upcoming.push(...state.liveQueueTracks.slice(0, 2));
+  const seen = new Set();
+  let count = 0;
+  for (let i = 0; i < upcoming.length && count < 2; i++) {
+    const t = upcoming[i];
+    if (!t) continue;
+    const raw = t.coverLarge || t.cover || t.thumb || '';
+    const highRes = ensureHighResSpotifyCover(raw);
+    if (!highRes || highRes.startsWith('data:') || seen.has(highRes)) continue;
+    seen.add(highRes);
+    count++;
+    if (decodedImageUrls.has(highRes) || preloadedCoverUrls.has(highRes)) continue;
+    preloadedCoverUrls.add(highRes);
+    if (preloadedCoverUrls.size > 40) {
+      const oldest = preloadedCoverUrls.values().next().value;
+      if (oldest) preloadedCoverUrls.delete(oldest);
+    }
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      decodedImageUrls.add(highRes);
+    };
+    img.src = highRes;
+  }
+}
+
 function crossfadeNowPlayingCover(rawCoverUrl, thumbUrl, animateSwap, extraPreviewUrls = []) {
   const coverUrl = ensureHighResSpotifyCover(rawCoverUrl);
   if (!npCoverArt || !coverUrl) return;
@@ -720,6 +751,7 @@ function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = '
   updatePlayPauseIcons();
 
   if (trackChanged) {
+    setTimeout(preloadUpcomingCovers, 160);
     lyrLog(`trackChanged -> "${nextTitle}" id=${nextId} progress=${progressSec.toFixed(1)}s`);
     if (shouldAnimateTransition && npScrubberFill) {
       clearTimeout(scrubberResetTimer);
