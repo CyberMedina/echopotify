@@ -437,14 +437,63 @@ body.lg-perf-lite {
   --lg-bf-hero-fab: var(--lg-bf-fab);
 }
 
-/* Echo Show 8 1st Gen (MT8163 / Mali-T720) — preserve frosted glass & Fresnel rims with lower shader radius */
+/* Echo Show 8 1st Gen / Modo ligero — preserve frosted glass & Fresnel rims with lower GPU cost */
 body.hw-tier-low {
   --lg-blur-lite: 8px;
 }
 
-body.hw-tier-low .debug-log-panel {
+body.hw-tier-low .debug-log-panel,
+body.hw-tier-low .devices-backdrop.open,
+body.hw-tier-low .editorial-sheet-backdrop {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+}
+
+body.hw-tier-low .devices-backdrop.open,
+body.hw-tier-low .editorial-sheet-backdrop {
+  background: rgba(8, 10, 14, 0.72) !important;
+}
+
+/* Cap hardcoded 18–44px backdrop blurs in views/modals down to 8px */
+body.hw-tier-low .mobile-detail-fab,
+body.hw-tier-low .mini-player-v1,
+body.hw-tier-low #view-artist.has-wide-motion .artist-nav-btn,
+body.hw-tier-low .search-sticky-header.is-stuck,
+body.hw-tier-low .library-sticky-header.is-stuck,
+body.hw-tier-low #view-search .search-section > .search-sub-heading.is-section-stuck,
+body.hw-tier-low #searchBrowseState .section-header.is-section-stuck,
+body.hw-tier-low .artist-latest-card,
+body.hw-tier-low .album-timeline-pill,
+body.hw-tier-low .landing-card-glass,
+body.hw-tier-low .devices-flyout-card {
+  backdrop-filter: blur(8px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(145%) !important;
+}
+
+/* Skip layout & paint for offscreen rows in long playlists, queue & quick picks */
+body.hw-tier-low .track-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 58px;
+}
+
+body.hw-tier-low .np-queue-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 66px;
+}
+
+body.hw-tier-low .quick-pick-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
+}
+
+/* Compact oversized box-shadow blur radii (36–70px -> 14–18px) for faster Mali-T720 scroll raster */
+body.hw-tier-low .devices-flyout-card,
+body.hw-tier-low .landing-card-glass,
+body.hw-tier-low .artist-latest-card,
+body.hw-tier-low .np-cover-stage,
+body.hw-tier-low .quick-tile,
+body.hw-tier-low .mix-banner-card {
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.24) !important;
 }
 
 /* --------------------------------------------------------------------------

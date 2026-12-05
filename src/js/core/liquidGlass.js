@@ -968,6 +968,11 @@ const LiquidGlass = (() => {
     isAutoMode,
     autoDowngradeFromRefraction,
     isRefractionSupported: supportsBackdropSvgRefraction,
+    refreshAutoMode: () => {
+      if (requestedModeSetting === 'auto') {
+        applyMode(resolveMode('auto'));
+      }
+    },
     syncDockDroplet: (screenName, opts) => DockDroplet.syncToScreen(screenName, opts)
   };
 })();

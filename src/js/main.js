@@ -675,6 +675,59 @@ if (devRow) {
 // Inicializar estado de opciones de desarrollador
 syncDevModeUI();
 
+function syncLitePerfUI() {
+  const isEnabled = Boolean(state.litePerfMode);
+  isLowHwTier = isEnabled;
+  if (typeof document !== 'undefined' && document.body) {
+    document.body.classList.toggle('hw-tier-low', isEnabled);
+  }
+  const sw = document.getElementById('litePerfToggleSwitch');
+  if (sw) {
+    sw.classList.toggle('active', isEnabled);
+    sw.setAttribute('aria-checked', isEnabled ? 'true' : 'false');
+  }
+  const desc = document.getElementById('litePerfSettingDesc');
+  if (desc && typeof isDetectedLowHwTier !== 'undefined' && isDetectedLowHwTier) {
+    desc.textContent = isEnabled
+      ? 'Activo automáticamente para tu Echo Show 8 1.ª gen (MT8163).'
+      : 'Desactivado manualmente. Actívalo para máxima fluidez en Echo Show 8 1.ª gen.';
+  }
+}
+
+function toggleLitePerfMode() {
+  state.litePerfMode = !state.litePerfMode;
+  isLowHwTier = state.litePerfMode;
+  safeStorage.setItem('sp_lite_perf_mode', state.litePerfMode ? 'true' : 'false');
+  syncLitePerfUI();
+  if (typeof LiquidGlass !== 'undefined' && typeof LiquidGlass.refreshAutoMode === 'function') {
+    LiquidGlass.refreshAutoMode();
+  }
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('spotiecho:lite-mode-changed', { detail: { enabled: state.litePerfMode } }));
+  }
+  if (typeof uiLog === 'function') {
+    uiLog('PERF', `Modo ligero ${state.litePerfMode ? 'activado' : 'desactivado'}`);
+  }
+}
+
+const litePerfSwitch = document.getElementById('litePerfToggleSwitch');
+if (litePerfSwitch) {
+  litePerfSwitch.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleLitePerfMode();
+  });
+}
+
+const litePerfRow = document.getElementById('litePerfSettingRow');
+if (litePerfRow) {
+  litePerfRow.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleLitePerfMode();
+  });
+}
+
+syncLitePerfUI();
+
 (function initOnScreenDiagnosticLogger() {
   const toggleBtn = document.getElementById('debugLogToggleBtn');
   const panel = document.getElementById('debugLogPanel');

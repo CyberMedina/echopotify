@@ -3352,6 +3352,10 @@ function syncLiquidGlassSettingsUI() {
     }
   }, { passive: true });
 
+  window.addEventListener('spotiecho:lite-mode-changed', () => {
+    syncLiquidGlassSettingsUI();
+  });
+
   requestAnimationFrame(syncLiquidGlassSettingsUI);
 })();
 

@@ -10,18 +10,6 @@
 // native SharedPreferences (provisioned once via ADB); in a desktop browser the
 // user can paste them in the profile modal.
 const bridge = window.AndroidBridge || null;
-const hwPlatform = (bridge && typeof bridge.getHardwarePlatform === 'function')
-  ? String(bridge.getHardwarePlatform() || '').toLowerCase()
-  : '';
-const isLowHwTier = Boolean(
-  bridge && (
-    !hwPlatform ||
-    /mt8163|mt8167|mt8127|mt6580|mt6735|mt6737/i.test(hwPlatform)
-  )
-);
-if (isLowHwTier && typeof document !== 'undefined' && document.body) {
-  document.body.classList.add('hw-tier-low');
-}
 const DEFAULT_CLIENT_ID = 'a5170a7428304034b906e71c4995e2a4';
 
 // Safe storage polyfill for environments that restrict or disable localStorage (e.g. Alexa WebView, iframes)
@@ -49,6 +37,21 @@ const safeStorage = {
     }
   }
 };
+
+const hwPlatform = (bridge && typeof bridge.getHardwarePlatform === 'function')
+  ? String(bridge.getHardwarePlatform() || '').toLowerCase()
+  : '';
+const isDetectedLowHwTier = Boolean(
+  bridge && (
+    !hwPlatform ||
+    /mt8163|mt8167|mt8127|mt6580|mt6735|mt6737/i.test(hwPlatform)
+  )
+);
+const savedLitePerfPref = safeStorage.getItem('sp_lite_perf_mode');
+let isLowHwTier = savedLitePerfPref === null ? isDetectedLowHwTier : (savedLitePerfPref === 'true');
+if (isLowHwTier && typeof document !== 'undefined' && document.body) {
+  document.body.classList.add('hw-tier-low');
+}
 
 const spotifyAuth = {
   clientId: (bridge && bridge.getClientId) ? bridge.getClientId() : (safeStorage.getItem('sp_client_id') || DEFAULT_CLIENT_ID),
@@ -151,7 +154,8 @@ const state = {
   startupPlaybackChecked: false,
   wordByWordLyrics: safeStorage.getItem('sp_lyrics_word_by_word') !== 'false',
   motionArtworkEnabled: safeStorage.getItem('sp_motion_artwork') !== 'false',
-  devModeEnabled: safeStorage.getItem('sp_dev_mode') === 'true'
+  devModeEnabled: safeStorage.getItem('sp_dev_mode') === 'true',
+  litePerfMode: isLowHwTier
 };
 
 // Official Spotify Liked Songs Vector Heart Cover (Purple/Blue Radiant Gradient + White Heart)
