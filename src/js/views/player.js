@@ -782,7 +782,8 @@ function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = '
     }
     state.lyricsScrollOffset = 0;
     if (shouldAnimateTransition && lyricsScrollTrack) {
-      lyricsScrollTrack.classList.add('lyrics-fade-out');
+      lyricsScrollTrack.classList.remove('lyrics-translated');
+  lyricsScrollTrack.classList.add('lyrics-fade-out');
     }
     updateScrubberAndLyricsUI(true);
 
@@ -1539,7 +1540,8 @@ function renderLyricsLoadingSkeleton() {
   if (!lyricsScrollTrack.querySelector('.lyrics-skeleton-list')) {
     lyricsScrollTrack.innerHTML = buildLyricsSkeletonHTML();
     applyLyricsScrollOffset(0);
-    lyricsScrollTrack.classList.add('lyrics-fade-out');
+    lyricsScrollTrack.classList.remove('lyrics-translated');
+  lyricsScrollTrack.classList.add('lyrics-fade-out');
     requestAnimationFrame(() => {
       if (state.lyricsLoading && !state.hasValidLyrics && lyricsScrollTrack) {
         lyricsScrollTrack.classList.remove('lyrics-fade-out');
@@ -1706,7 +1708,7 @@ function buildLyricsDOM(lyricsArray) {
       : '';
 
     const initialCls = getLyricLineClass(lineIdx, -1, Boolean(line.isOppositeVoice));
-    return `<div class="${initialCls}" data-line-idx="${lineIdx}" data-start="${line.start}" data-end="${line.end}"><div class="lyric-main-row">${wordsHtml}</div>${bgHtml}</div>${interludeAfterHtml}`;
+    return `<div class="${initialCls}" data-line-idx="${lineIdx}" data-start="${line.start}" data-end="${line.end}"><div class="lyric-main-row">${wordsHtml}</div><div class="lyric-translation" aria-hidden="true"></div>${bgHtml}</div>${interludeAfterHtml}`;
   }).join('');
 
   lyricsScrollTrack.classList.toggle('mode-line', state.wordByWordLyrics === false);
@@ -1733,6 +1735,7 @@ function buildLyricsDOM(lyricsArray) {
   state.lyricDOMCache = lineEls.map((lineEl, idx) => {
     const lineData = lyricsArray[idx] || {};
     const mainRowEl = lineEl.querySelector('.lyric-main-row');
+    const translationEl = lineEl.querySelector('.lyric-translation');
     const wordEls = mainRowEl ? Array.from(mainRowEl.querySelectorAll('.lyric-word')) : Array.from(lineEl.querySelectorAll('.lyric-word'));
     const bgWrapEl = lineEl.querySelector('.lyric-bg-wrap');
     const bgWordEls = bgWrapEl ? Array.from(bgWrapEl.querySelectorAll('.lyric-word')) : [];
@@ -1749,6 +1752,7 @@ function buildLyricsDOM(lyricsArray) {
       end: lineData.end || ((lineData.start || 0) + 4),
       lineEnd: lineData.lineEnd || lineData.end || ((lineData.start || 0) + 5),
       words: wordEls.map(buildCachedWordEntry),
+      translationEl,
       bgWrapEl,
       bgWords: bgWordEls.map(buildCachedWordEntry),
       bgStart,
@@ -1757,6 +1761,7 @@ function buildLyricsDOM(lyricsArray) {
       cascadeTimer: null
     };
   });
+  lyricsScrollTrack.classList.remove('lyrics-translated');
   lyricsScrollTrack.classList.add('lyrics-fade-out');
   requestAnimationFrame(() => {
     cacheLyricLineOffsets();
@@ -3122,6 +3127,8 @@ function updateNowPlayingRightPanelMode() {
     npToggleQueueBtn.title = hasQueue ? (showQueue ? 'Ocultar cola' : 'Mostrar a continuación') : 'Cola de reproducción vacía';
   }
 
+  updateLyricsTranslateButtonUI();
+
   // 5. Update Active Sub-Mode Contents
   if (!showLyrics && state.lyricsManualScrolling && typeof exitLyricsManualScroll === 'function') {
     exitLyricsManualScroll({ skipSnapBack: true });
@@ -3148,6 +3155,67 @@ function updateNowPlayingRightPanelMode() {
   if (typeof NativeMediaSession !== 'undefined' && typeof NativeMediaSession.syncPlaybackState === 'function') {
     NativeMediaSession.syncPlaybackState();
   }
+}
+
+function updateLyricsTranslateButtonUI() {
+  const dockEl = document.getElementById('npDockControls');
+  const showBtn = Boolean(
+    state.nowPlayingMode === 'lyrics' &&
+    state.hasValidLyrics &&
+    state.lyricsTranslationAvailable
+  );
+
+  if (npToggleTranslateBtn) {
+    npToggleTranslateBtn.classList.toggle('hidden', !showBtn);
+    const isActive = Boolean(showBtn && state.lyricsTranslationEnabled);
+    const isLoading = Boolean(showBtn && state.lyricsTranslationLoading);
+    npToggleTranslateBtn.classList.toggle('active', isActive);
+    npToggleTranslateBtn.classList.toggle('is-loading', isLoading);
+    npToggleTranslateBtn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    npToggleTranslateBtn.title = isLoading
+      ? 'Traduciendo letra…'
+      : (isActive ? 'Ocultar traducción' : 'Traducir letra al español');
+  }
+  if (dockEl) {
+    dockEl.classList.toggle('has-translate-btn', showBtn);
+  }
+}
+
+function applyLyricsTranslationsToDOM(show) {
+  if (!lyricsScrollTrack) return;
+  const cache = state.lyricDOMCache;
+  const lines = state.activeLyrics;
+  let hasAnyTranslation = false;
+
+  if (Array.isArray(cache) && Array.isArray(lines)) {
+    const count = Math.min(cache.length, lines.length);
+    for (let i = 0; i < count; i++) {
+      const trEl = cache[i] && cache[i].translationEl;
+      if (!trEl) continue;
+      const trText = String((lines[i] && lines[i].translation) || '').trim();
+      if (trText) {
+        hasAnyTranslation = true;
+        if (trEl.textContent !== trText) trEl.textContent = trText;
+        trEl.classList.add('has-translation');
+        trEl.setAttribute('aria-hidden', show ? 'false' : 'true');
+      } else {
+        if (trEl.textContent) trEl.textContent = '';
+        trEl.classList.remove('has-translation');
+        trEl.setAttribute('aria-hidden', 'true');
+      }
+    }
+  }
+
+  const shouldShow = Boolean(show && hasAnyTranslation);
+  lyricsScrollTrack.classList.toggle('lyrics-translated', shouldShow);
+
+  requestAnimationFrame(() => {
+    cacheLyricLineOffsets();
+    if (!state.lyricsManualScrolling && state.nowPlayingMode === 'lyrics') {
+      const targetOffset = getLyricsActiveTargetOffset();
+      applyLyricsScrollOffset(targetOffset);
+    }
+  });
 }
 
 // React to Portrait <-> Landscape rotations seamlessly

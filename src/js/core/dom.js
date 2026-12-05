@@ -78,6 +78,7 @@ const lyricsScrollTrack = document.getElementById('lyricsScrollTrack');
 const npRightLyrics = document.getElementById('npRightLyrics');
 const npRightQueue = document.getElementById('npRightQueue');
 const npToggleLyricsBtn = document.getElementById('npToggleLyricsBtn');
+const npToggleTranslateBtn = document.getElementById('npToggleTranslateBtn');
 const npToggleQueueBtn = document.getElementById('npToggleQueueBtn');
 const npLyricsBubbleBtn = document.getElementById('npLyricsBubbleBtn') || npToggleLyricsBtn;
 const npQueueHeading = document.getElementById('npQueueHeading');

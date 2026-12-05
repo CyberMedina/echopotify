@@ -597,6 +597,11 @@ body.layout-mobile:not(.theme-dark) .np-dock-controls {
   pointer-events: none;
 }
 
+body.layout-mobile .np-dock-controls.has-translate-btn,
+body.layout-mobile:not(.theme-dark) .np-dock-controls.has-translate-btn {
+  gap: 52px;
+}
+
 /* Lift bottom Lyrics/Queue bar cleanly together with HUD when Motion Artwork is active */
 body.layout-mobile .np-main-grid.centered-layout.has-motion-artwork ~ .np-dock-controls,
 body.layout-mobile:not(.theme-dark) .np-main-grid.centered-layout.has-motion-artwork ~ .np-dock-controls {
@@ -644,6 +649,11 @@ body.layout-mobile .np-right-lyrics {
 body.layout-mobile .lyrics-scroll-track {
   gap: 22px;
   padding: 96px 4px 240px 2px;
+}
+
+body.layout-mobile .lyric-translation {
+  font-size: 0.64em;
+  margin-top: 4px;
 }
 
 body.layout-mobile .lyric-line {

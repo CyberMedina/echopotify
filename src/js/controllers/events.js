@@ -956,6 +956,15 @@ if (npToggleLyricsBtn) {
   });
 }
 
+// Dedicated Lyrics Translation Button Click Handler (Apple Music style)
+if (npToggleTranslateBtn) {
+  bindTouchButton(npToggleTranslateBtn, () => {
+    if (typeof toggleLyricsTranslationMode === 'function') {
+      toggleLyricsTranslationMode();
+    }
+  });
+}
+
 // Dedicated Queue Button Click Handler (Apple Music style)
 if (npToggleQueueBtn) {
   bindTouchButton(npToggleQueueBtn, (e) => {

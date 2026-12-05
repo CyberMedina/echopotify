@@ -1301,6 +1301,35 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   display: block;
 }
 
+/* Apple Music Synced Lyrics Translation Sub-line */
+.lyric-translation {
+  display: none;
+  margin-top: 5px;
+  font-size: 0.62em;
+  font-weight: 500;
+  line-height: 1.32;
+  letter-spacing: -0.01em;
+  color: rgba(255, 255, 255, 0.56);
+  text-shadow: none !important;
+  transition: color 0.28s ease, opacity 0.28s ease;
+}
+
+.lyrics-scroll-track.lyrics-translated .lyric-translation.has-translation {
+  display: block;
+}
+
+.lyric-line.active .lyric-translation.has-translation {
+  color: rgba(255, 255, 255, 0.84);
+}
+
+.lyric-line.distance-prev .lyric-translation.has-translation {
+  color: rgba(255, 255, 255, 0.42);
+}
+
+.lyric-line.voice-opposite .lyric-translation {
+  text-align: right;
+}
+
 /* Always-in-Flow Apple Music Background Vocals / Ad-libs (Zero Height Collapse / Zero Layout Jump) */
 .lyric-bg-wrap {
   display: block;
@@ -2404,6 +2433,19 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   opacity: 0.28;
   cursor: default;
   pointer-events: none;
+}
+
+.np-dock-btn.hidden {
+  display: none !important;
+}
+
+@keyframes npTranslatePulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+.np-dock-btn.np-translate-btn.is-loading svg {
+  animation: npTranslatePulse 1.1s ease-in-out infinite;
 }
 
 /* Light Mode Frosted Glass Pill for Letras / Cola toggle */
