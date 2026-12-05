@@ -492,6 +492,13 @@ body.layout-mobile #view-album:not(.active) .album-back-btn {
   pointer-events: none;
 }
 
+/* Release fixed containing-block on active mobile detail views so fixed back button & sticky header stay pinned on scroll */
+body.layout-mobile #view-album.active,
+body.layout-mobile #view-artist.active {
+  contain: none;
+  transform: none;
+}
+
 /* Apple Music iOS Sticky Translucent Header Bar on Scroll (Mobile Only: Album & Artist) */
 body.layout-mobile .mobile-sticky-detail-bar {
   position: fixed;
