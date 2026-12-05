@@ -6,7 +6,7 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-build" content="2026.12.05-85" />
+  <meta name="app-build" content="2026.12.05-86" />
   <meta name="theme-color" content="#121212" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -73,7 +73,7 @@
   <link rel="stylesheet" href="src/css/mobile-base.css?v=2.3" />
   <link rel="stylesheet" href="src/css/mobile-views.css?v=3.7" />
   <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=4.4" />
-  <link rel="stylesheet" href="src/css/liquid-glass.css?v=1.7" />
+  <link rel="stylesheet" href="src/css/liquid-glass.css?v=1.8" />
   <script>
     // Load Alexa HTML SDK only on Amazon Echo Show / Silk (never block mobile phone PWA boot)
     (function () {
@@ -739,6 +739,7 @@
          BOTTOM FLOATING NAVIGATION DOCK (Home | Library | Search)
          ================================================================== -->
     <nav class="bottom-dock" id="bottomDock">
+      <div class="dock-liquid-droplet" id="dockLiquidDroplet" aria-hidden="true"></div>
       <button class="dock-tab active" data-nav="home">
         <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
           <path d="M12 3L4 9v12h5v-7h6v7h5V9z" />
@@ -1184,6 +1185,54 @@
           </div>
 
           <div class="modal-col-right">
+            <!-- Section 1B: Liquid Glass (iOS 26 Optical Calibration) -->
+            <div class="modal-section-clean modal-section-glass">
+              <div class="modal-section-title">Liquid Glass</div>
+              <div class="modal-section-desc">Calibra transparencia y refracción óptica al estilo iOS 26.</div>
+
+              <div class="lg-preview-stage" aria-hidden="true">
+                <div class="lg-preview-backdrop-text">
+                  <span>MUSIC</span>
+                  <span>GLASS</span>
+                  <span>iOS 26</span>
+                </div>
+                <div class="lg-preview-pill">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 3L4 9v12h5v-7h6v7h5V9z" />
+                  </svg>
+                  <span id="lgPreviewLabel">Equilibrado</span>
+                </div>
+                <div class="lg-preview-fab">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                    <circle cx="11" cy="11" r="7"></circle>
+                    <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
+                  </svg>
+                </div>
+              </div>
+
+              <div class="theme-segmented-control" id="lgStyleSegmented" role="radiogroup" aria-label="Estilo Liquid Glass">
+                <button type="button" class="theme-seg-btn" data-lg-style="clear">
+                  <span>Transparente</span>
+                </button>
+                <button type="button" class="theme-seg-btn active" data-lg-style="balanced">
+                  <span>Equilibrado</span>
+                </button>
+                <button type="button" class="theme-seg-btn" data-lg-style="tinted">
+                  <span>Tintado</span>
+                </button>
+              </div>
+
+              <div class="lg-slider-block">
+                <div class="lg-slider-header">
+                  <span class="lg-slider-label">Intensidad de refracción</span>
+                  <span class="lg-slider-value" id="lgIntensityValue">62%</span>
+                </div>
+                <input type="range" class="lg-slider-input" id="lgIntensitySlider" min="0" max="100" step="2" value="62"
+                  aria-label="Intensidad de refracción Liquid Glass" />
+                <div class="lg-slider-hint" id="lgCalibrationHint">Desliza el dedo sobre la barra inferior para mover la gota refractiva.</div>
+              </div>
+            </div>
+
             <!-- Section 2: Opciones de desarrollador -->
             <div class="modal-section-clean modal-section-dev">
               <div class="modal-section-title">Desarrollador</div>
@@ -1425,7 +1474,7 @@
   <script src="src/js/core/dom.js?v=7.6"></script>
   <script src="src/js/core/viewport.js?v=1.3"></script>
   <script src="src/js/core/haptics.js?v=1.1"></script>
-  <script src="src/js/core/liquidGlass.js?v=1.1"></script>
+  <script src="src/js/core/liquidGlass.js?v=1.2"></script>
   <script src="src/js/core/perfProfiler.js?v=1.2"></script>
   <script src="src/js/core/color.js?v=7.6"></script>
 
@@ -1444,8 +1493,8 @@
   <script src="src/js/views/player.js?v=12.8"></script>
 
   <!-- Controllers & Bootstrap -->
-  <script src="src/js/controllers/navigation.js?v=9.5"></script>
-  <script src="src/js/controllers/events.js?v=12.3"></script>
+  <script src="src/js/controllers/navigation.js?v=9.6"></script>
+  <script src="src/js/controllers/events.js?v=12.4"></script>
   <script src="src/js/main.js?v=9.8"></script>
 </body>
 

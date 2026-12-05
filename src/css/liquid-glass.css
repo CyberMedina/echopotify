@@ -245,11 +245,191 @@ body.album-light-active {
     inset 0 1px 0.5px rgba(255, 255, 255, 0.86);
 }
 
+/* --------------------------------------------------------------------------
+   1B. iOS 26 USER CALIBRATION PRESETS (Transparente | Equilibrado | Tintado)
+   -------------------------------------------------------------------------- */
+
+/* Preset A: TRANSPARENTE (iOS 26 Crystal — maximum refraction, low blur, prism rim) */
+body.lg-style-clear {
+  --lg-tint: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(255, 255, 255, 0.08) 52%,
+    rgba(255, 255, 255, 0.18) 100%
+  );
+  --lg-tint-strong: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.44) 0%,
+    rgba(252, 250, 248, 0.24) 55%,
+    rgba(255, 255, 255, 0.34) 100%
+  );
+  --lg-tint-droplet: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.44) 100%
+  );
+  --lg-rim-gradient: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 1) 0%,
+    rgba(216, 242, 255, 0.74) 22%,
+    rgba(255, 255, 255, 0.16) 50%,
+    rgba(255, 224, 242, 0.56) 78%,
+    rgba(255, 255, 255, 0.96) 100%
+  );
+  --lg-rim-width: 1.5px;
+  --lg-shadow:
+    0 16px 38px rgba(15, 20, 28, 0.16),
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.96),
+    inset 0 -1.5px 3px rgba(255, 255, 255, 0.42);
+  --lg-shadow-fab:
+    0 14px 30px rgba(15, 20, 28, 0.17),
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.98),
+    inset 0 -1.5px 3px rgba(255, 255, 255, 0.44);
+  --lg-blur: 10px;
+  --lg-sat: 205%;
+}
+
+body.lg-style-clear.theme-dark,
+body.lg-style-clear.album-dark-active,
+body.lg-style-clear.artist-view-active {
+  --lg-tint: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.15) 0%,
+    rgba(16, 19, 26, 0.14) 52%,
+    rgba(255, 255, 255, 0.10) 100%
+  );
+  --lg-tint-strong: linear-gradient(
+    165deg,
+    rgba(36, 40, 50, 0.42) 0%,
+    rgba(16, 19, 26, 0.30) 55%,
+    rgba(28, 32, 42, 0.36) 100%
+  );
+  --lg-tint-droplet: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.11) 100%
+  );
+  --lg-rim-gradient: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(170, 224, 255, 0.34) 24%,
+    rgba(255, 255, 255, 0.06) 50%,
+    rgba(255, 196, 232, 0.26) 76%,
+    rgba(255, 255, 255, 0.56) 100%
+  );
+  --lg-shadow:
+    0 18px 42px rgba(0, 0, 0, 0.46),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.44),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.16);
+  --lg-shadow-fab:
+    0 16px 36px rgba(0, 0, 0, 0.48),
+    inset 0 1.5px 1.2px rgba(255, 255, 255, 0.46),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.16);
+}
+
+body.lg-style-clear.album-light-active {
+  --lg-tint: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.32) 0%,
+    rgba(255, 255, 255, 0.12) 52%,
+    rgba(255, 255, 255, 0.22) 100%
+  );
+  --lg-rim-gradient: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 1) 0%,
+    rgba(216, 242, 255, 0.74) 22%,
+    rgba(255, 255, 255, 0.18) 50%,
+    rgba(255, 224, 242, 0.56) 78%,
+    rgba(255, 255, 255, 0.96) 100%
+  );
+}
+
+/* Preset B: EQUILIBRADO (Default — unmistakable optical glass + clean legibility) */
+body.lg-style-balanced {
+  --lg-tint: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.44) 0%,
+    rgba(250, 248, 245, 0.22) 52%,
+    rgba(255, 255, 255, 0.32) 100%
+  );
+  --lg-rim-width: 1.35px;
+}
+
+body.lg-style-balanced.theme-dark,
+body.lg-style-balanced.album-dark-active,
+body.lg-style-balanced.artist-view-active {
+  --lg-tint: linear-gradient(
+    165deg,
+    rgba(42, 46, 56, 0.38) 0%,
+    rgba(18, 21, 28, 0.26) 52%,
+    rgba(30, 34, 44, 0.32) 100%
+  );
+}
+
+body.lg-style-balanced.album-light-active {
+  --lg-tint: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.50) 0%,
+    rgba(252, 250, 246, 0.28) 52%,
+    rgba(255, 255, 255, 0.38) 100%
+  );
+}
+
+/* Preset C: TINTADO (iOS 26 Tinted — richer frosted opacity, maximum legibility) */
+body.lg-style-tinted {
+  --lg-tint: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(250, 247, 243, 0.62) 52%,
+    rgba(255, 255, 255, 0.70) 100%
+  );
+  --lg-tint-strong: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(250, 247, 243, 0.76) 55%,
+    rgba(255, 255, 255, 0.82) 100%
+  );
+  --lg-blur: 22px;
+  --lg-sat: 165%;
+  --lg-rim-width: 1px;
+}
+
+body.lg-style-tinted.theme-dark,
+body.lg-style-tinted.album-dark-active,
+body.lg-style-tinted.artist-view-active {
+  --lg-tint: linear-gradient(
+    165deg,
+    rgba(34, 38, 46, 0.78) 0%,
+    rgba(20, 22, 28, 0.68) 52%,
+    rgba(28, 31, 38, 0.74) 100%
+  );
+  --lg-tint-strong: linear-gradient(
+    165deg,
+    rgba(34, 38, 46, 0.88) 0%,
+    rgba(20, 22, 28, 0.80) 55%,
+    rgba(28, 31, 38, 0.84) 100%
+  );
+}
+
+body.lg-style-tinted.album-light-active {
+  --lg-tint: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.82) 0%,
+    rgba(252, 250, 246, 0.68) 52%,
+    rgba(255, 255, 255, 0.74) 100%
+  );
+}
+
 /* Tier 2: Chromium Snell's-law refraction ONLY on hero chrome over scrolling artwork
    (Now Playing & static header buttons stay on 60 FPS native GPU fast-path blur!) */
 body.lg-refraction-on {
-  --lg-bf-hero-pill: blur(var(--lg-blur-refract)) url(#lg-refract-pill) saturate(180%);
-  --lg-bf-hero-fab: blur(5px) url(#lg-refract-circle) saturate(180%);
+  --lg-bf-hero-pill: blur(var(--lg-blur-refract, 3.2px)) url(#lg-refract-pill) saturate(var(--lg-refract-sat, 195%)) brightness(var(--lg-refract-bright, 1.03));
+  --lg-bf-hero-fab: blur(var(--lg-blur-refract, 2.8px)) url(#lg-refract-circle) saturate(var(--lg-refract-sat, 195%)) brightness(var(--lg-refract-bright, 1.03));
+}
+
+body.lg-refraction-on.lg-refract-zero {
+  --lg-bf-hero-pill: var(--lg-bf-pill);
+  --lg-bf-hero-fab: var(--lg-bf-fab);
 }
 
 /* Lite Performance Tier (Echo Show Silk / low-memory / reduced motion) */
@@ -423,7 +603,7 @@ body:not(.layout-mobile) .devices-flyout-card::before {
    4. LEVEL A — FLOATING CHROME (Real Snell Refraction on Capable Chromium)
    -------------------------------------------------------------------------- */
 
-/* 4A. Bottom Navigation Pill Dock */
+/* 4A. Bottom Navigation Pill Dock + iOS 26 Interactive Liquid Droplet */
 .bottom-dock,
 body.theme-dark .bottom-dock,
 body.album-dark-active .bottom-dock,
@@ -438,8 +618,15 @@ body.layout-mobile.theme-dark .bottom-dock {
   -webkit-backdrop-filter: var(--lg-bf-hero-pill);
 }
 
+.bottom-dock.has-liquid-droplet {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .dock-tab {
   position: relative;
+  z-index: 3;
   transition:
     color 0.18s ease,
     transform 0.2s var(--lg-spring),
@@ -452,6 +639,132 @@ body.theme-dark .dock-tab.active,
 body.album-dark-active .dock-tab.active {
   background: var(--lg-tint-droplet);
   box-shadow: var(--lg-shadow-droplet);
+}
+
+/* When the sliding liquid droplet is mounted, delegate the active pill to .dock-liquid-droplet */
+.bottom-dock.has-liquid-droplet .dock-tab.active,
+body.theme-dark .bottom-dock.has-liquid-droplet .dock-tab.active,
+body.album-dark-active .bottom-dock.has-liquid-droplet .dock-tab.active,
+.bottom-dock.has-liquid-droplet .dock-tab:active,
+body.theme-dark .bottom-dock.has-liquid-droplet .dock-tab:active {
+  background: transparent;
+  box-shadow: none;
+}
+
+.bottom-dock.has-liquid-droplet .dock-tab.is-droplet-hover {
+  color: #111315;
+}
+
+body.theme-dark .bottom-dock.has-liquid-droplet .dock-tab.is-droplet-hover,
+body.album-dark-active .bottom-dock.has-liquid-droplet .dock-tab.is-droplet-hover {
+  color: #ffffff;
+}
+
+.bottom-dock.has-liquid-droplet .dock-tab.is-droplet-hover svg {
+  transform: scale(1.10) translateY(-1px);
+}
+
+/* The Moving Liquid Droplet (Rest: zero-cost CSS pill | Touch/Drag: iOS 26 chromatic magnifying loupe) */
+.dock-liquid-droplet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  transform-origin: center center;
+  will-change: transform;
+  background: var(--lg-tint-droplet);
+  box-shadow: var(--lg-shadow-droplet);
+  transition:
+    opacity 0.16s ease,
+    background 0.18s ease,
+    box-shadow 0.22s var(--lg-spring);
+}
+
+.dock-liquid-droplet.is-ready {
+  opacity: 1;
+}
+
+.dock-liquid-droplet::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.35px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.98) 0%,
+    rgba(210, 240, 255, 0.72) 24%,
+    rgba(255, 255, 255, 0.16) 50%,
+    rgba(255, 218, 240, 0.56) 78%,
+    rgba(255, 255, 255, 0.95) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+/* Active Loupe Mode (ONLY during touch/drag/tab glide -> 0% GPU cost while scrolling) */
+.dock-liquid-droplet.is-liquid-active {
+  z-index: 5;
+  background: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(255, 255, 255, 0.08) 48%,
+    rgba(255, 255, 255, 0.22) 100%
+  );
+  box-shadow:
+    0 12px 28px rgba(15, 20, 28, 0.20),
+    inset 0 2px 2px rgba(255, 255, 255, 0.96),
+    inset 0 -2px 4px rgba(255, 255, 255, 0.36);
+  backdrop-filter: blur(0.6px) saturate(185%) brightness(1.06);
+  -webkit-backdrop-filter: blur(0.6px) saturate(185%) brightness(1.06);
+}
+
+.dock-liquid-droplet.is-liquid-active::before {
+  opacity: 1;
+}
+
+body.theme-dark .dock-liquid-droplet.is-liquid-active,
+body.album-dark-active .dock-liquid-droplet.is-liquid-active {
+  background: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.20) 0%,
+    rgba(255, 255, 255, 0.04) 50%,
+    rgba(255, 255, 255, 0.14) 100%
+  );
+  box-shadow:
+    0 14px 32px rgba(0, 0, 0, 0.50),
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.62),
+    inset 0 -1.5px 3px rgba(255, 255, 255, 0.18);
+}
+
+body.theme-dark .dock-liquid-droplet.is-liquid-active::before,
+body.album-dark-active .dock-liquid-droplet.is-liquid-active::before {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.80) 0%,
+    rgba(165, 224, 255, 0.42) 26%,
+    rgba(255, 255, 255, 0.08) 52%,
+    rgba(255, 188, 232, 0.32) 78%,
+    rgba(255, 255, 255, 0.68) 100%
+  );
+}
+
+/* On Chromium with Snell SVG refraction enabled: real chromatic magnifying loupe over the tabs! */
+body.lg-refraction-on:not(.lg-refract-zero) .dock-liquid-droplet.is-liquid-active {
+  backdrop-filter: url(#lg-refract-droplet) saturate(165%) brightness(1.06);
+  -webkit-backdrop-filter: url(#lg-refract-droplet) saturate(165%) brightness(1.06);
 }
 
 /* 4B. Floating Mini-Player — Calibrated to match Dock's crystal clarity & refraction */
@@ -1089,6 +1402,7 @@ body:not(.theme-dark) .modal-action-card-btn:hover {
 .spotify-toast:not(.show),
 .album-timeline-pill:not(.is-visible),
 body.np-fully-open .bottom-dock,
+body.np-fully-open .dock-liquid-droplet,
 body.np-fully-open .mini-player-v1,
 body.np-fully-open .mobile-detail-fab,
 body.np-fully-open .profile-btn,
@@ -1185,4 +1499,245 @@ body.perf-ab-no-container-mask .np-right-queue {
 body.perf-ab-no-mesh-spin .np-lava-blob {
   animation-play-state: paused !important;
   display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   8. SETTINGS: iOS 26 LIQUID GLASS CALIBRATION CARD & LIVE PREVIEW
+   -------------------------------------------------------------------------- */
+.modal-section-glass {
+  padding-bottom: 16px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+body:not(.theme-dark) .modal-section-glass {
+  border-bottom-color: rgba(0, 0, 0, 0.07);
+}
+
+/* Live Interactive Optical Preview Strip (suspended when modal is closed -> 0% GPU) */
+.lg-preview-stage {
+  position: relative;
+  height: 58px;
+  border-radius: 16px;
+  overflow: hidden;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background:
+    radial-gradient(circle at 16% 24%, #ff5c8a 0%, transparent 52%),
+    radial-gradient(circle at 82% 78%, #38bdf8 0%, transparent 54%),
+    radial-gradient(circle at 52% 20%, #a855f7 0%, transparent 56%),
+    linear-gradient(125deg, #1d263b 0%, #3b2667 48%, #0f4c75 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  user-select: none;
+}
+
+body:not(.theme-dark) .lg-preview-stage {
+  background:
+    radial-gradient(circle at 18% 26%, #ff85a2 0%, transparent 52%),
+    radial-gradient(circle at 84% 72%, #56ccf2 0%, transparent 54%),
+    radial-gradient(circle at 54% 18%, #f7b731 0%, transparent 52%),
+    linear-gradient(125deg, #cfd9f5 0%, #e6d3f7 52%, #bfe5f8 100%);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+
+/* Crisp high-contrast stripes/text underneath so Snell edge refraction is instantly visible */
+.lg-preview-backdrop-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.72);
+  white-space: nowrap;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    -35deg,
+    rgba(255, 255, 255, 0.10) 0px,
+    rgba(255, 255, 255, 0.10) 8px,
+    transparent 8px,
+    transparent 20px
+  );
+}
+
+body:not(.theme-dark) .lg-preview-backdrop-text {
+  color: rgba(20, 24, 34, 0.45);
+  background: repeating-linear-gradient(
+    -35deg,
+    rgba(20, 24, 34, 0.07) 0px,
+    rgba(20, 24, 34, 0.07) 8px,
+    transparent 8px,
+    transparent 20px
+  );
+}
+
+.lg-preview-pill {
+  position: relative;
+  isolation: isolate;
+  z-index: 2;
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  background: var(--lg-tint);
+  box-shadow: var(--lg-shadow);
+  backdrop-filter: var(--lg-bf-hero-pill);
+  -webkit-backdrop-filter: var(--lg-bf-hero-pill);
+  transition: background 0.22s ease, box-shadow 0.22s ease;
+}
+
+body.theme-dark .lg-preview-pill {
+  color: #ffffff;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+}
+
+.lg-preview-pill::before,
+.lg-preview-fab::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: var(--lg-rim-width);
+  background: var(--lg-rim-gradient);
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.lg-preview-fab {
+  position: relative;
+  isolation: isolate;
+  z-index: 2;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-primary);
+  background: var(--lg-tint);
+  box-shadow: var(--lg-shadow-fab);
+  backdrop-filter: var(--lg-bf-hero-fab);
+  -webkit-backdrop-filter: var(--lg-bf-hero-fab);
+}
+
+body.theme-dark .lg-preview-fab {
+  color: #ffffff;
+}
+
+/* Calibration Slider Row */
+.lg-slider-block {
+  margin-top: 12px;
+}
+
+.lg-slider-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+.lg-slider-label {
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+body:not(.theme-dark) .lg-slider-label {
+  color: var(--text-primary);
+}
+
+.lg-slider-value {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+body:not(.theme-dark) .lg-slider-value {
+  color: var(--text-secondary);
+}
+
+.lg-slider-input {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  outline: none;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+body:not(.theme-dark) .lg-slider-input {
+  background: rgba(20, 24, 30, 0.12);
+}
+
+.lg-slider-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow:
+    0 3px 10px rgba(0, 0, 0, 0.30),
+    inset 0 1.5px 1px rgba(255, 255, 255, 1);
+  border: 0.5px solid rgba(0, 0, 0, 0.08);
+  cursor: pointer;
+  transition: transform 0.16s var(--lg-spring);
+}
+
+.lg-slider-input::-webkit-slider-thumb:active {
+  transform: scale(1.14);
+}
+
+.lg-slider-input::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.30);
+  border: 0.5px solid rgba(0, 0, 0, 0.08);
+  cursor: pointer;
+}
+
+.lg-slider-hint {
+  margin-top: 6px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+body:not(.theme-dark) .lg-slider-hint {
+  color: rgba(20, 24, 30, 0.50);
+}
+
+body.layout-mobile .modal-section-glass {
+  padding-bottom: 18px;
+  margin-bottom: 18px;
+}
+
+body.layout-mobile #lgStyleSegmented .theme-seg-btn {
+  font-size: 12.5px;
+  padding: 0 6px;
 }

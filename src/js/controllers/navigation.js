@@ -104,6 +104,19 @@ function switchScreen(screenName, opts = {}) {
     tab.classList.toggle('active', navTarget === screenName);
   });
 
+  if (
+    typeof LiquidGlass !== 'undefined' &&
+    typeof LiquidGlass.syncDockDroplet === 'function' &&
+    (screenName === 'home' || screenName === 'library' || screenName === 'search')
+  ) {
+    const dockWasVisible = prevScreen === 'home' || prevScreen === 'library' || prevScreen === 'search';
+    if (dockWasVisible && prevScreen !== screenName) {
+      LiquidGlass.syncDockDroplet(screenName, { animate: true });
+    } else {
+      requestAnimationFrame(() => LiquidGlass.syncDockDroplet(screenName, { animate: false }));
+    }
+  }
+
   const miniEl = document.getElementById('miniPlayer');
   if (screenName === 'login') {
     document.body.classList.add('login-view-active');

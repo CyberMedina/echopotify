@@ -3052,6 +3052,7 @@ document.querySelectorAll('.profile-btn').forEach(btn => {
     if (typeof pushNativeBackStep === 'function') pushNativeBackStep('settings');
     syncFullscreenSwitchUI();
     if (typeof syncLyricsModeUI === 'function') syncLyricsModeUI();
+    if (typeof syncLiquidGlassSettingsUI === 'function') syncLiquidGlassSettingsUI();
     spotifyModal.classList.add('open');
   });
 });
@@ -3188,6 +3189,88 @@ if (themeSegmented) {
 
 // Initialize theme on load
 applyTheme(currentThemeMode, true);
+
+// --------------------------------------------------------------------------
+// LIQUID GLASS CALIBRATION CONTROLLER (iOS 26 Style Presets + Live Slider)
+// --------------------------------------------------------------------------
+const LG_STYLE_LABELS = {
+  clear: 'Transparente',
+  balanced: 'Equilibrado',
+  tinted: 'Tintado'
+};
+
+function syncLiquidGlassSettingsUI() {
+  if (typeof LiquidGlass === 'undefined') return;
+  const style = typeof LiquidGlass.getStyle === 'function' ? LiquidGlass.getStyle() : 'balanced';
+  const intensity = typeof LiquidGlass.getIntensity === 'function' ? LiquidGlass.getIntensity() : 62;
+  const mode = typeof LiquidGlass.getMode === 'function' ? LiquidGlass.getMode() : 'balanced';
+
+  const seg = document.getElementById('lgStyleSegmented');
+  if (seg) {
+    seg.querySelectorAll('[data-lg-style]').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-lg-style') === style);
+    });
+  }
+
+  const slider = document.getElementById('lgIntensitySlider');
+  if (slider) slider.value = String(intensity);
+
+  const valLabel = document.getElementById('lgIntensityValue');
+  if (valLabel) valLabel.textContent = `${intensity}%`;
+
+  const previewLabel = document.getElementById('lgPreviewLabel');
+  if (previewLabel) previewLabel.textContent = LG_STYLE_LABELS[style] || 'Equilibrado';
+
+  const hintEl = document.getElementById('lgCalibrationHint');
+  if (hintEl) {
+    if (mode === 'lite') {
+      hintEl.textContent = 'Modo ligero activo en este dispositivo para mantener 60 FPS fluidos.';
+    } else if (typeof LiquidGlass.isRefractionSupported === 'function' && !LiquidGlass.isRefractionSupported()) {
+      hintEl.textContent = 'Cristal esmerilado nativo + gota táctil interactiva en la barra inferior.';
+    } else {
+      hintEl.textContent = 'Desliza el dedo sobre la barra inferior para mover la gota refractiva.';
+    }
+  }
+}
+
+(function bindLiquidGlassCalibrationControls() {
+  const seg = document.getElementById('lgStyleSegmented');
+  if (seg) {
+    seg.querySelectorAll('[data-lg-style]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const nextStyle = btn.getAttribute('data-lg-style');
+        if (nextStyle && typeof LiquidGlass !== 'undefined' && typeof LiquidGlass.setStyle === 'function') {
+          LiquidGlass.setStyle(nextStyle, { applyDefaultIntensity: true });
+          syncLiquidGlassSettingsUI();
+        }
+      });
+    });
+  }
+
+  const slider = document.getElementById('lgIntensitySlider');
+  if (slider) {
+    let lastDetent = null;
+    slider.addEventListener('input', () => {
+      const val = parseInt(slider.value, 10);
+      if (typeof LiquidGlass !== 'undefined' && typeof LiquidGlass.setIntensity === 'function') {
+        LiquidGlass.setIntensity(val);
+      }
+      const valLabel = document.getElementById('lgIntensityValue');
+      if (valLabel) valLabel.textContent = `${val}%`;
+
+      const detent = (val === 0 || val === 50 || val === 100) ? val : null;
+      if (detent !== null && detent !== lastDetent && window.Haptics && typeof window.Haptics.tick === 'function') {
+        window.Haptics.tick();
+      }
+      lastDetent = detent;
+    });
+  }
+
+  // Initial sync once LiquidGlass boots
+  requestAnimationFrame(syncLiquidGlassSettingsUI);
+})();
 
 const transferPlaybackBtn = document.getElementById('transferPlaybackHereBtn');
 if (transferPlaybackBtn) {

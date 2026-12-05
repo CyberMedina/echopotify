@@ -1,11 +1,16 @@
 /* ==========================================================================
-   CORE: Liquid Glass Optical Refraction Engine (Snell's Law + SVG Filter)
-   - Generates physically modeled convex-bezel displacement maps ONCE at boot
-     using offscreen <canvas> (< 3 ms total, 0% CPU during scroll/playback).
-   - Injects a single hidden <svg> with 3 aspect-matched lens geometries:
+   CORE: Liquid Glass Optical Refraction Engine + iOS 26 Interactive Droplet
+   - Generates physically modeled Snell's-law convex-bezel displacement maps
+     ONCE at boot using offscreen <canvas> (< 4 ms total, 0% CPU during scroll).
+   - Injects a single hidden <svg> with 4 optical lens geometries:
        1. #lg-refract-circle  (1:1  — FABs, profile, back, circle buttons)
        2. #lg-refract-pill    (4:1  — Dock, Mini-Player, Toast, Segmented bar)
        3. #lg-refract-card    (16:10 — Modals, flyout cards, login glass card)
+       4. #lg-refract-droplet (2.5:1 — Magnifying loupe + RGB chromatic prism
+                                       activated ONLY during Dock touch/drag)
+   - Supports iOS 26-style user calibration in Settings:
+       * Style presets: 'clear' (Transparente) | 'balanced' (Equilibrado) | 'tinted' (Tintado)
+       * Optical intensity slider (0–100) updating SVG scale & CSS tokens live
    - Automatically enables real SVG backdrop refraction ONLY on capable
      Chromium engines (never breaking blur on Safari/Firefox), and scales down
      gracefully on Amazon Silk / Echo Show / reduced-motion to guarantee 60 FPS.
@@ -14,15 +19,28 @@
 
 const LiquidGlass = (() => {
   const SVG_ID = 'lg-optical-filters';
-  const STORAGE_KEY = 'lg_optical_mode'; // 'auto' | 'full' | 'balanced' | 'lite'
+  const STORAGE_KEY_MODE = 'lg_optical_mode';         // 'auto' | 'full' | 'balanced' | 'lite' (perf tier)
+  const STORAGE_KEY_STYLE = 'lg_style_preset';        // 'clear' | 'balanced' | 'tinted' (iOS 26 look)
+  const STORAGE_KEY_INTENSITY = 'lg_refract_intensity'; // 0..100 integer
 
   // Optical constants modeled after Apple iOS 26 / macOS Tahoe Liquid Glass
-  const IOR = 1.48; // Index of refraction (borosilicate / optical acrylic)
+  const IOR = 1.50; // Borosilicate / optical crystal index of refraction
   const INV_IOR = 1 / IOR;
+
+  const STYLE_PRESETS = {
+    clear: { defaultIntensity: 90 },
+    balanced: { defaultIntensity: 62 },
+    tinted: { defaultIntensity: 22 }
+  };
 
   let activeMode = 'balanced';
   let requestedModeSetting = 'auto';
+  let activeStyle = 'balanced';
+  let activeIntensity = 62;
   let filtersInjected = false;
+
+  // Cached SVG displacement nodes for instant 0ms live slider calibration
+  let svgDispNodes = null;
 
   /**
    * Detect whether the current engine reliably supports SVG filters inside
@@ -38,7 +56,7 @@ const LiquidGlass = (() => {
       const ua = navigator.userAgent || '';
       const isFirefox = /Firefox|FxiOS/i.test(ua);
       const isChromium = /Chrome|Chromium|CriOS|Edg|OPR|Brave|Silk/i.test(ua) && !/CriOS/i.test(ua);
-      // Note: CriOS on iOS uses WebKit under the hood, which ignores backdrop-filter: url(#...)
+      // CriOS on iOS uses WebKit under the hood, which ignores backdrop-filter: url(#...)
       const isWebKitOnly = /Safari/i.test(ua) && !isChromium;
       if (isFirefox || isWebKitOnly) return false;
 
@@ -84,9 +102,10 @@ const LiquidGlass = (() => {
    * encoded into an sRGB PNG data URL:
    *   - R channel = horizontal displacement (128 = 0)
    *   - G channel = vertical displacement   (128 = 0)
-   *   - Interior beyond `bezelPx` is strictly neutral (128, 128) for razor-sharp UI.
+   *   - Optional `domeMagnify` adds gentle convex center lensing for the
+   *     interactive Dock droplet loupe so icons softly bulge & bend under it.
    */
-  function createSnellDisplacementDataUrl(width, height, radiusPx, bezelPx) {
+  function createSnellDisplacementDataUrl(width, height, radiusPx, bezelPx, opts = {}) {
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -100,9 +119,9 @@ const LiquidGlass = (() => {
     const halfH = height * 0.5;
     const r = Math.min(radiusPx, halfW, halfH);
     const bezel = Math.max(2, Math.min(bezelPx, Math.min(halfW, halfH)));
+    const domeMagnify = typeof opts.domeMagnify === 'number' ? opts.domeMagnify : 0;
 
-    // Precompute maximum theoretical Snell offset to normalize vectors cleanly into [-1, 1]
-    const thickness = bezel * 1.15;
+    const thickness = bezel * 1.22;
     let maxMag = 0.0001;
     const dxBuf = new Float32Array(width * height);
     const dyBuf = new Float32Array(width * height);
@@ -114,55 +133,65 @@ const LiquidGlass = (() => {
         const d = sdRoundedBox(px, py, halfW, halfH, r);
         const idx = y * width + x;
 
-        // Outside shape or inside flat crystal-clear center -> zero displacement
-        if (d >= 0 || -d >= bezel) {
+        if (d >= 0) {
           dxBuf[idx] = 0;
           dyBuf[idx] = 0;
           continue;
         }
 
-        // Normalized distance inward from outer edge: t in [0 (rim), 1 (flat core)]
-        const t = Math.min(1, Math.max(0, -d / bezel));
+        let dx = 0;
+        let dy = 0;
 
-        // Smooth convex lens surface profile (squircle-like quarter dome):
-        // h(t) = (1 - (1 - t)^4)^(1/4) gives softer center transition than raw circle
-        const oneMinusT = 1 - t;
-        const pow3 = oneMinusT * oneMinusT * oneMinusT;
-        const pow4 = pow3 * oneMinusT;
-        const h = Math.pow(Math.max(0.0001, 1 - pow4), 0.25);
+        // Convex bezel refraction along perimeter
+        if (-d < bezel) {
+          // Normalized distance inward from outer edge: t in [0 (rim), 1 (flat core)]
+          const t = Math.min(1, Math.max(0, -d / bezel));
 
-        // Derivative dh/dt of convex profile -> surface slope
-        const dhdt = pow3 / Math.max(0.002, Math.pow(h, 3));
-        // Clamp steep grazing slope near t -> 0 to avoid edge aliasing artifacts
-        const slope = Math.min(4.2, dhdt);
+          // Smooth squircle convex dome profile: h(t) = (1 - (1 - t)^4)^(1/4)
+          const oneMinusT = 1 - t;
+          const pow3 = oneMinusT * oneMinusT * oneMinusT;
+          const pow4 = pow3 * oneMinusT;
+          const h = Math.pow(Math.max(0.0001, 1 - pow4), 0.25);
 
-        // Compute outward unit normal of the SDF via central finite differences
-        const eps = 0.75;
-        const gx = sdRoundedBox(px + eps, py, halfW, halfH, r) - sdRoundedBox(px - eps, py, halfW, halfH, r);
-        const gy = sdRoundedBox(px, py + eps, halfW, halfH, r) - sdRoundedBox(px, py - eps, halfW, halfH, r);
-        const gLen = Math.hypot(gx, gy) || 1;
-        const nx = gx / gLen;
-        const ny = gy / gLen;
+          // Surface slope dh/dt clamped near rim to avoid grazing aliasing
+          const dhdt = pow3 / Math.max(0.002, Math.pow(h, 3));
+          const slope = Math.min(4.8, dhdt);
 
-        // Snell's Law for incident ray perpendicular to screen (0, 0, -1):
-        // sin(theta_i) = slope / sqrt(1 + slope^2)
-        const sinI = slope / Math.sqrt(1 + slope * slope);
-        const sinT = Math.min(0.99, sinI * INV_IOR);
-        const cosI = Math.sqrt(Math.max(0.0001, 1 - sinI * sinI));
-        const cosT = Math.sqrt(Math.max(0.0001, 1 - sinT * sinT));
+          // Outward unit normal of the SDF via central finite differences
+          const eps = 0.75;
+          const gx = sdRoundedBox(px + eps, py, halfW, halfH, r) - sdRoundedBox(px - eps, py, halfW, halfH, r);
+          const gy = sdRoundedBox(px, py + eps, halfW, halfH, r) - sdRoundedBox(px, py - eps, halfW, halfH, r);
+          const gLen = Math.hypot(gx, gy) || 1;
+          const nx = gx / gLen;
+          const ny = gy / gLen;
 
-        // Deviation angle tan(theta_i - theta_t) * optical depth (height + base thickness)
-        const sinDiff = sinI * cosT - cosI * sinT;
-        const cosDiff = Math.max(0.05, cosI * cosT + sinI * sinT);
-        const tanDiff = sinDiff / cosDiff;
+          // Snell's Law for perpendicular incident ray (0, 0, -1)
+          const sinI = slope / Math.sqrt(1 + slope * slope);
+          const sinT = Math.min(0.99, sinI * INV_IOR);
+          const cosI = Math.sqrt(Math.max(0.0001, 1 - sinI * sinI));
+          const cosT = Math.sqrt(Math.max(0.0001, 1 - sinT * sinT));
 
-        // Smooth fade right at t=0 (1px anti-alias guard) so edges never sample outside bounds
-        const edgeFade = Math.min(1, t * 8);
-        const mag = tanDiff * (h * bezel * 0.55 + thickness * 0.35) * edgeFade;
+          const sinDiff = sinI * cosT - cosI * sinT;
+          const cosDiff = Math.max(0.05, cosI * cosT + sinI * sinT);
+          const tanDiff = sinDiff / cosDiff;
 
-        // Negative along outward normal pulls background inward (authentic convex lens magnification)
-        const dx = -nx * mag;
-        const dy = -ny * mag;
+          // 1px anti-alias guard right at t=0
+          const edgeFade = Math.min(1, t * 7);
+          const mag = tanDiff * (h * bezel * 0.62 + thickness * 0.38) * edgeFade;
+
+          // Negative along outward normal bends background inward (convex lens)
+          dx = -nx * mag;
+          dy = -ny * mag;
+        }
+
+        // Gentle radial magnifying dome across interior (used on Dock loupe droplet)
+        if (domeMagnify > 0) {
+          const edgeGuard = Math.min(1, (-d) / 3);
+          const normX = px / halfW;
+          const normY = py / halfH;
+          dx += -normX * bezel * domeMagnify * edgeGuard;
+          dy += -normY * bezel * domeMagnify * edgeGuard;
+        }
 
         dxBuf[idx] = dx;
         dyBuf[idx] = dy;
@@ -186,11 +215,35 @@ const LiquidGlass = (() => {
     return canvas.toDataURL('image/png');
   }
 
-  function buildFilterMarkup(id, dataUrl, scale) {
+  function buildFilterMarkup(id, dataUrl, scale, dispId) {
     return (
       `<filter id="${id}" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">` +
         `<feImage href="${dataUrl}" x="0%" y="0%" width="100%" height="100%" preserveAspectRatio="none" result="lgMap" />` +
-        `<feDisplacementMap in="SourceGraphic" in2="lgMap" scale="${scale}" xChannelSelector="R" yChannelSelector="G" />` +
+        `<feDisplacementMap id="${dispId}" in="SourceGraphic" in2="lgMap" scale="${scale}" xChannelSelector="R" yChannelSelector="G" />` +
+      `</filter>`
+    );
+  }
+
+  /**
+   * Chromatic-aberration lens filter specifically for the interactive Dock
+   * droplet loupe (only active during touch/drag/glide -> 0% scroll cost).
+   */
+  function buildChromaticDropletMarkup(id, dataUrl, baseScale) {
+    const sR = (baseScale * 1.15).toFixed(1);
+    const sG = baseScale.toFixed(1);
+    const sB = (baseScale * 0.85).toFixed(1);
+    return (
+      `<filter id="${id}" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">` +
+        `<feImage href="${dataUrl}" x="0%" y="0%" width="100%" height="100%" preserveAspectRatio="none" result="dMap" />` +
+        `<feDisplacementMap id="lgDispDropR" in="SourceGraphic" in2="dMap" scale="${sR}" xChannelSelector="R" yChannelSelector="G" result="dispR" />` +
+        `<feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="rOnly" />` +
+        `<feDisplacementMap id="lgDispDropG" in="SourceGraphic" in2="dMap" scale="${sG}" xChannelSelector="R" yChannelSelector="G" result="dispG" />` +
+        `<feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="gOnly" />` +
+        `<feDisplacementMap id="lgDispDropB" in="SourceGraphic" in2="dMap" scale="${sB}" xChannelSelector="R" yChannelSelector="G" result="dispB" />` +
+        `<feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="bOnly" />` +
+        `<feBlend in="rOnly" in2="gOnly" mode="screen" result="rg" />` +
+        `<feBlend in="rg" in2="bOnly" mode="screen" result="rgb" />` +
+        `<feComposite in="rgb" in2="dispG" operator="in" />` +
       `</filter>`
     );
   }
@@ -200,16 +253,18 @@ const LiquidGlass = (() => {
     const existing = document.getElementById(SVG_ID);
     if (existing) {
       filtersInjected = true;
+      cacheSvgDispNodes();
       return;
     }
 
     try {
-      // 3 compact, aspect-matched optical lens maps (~4–6 KB total in memory)
-      const circleUrl = createSnellDisplacementDataUrl(96, 96, 48, 22);
-      const pillUrl = createSnellDisplacementDataUrl(224, 56, 28, 16);
+      // 4 compact, aspect-matched optical lens maps (~7–9 KB total in memory)
+      const circleUrl = createSnellDisplacementDataUrl(96, 96, 48, 26);
+      const pillUrl = createSnellDisplacementDataUrl(224, 56, 28, 20);
       const cardUrl = createSnellDisplacementDataUrl(192, 120, 22, 18);
+      const dropletUrl = createSnellDisplacementDataUrl(144, 56, 28, 26, { domeMagnify: 0.20 });
 
-      if (!circleUrl || !pillUrl || !cardUrl) return;
+      if (!circleUrl || !pillUrl || !cardUrl || !dropletUrl) return;
 
       const ns = 'http://www.w3.org/2000/svg';
       const svg = document.createElementNS(ns, 'svg');
@@ -220,15 +275,97 @@ const LiquidGlass = (() => {
       svg.style.cssText = 'position:fixed;width:0;height:0;pointer-events:none;overflow:hidden;opacity:0;';
       svg.innerHTML =
         '<defs>' +
-          buildFilterMarkup('lg-refract-circle', circleUrl, 16) +
-          buildFilterMarkup('lg-refract-pill', pillUrl, 18) +
-          buildFilterMarkup('lg-refract-card', cardUrl, 14) +
+          buildFilterMarkup('lg-refract-circle', circleUrl, 24, 'lgDispCircle') +
+          buildFilterMarkup('lg-refract-pill', pillUrl, 28, 'lgDispPill') +
+          buildFilterMarkup('lg-refract-card', cardUrl, 16, 'lgDispCard') +
+          buildChromaticDropletMarkup('lg-refract-droplet', dropletUrl, 24) +
         '</defs>';
 
       document.body.appendChild(svg);
       filtersInjected = true;
+      cacheSvgDispNodes();
     } catch (err) {
       console.warn('[LiquidGlass] SVG filter injection failed, using CSS fallback:', err);
+    }
+  }
+
+  function cacheSvgDispNodes() {
+    svgDispNodes = {
+      circle: document.getElementById('lgDispCircle'),
+      pill: document.getElementById('lgDispPill'),
+      card: document.getElementById('lgDispCard'),
+      dropR: document.getElementById('lgDispDropR'),
+      dropG: document.getElementById('lgDispDropG'),
+      dropB: document.getElementById('lgDispDropB')
+    };
+  }
+
+  function clampIntensity(val) {
+    const n = parseInt(val, 10);
+    if (!Number.isFinite(n)) return 62;
+    return Math.max(0, Math.min(100, n));
+  }
+
+  /**
+   * Applies live iOS 26 style preset ('clear' | 'balanced' | 'tinted')
+   * and fine-tuned refraction intensity (0–100) to CSS tokens + SVG scales.
+   */
+  function applyOpticalTuning() {
+    if (typeof document === 'undefined' || !document.body) return;
+
+    const style = STYLE_PRESETS[activeStyle] ? activeStyle : 'balanced';
+    const intensity = clampIntensity(activeIntensity);
+    const k = intensity / 100;
+
+    document.body.classList.remove('lg-style-clear', 'lg-style-balanced', 'lg-style-tinted');
+    document.body.classList.add(`lg-style-${style}`);
+    document.body.classList.toggle('lg-refract-zero', intensity <= 0);
+    document.documentElement.setAttribute('data-lg-style', style);
+    document.documentElement.setAttribute('data-lg-intensity', String(intensity));
+
+    // Compute live CSS tokens tuned per preset so moving the slider feels immediate
+    const rootStyle = document.documentElement.style;
+    let refractBlurPx = 3.2;
+    let refractSatPct = Math.round(172 + k * 42);
+    let refractBright = 1.0 + k * 0.05;
+    let rimOpacity = 0.72 + k * 0.28;
+
+    if (style === 'clear') {
+      refractBlurPx = 1.2 + (1 - k) * 3.2;
+      refractSatPct = Math.round(182 + k * 42);
+      refractBright = 1.02 + k * 0.07;
+      rimOpacity = 0.82 + k * 0.18;
+    } else if (style === 'tinted') {
+      refractBlurPx = 10 + (1 - k) * 9;
+      refractSatPct = Math.round(160 + k * 25);
+      refractBright = 1.0 + k * 0.02;
+      rimOpacity = 0.52 + k * 0.30;
+    } else {
+      refractBlurPx = 2.4 + (1 - k) * 4.8;
+    }
+
+    rootStyle.setProperty('--lg-refract-k', k.toFixed(2));
+    rootStyle.setProperty('--lg-blur-refract', `${refractBlurPx.toFixed(1)}px`);
+    rootStyle.setProperty('--lg-refract-sat', `${refractSatPct}%`);
+    rootStyle.setProperty('--lg-refract-bright', refractBright.toFixed(3));
+    rootStyle.setProperty('--lg-rim-opacity', rimOpacity.toFixed(2));
+
+    // Update GPU SVG displacement scales instantaneously (0 canvas rebuilds!)
+    if (filtersInjected) {
+      if (!svgDispNodes || !svgDispNodes.pill) cacheSvgDispNodes();
+      if (svgDispNodes) {
+        const pillScale = k <= 0 ? 0 : Math.round(6 + k * 36);
+        const circleScale = k <= 0 ? 0 : Math.round(5 + k * 30);
+        const cardScale = k <= 0 ? 0 : Math.round(4 + k * 20);
+        const dropBase = k <= 0 ? 0 : (10 + k * 24);
+
+        if (svgDispNodes.pill) svgDispNodes.pill.setAttribute('scale', String(pillScale));
+        if (svgDispNodes.circle) svgDispNodes.circle.setAttribute('scale', String(circleScale));
+        if (svgDispNodes.card) svgDispNodes.card.setAttribute('scale', String(cardScale));
+        if (svgDispNodes.dropR) svgDispNodes.dropR.setAttribute('scale', (dropBase * 1.15).toFixed(1));
+        if (svgDispNodes.dropG) svgDispNodes.dropG.setAttribute('scale', dropBase.toFixed(1));
+        if (svgDispNodes.dropB) svgDispNodes.dropB.setAttribute('scale', (dropBase * 0.85).toFixed(1));
+      }
     }
   }
 
@@ -240,14 +377,11 @@ const LiquidGlass = (() => {
     const constrained = isConstrainedDevice();
 
     if (constrained) {
-      // Echo Show / Amazon Silk / low-RAM: keep pure CSS specular + lightweight blur for locked 60 FPS
       return 'lite';
     }
     if (canRefract) {
-      // Modern Desktop & Mobile Chromium: full Snell SVG refraction + CSS specular
       return 'full';
     }
-    // Safari / iOS WebKit / Firefox: crisp pure-CSS specular + native frosted backdrop-filter
     return 'balanced';
   }
 
@@ -263,6 +397,8 @@ const LiquidGlass = (() => {
     document.body.classList.toggle('lg-refraction-on', enableSvg && filtersInjected);
     document.body.classList.toggle('lg-perf-lite', mode === 'lite');
     document.documentElement.setAttribute('data-lg-mode', enableSvg && filtersInjected ? 'full' : mode);
+
+    applyOpticalTuning();
   }
 
   function setMode(nextMode) {
@@ -270,21 +406,45 @@ const LiquidGlass = (() => {
     const target = valid ? nextMode : 'auto';
     requestedModeSetting = target;
     try {
-      if (target === 'auto') localStorage.removeItem(STORAGE_KEY);
-      else localStorage.setItem(STORAGE_KEY, target);
+      if (target === 'auto') localStorage.removeItem(STORAGE_KEY_MODE);
+      else localStorage.setItem(STORAGE_KEY_MODE, target);
     } catch (e) {}
     applyMode(resolveMode(target));
     return activeMode;
   }
 
-  function isAutoMode() {
-    return requestedModeSetting === 'auto';
+  function setStyle(nextStyle, opts = {}) {
+    const target = STYLE_PRESETS[nextStyle] ? nextStyle : 'balanced';
+    activeStyle = target;
+    if (opts.applyDefaultIntensity !== false) {
+      activeIntensity = STYLE_PRESETS[target].defaultIntensity;
+      try { localStorage.setItem(STORAGE_KEY_INTENSITY, String(activeIntensity)); } catch (e) {}
+    }
+    try { localStorage.setItem(STORAGE_KEY_STYLE, target); } catch (e) {}
+
+    // If user explicitly chooses Transparente on a capable non-lite engine, ensure SVG filters are ready
+    if (target === 'clear' && requestedModeSetting === 'auto' && supportsBackdropSvgRefraction() && !isConstrainedDevice()) {
+      applyMode('full');
+    } else {
+      applyOpticalTuning();
+    }
+    return { style: activeStyle, intensity: activeIntensity };
   }
+
+  function setIntensity(nextVal) {
+    activeIntensity = clampIntensity(nextVal);
+    try { localStorage.setItem(STORAGE_KEY_INTENSITY, String(activeIntensity)); } catch (e) {}
+    applyOpticalTuning();
+    return activeIntensity;
+  }
+
+  function getStyle() { return activeStyle; }
+  function getIntensity() { return activeIntensity; }
+  function isAutoMode() { return requestedModeSetting === 'auto'; }
 
   /**
    * Called automatically by PerfProfiler if Chromium software-rasterizes SVG
    * backdrop displacement (e.g. scaled viewport + high DPI dropping < 35 FPS).
-   * Keeps full Liquid Glass blur + specular bevels at locked 60 FPS.
    */
   function autoDowngradeFromRefraction(measuredFps) {
     if (requestedModeSetting !== 'auto' || activeMode !== 'full') return;
@@ -298,16 +458,414 @@ const LiquidGlass = (() => {
     return activeMode;
   }
 
+  /* ==========================================================================
+     iOS 26 INTERACTIVE MOVING LIQUID DROPLET (#bottomDock)
+     - Tap any tab: droplet glides with damped spring + jelly squash & stretch
+       while briefly elevating into a magnifying chromatic Liquid Glass loupe.
+     - Touch & Drag across the dock: droplet tracks finger 1:1 with edge rubber-
+       banding, bends/magnifies icons directly beneath it, fires Haptics.tick()
+       crossing each tab, and switches screen on release.
+     - At rest (idle): pure CSS pill at z-index: 1 (0% extra GPU cost on scroll).
+     ========================================================================== */
+  const DockDroplet = (() => {
+    let dockEl = null;
+    let dropletEl = null;
+    let tabs = [];
+    let initialized = false;
+
+    let curX = 0;
+    let curY = 0;
+    let curW = 0;
+    let curH = 0;
+    let targetX = 0;
+    let targetW = 0;
+    let velX = 0;
+
+    let isPointerDown = false;
+    let isDragging = false;
+    let activePointerId = null;
+    let pointerStartClientX = 0;
+    let lastLocalX = 0;
+    let lastMoveTime = 0;
+    let dragVelocity = 0;
+    let hoveredNav = '';
+    let suppressNextClickUntil = 0;
+
+    let rafId = null;
+    let lastFrameTime = 0;
+    let settleTimer = null;
+    let activeScaleX = 1;
+    let activeScaleY = 1;
+
+    function getActiveTab() {
+      return tabs.find(t => t.classList.contains('active')) || tabs[0] || null;
+    }
+
+    function getTabMetrics(tab) {
+      if (!tab) return null;
+      return {
+        x: tab.offsetLeft,
+        y: tab.offsetTop,
+        w: tab.offsetWidth,
+        h: tab.offsetHeight,
+        nav: tab.getAttribute('data-nav') || ''
+      };
+    }
+
+    function getBounds() {
+      if (!tabs.length) return { minX: 0, maxX: 0 };
+      const first = getTabMetrics(tabs[0]);
+      const last = getTabMetrics(tabs[tabs.length - 1]);
+      return {
+        minX: first ? first.x : 0,
+        maxX: last ? last.x : 0
+      };
+    }
+
+    function applyTransform(sx, sy) {
+      if (!dropletEl) return;
+      dropletEl.style.width = `${curW.toFixed(1)}px`;
+      dropletEl.style.height = `${curH.toFixed(1)}px`;
+      dropletEl.style.transform = `translate3d(${curX.toFixed(2)}px, ${curY.toFixed(2)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+    }
+
+    function enterLiquidLoupe(dragging) {
+      if (!dropletEl) return;
+      clearTimeout(settleTimer);
+      settleTimer = null;
+      dropletEl.classList.add('is-liquid-active');
+      dropletEl.classList.toggle('is-dragging', Boolean(dragging));
+    }
+
+    function scheduleExitLiquidLoupe(delayMs = 150) {
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(() => {
+        settleTimer = null;
+        if (!isPointerDown && !isDragging && dropletEl) {
+          dropletEl.classList.remove('is-liquid-active', 'is-dragging');
+        }
+      }, delayMs);
+    }
+
+    function clearHoveredTabClasses() {
+      tabs.forEach(t => t.classList.remove('is-droplet-hover'));
+    }
+
+    function findClosestTabByCenter(centerX) {
+      let best = tabs[0] || null;
+      let bestDist = Infinity;
+      for (let i = 0; i < tabs.length; i++) {
+        const m = getTabMetrics(tabs[i]);
+        if (!m) continue;
+        const c = m.x + m.w * 0.5;
+        const d = Math.abs(centerX - c);
+        if (d < bestDist) {
+          bestDist = d;
+          best = tabs[i];
+        }
+      }
+      return best;
+    }
+
+    function stepSpring(now) {
+      rafId = null;
+      if (!dropletEl || !dockEl) return;
+
+      const dt = Math.min(0.032, Math.max(0.004, (now - lastFrameTime) / 1000));
+      lastFrameTime = now;
+
+      if (isDragging) {
+        // Smooth follow during finger drag + velocity-coupled jelly deformation
+        const followRate = 1 - Math.exp(-36 * dt);
+        const prevX = curX;
+        curX += (targetX - curX) * followRate;
+        curW += (targetW - curW) * followRate;
+        const instVel = (curX - prevX) / dt;
+        dragVelocity = dragVelocity * 0.65 + instVel * 0.35;
+
+        const stretch = Math.min(0.20, Math.abs(dragVelocity) * 0.00028);
+        const targetSx = 1.07 + stretch;
+        const targetSy = 1.13 - stretch * 0.42;
+        activeScaleX += (targetSx - activeScaleX) * 0.32;
+        activeScaleY += (targetSy - activeScaleY) * 0.32;
+        applyTransform(activeScaleX, activeScaleY);
+
+        rafId = requestAnimationFrame(stepSpring);
+        return;
+      }
+
+      // Critically-lively Apple spring physics (stiffness + damping)
+      const stiffness = 340;
+      const damping = 26;
+      const disp = targetX - curX;
+      const accel = disp * stiffness - velX * damping;
+      velX += accel * dt;
+      curX += velX * dt;
+      curW += (targetW - curW) * Math.min(1, dt * 18);
+
+      // Squash & stretch proportional to glide speed, plus subtle swell while pressed
+      const speedStretch = Math.min(0.18, Math.abs(velX) * 0.00022);
+      const restSx = isPointerDown ? 1.06 : 1.0;
+      const restSy = isPointerDown ? 1.08 : 1.0;
+      const desiredSx = restSx + speedStretch;
+      const desiredSy = restSy - speedStretch * 0.45;
+      activeScaleX += (desiredSx - activeScaleX) * Math.min(1, dt * 22);
+      activeScaleY += (desiredSy - activeScaleY) * Math.min(1, dt * 22);
+
+      const settled =
+        !isPointerDown &&
+        Math.abs(targetX - curX) < 0.35 &&
+        Math.abs(velX) < 1.5 &&
+        Math.abs(activeScaleX - 1) < 0.006 &&
+        Math.abs(activeScaleY - 1) < 0.006;
+
+      if (settled) {
+        curX = targetX;
+        curW = targetW;
+        velX = 0;
+        activeScaleX = 1;
+        activeScaleY = 1;
+        applyTransform(1, 1);
+        scheduleExitLiquidLoupe(120);
+        return;
+      }
+
+      applyTransform(activeScaleX, activeScaleY);
+      rafId = requestAnimationFrame(stepSpring);
+    }
+
+    function ensureLoopRunning() {
+      if (rafId !== null) return;
+      lastFrameTime = performance.now();
+      rafId = requestAnimationFrame(stepSpring);
+    }
+
+    function syncToScreen(screenName, opts = {}) {
+      if (!initialized || !dockEl || !dropletEl) return;
+      const tab = (screenName && tabs.find(t => t.getAttribute('data-nav') === screenName)) || getActiveTab();
+      const m = getTabMetrics(tab);
+      if (!m || m.w <= 0) return;
+
+      const animate = Boolean(opts.animate) && curW > 0 && Math.abs(m.x - curX) > 2;
+      curY = m.y;
+      curH = m.h;
+      targetX = m.x;
+      targetW = m.w;
+
+      if (!animate) {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        curX = m.x;
+        curW = m.w;
+        velX = 0;
+        activeScaleX = 1;
+        activeScaleY = 1;
+        applyTransform(1, 1);
+        dropletEl.classList.add('is-ready');
+        if (!isPointerDown && !isDragging) {
+          dropletEl.classList.remove('is-liquid-active', 'is-dragging');
+        }
+        return;
+      }
+
+      dropletEl.classList.add('is-ready');
+      enterLiquidLoupe(false);
+      ensureLoopRunning();
+    }
+
+    function clientXToDockLocal(clientX) {
+      const rect = dockEl.getBoundingClientRect();
+      if (!rect || rect.width <= 0) return 0;
+      const scaleX = dockEl.offsetWidth / rect.width;
+      return (clientX - rect.left) * scaleX;
+    }
+
+    function onPointerDown(e) {
+      if (!dockEl || !dropletEl) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+      const activeTab = getActiveTab();
+      const activeM = getTabMetrics(activeTab);
+      if (!activeM || activeM.w <= 0) return;
+
+      // Sync baseline if layout changed
+      if (curW <= 0) {
+        curX = activeM.x;
+        curY = activeM.y;
+        curW = activeM.w;
+        curH = activeM.h;
+        targetX = activeM.x;
+        targetW = activeM.w;
+      }
+
+      isPointerDown = true;
+      isDragging = false;
+      activePointerId = e.pointerId;
+      pointerStartClientX = e.clientX;
+      lastLocalX = clientXToDockLocal(e.clientX);
+      lastMoveTime = performance.now();
+      dragVelocity = 0;
+      hoveredNav = activeM.nav;
+
+      enterLiquidLoupe(false);
+      ensureLoopRunning();
+    }
+
+    function onPointerMove(e) {
+      if (!isPointerDown || e.pointerId !== activePointerId || !dockEl) return;
+
+      const dxScreen = e.clientX - pointerStartClientX;
+      const localX = clientXToDockLocal(e.clientX);
+
+      if (!isDragging && Math.abs(dxScreen) > 7) {
+        isDragging = true;
+        enterLiquidLoupe(true);
+        try {
+          if (typeof dockEl.setPointerCapture === 'function') {
+            dockEl.setPointerCapture(e.pointerId);
+          }
+        } catch (_) {}
+      }
+
+      if (!isDragging) return;
+
+      const now = performance.now();
+      const dtMs = Math.max(4, now - lastMoveTime);
+      dragVelocity = ((localX - lastLocalX) / dtMs) * 1000;
+      lastLocalX = localX;
+      lastMoveTime = now;
+
+      const bounds = getBounds();
+      let desiredX = localX - curW * 0.5;
+      if (desiredX < bounds.minX) {
+        desiredX = bounds.minX + (desiredX - bounds.minX) * 0.24;
+      } else if (desiredX > bounds.maxX) {
+        desiredX = bounds.maxX + (desiredX - bounds.maxX) * 0.24;
+      }
+      targetX = desiredX;
+
+      const closestTab = findClosestTabByCenter(desiredX + curW * 0.5);
+      if (closestTab) {
+        const nav = closestTab.getAttribute('data-nav') || '';
+        const m = getTabMetrics(closestTab);
+        if (m) targetW = m.w;
+        if (nav && nav !== hoveredNav) {
+          hoveredNav = nav;
+          clearHoveredTabClasses();
+          closestTab.classList.add('is-droplet-hover');
+          if (window.Haptics && typeof window.Haptics.tick === 'function') {
+            window.Haptics.tick();
+          }
+        }
+      }
+
+      ensureLoopRunning();
+    }
+
+    function finishPointer(e, canceled) {
+      if (!isPointerDown || (activePointerId !== null && e && e.pointerId !== activePointerId)) return;
+
+      const wasDragging = isDragging;
+      const finalNav = hoveredNav;
+      const pid = activePointerId;
+
+      isPointerDown = false;
+      isDragging = false;
+      activePointerId = null;
+      clearHoveredTabClasses();
+
+      try {
+        if (pid !== null && dockEl && typeof dockEl.hasPointerCapture === 'function' && dockEl.hasPointerCapture(pid)) {
+          dockEl.releasePointerCapture(pid);
+        }
+      } catch (_) {}
+
+      if (dropletEl) dropletEl.classList.remove('is-dragging');
+
+      if (wasDragging) {
+        suppressNextClickUntil = performance.now() + 180;
+        if (!canceled && finalNav) {
+          const currentActive = getActiveTab();
+          const currentNav = currentActive ? currentActive.getAttribute('data-nav') : '';
+          if (finalNav !== currentNav && typeof window.switchScreen === 'function') {
+            window.switchScreen(finalNav);
+          } else {
+            syncToScreen(finalNav, { animate: true });
+          }
+        } else {
+          syncToScreen(null, { animate: true });
+        }
+      } else {
+        // Regular tap: let click handler switch screen (or gently release swell)
+        ensureLoopRunning();
+      }
+    }
+
+    function init() {
+      if (initialized || typeof document === 'undefined') return;
+      dockEl = document.getElementById('bottomDock');
+      dropletEl = document.getElementById('dockLiquidDroplet');
+      if (!dockEl || !dropletEl) return;
+
+      tabs = Array.from(dockEl.querySelectorAll('.dock-tab'));
+      if (!tabs.length) return;
+
+      initialized = true;
+      dockEl.classList.add('has-liquid-droplet');
+
+      // Block stray click right after a completed drag gesture
+      dockEl.addEventListener('click', (e) => {
+        if (performance.now() < suppressNextClickUntil) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }, true);
+
+      dockEl.addEventListener('pointerdown', onPointerDown, { passive: true });
+      window.addEventListener('pointermove', onPointerMove, { passive: true });
+      window.addEventListener('pointerup', (e) => finishPointer(e, false), { passive: true });
+      window.addEventListener('pointercancel', (e) => finishPointer(e, true), { passive: true });
+
+      // Keep droplet pixel-aligned across mobile/desktop/Echo Show resizes
+      if (typeof ResizeObserver === 'function') {
+        const ro = new ResizeObserver(() => {
+          if (!isDragging) syncToScreen(null, { animate: false });
+        });
+        ro.observe(dockEl);
+      } else {
+        window.addEventListener('resize', () => {
+          if (!isDragging) syncToScreen(null, { animate: false });
+        }, { passive: true });
+      }
+
+      // Initial placement once layout paints
+      requestAnimationFrame(() => syncToScreen(null, { animate: false }));
+    }
+
+    return { init, syncToScreen };
+  })();
+
   function init() {
-    let saved = 'auto';
+    let savedMode = 'auto';
+    let savedStyle = 'balanced';
+    let savedIntensity = null;
     try {
-      saved = localStorage.getItem(STORAGE_KEY) || 'auto';
+      savedMode = localStorage.getItem(STORAGE_KEY_MODE) || 'auto';
+      savedStyle = localStorage.getItem(STORAGE_KEY_STYLE) || 'balanced';
+      const rawInt = localStorage.getItem(STORAGE_KEY_INTENSITY);
+      if (rawInt !== null && rawInt !== '') savedIntensity = clampIntensity(rawInt);
     } catch (e) {}
-    requestedModeSetting = saved;
-    applyMode(resolveMode(saved));
+
+    requestedModeSetting = savedMode;
+    activeStyle = STYLE_PRESETS[savedStyle] ? savedStyle : 'balanced';
+    activeIntensity = savedIntensity !== null ? savedIntensity : STYLE_PRESETS[activeStyle].defaultIntensity;
+
+    applyMode(resolveMode(savedMode));
+    DockDroplet.init();
   }
 
-  // Initialize non-blockingly on next animation frame so first paint is 0ms
   function scheduleInit() {
     if (typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(init);
@@ -328,9 +886,14 @@ const LiquidGlass = (() => {
     init,
     getMode,
     setMode,
+    getStyle,
+    setStyle,
+    getIntensity,
+    setIntensity,
     isAutoMode,
     autoDowngradeFromRefraction,
-    isRefractionSupported: supportsBackdropSvgRefraction
+    isRefractionSupported: supportsBackdropSvgRefraction,
+    syncDockDroplet: (screenName, opts) => DockDroplet.syncToScreen(screenName, opts)
   };
 })();
 
