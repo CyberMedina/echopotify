@@ -1021,6 +1021,9 @@ window.onNativePlaybackStateChanged = function (isPlaying) {
     if (Boolean(isPlaying) !== state.userIntent.targetIsPlaying) return;
   }
   state.isPlaying = !!isPlaying;
+  if (state.isPlaying && typeof setPlaybackBuffering === 'function') {
+    setPlaybackBuffering(false);
+  }
   updatePlayPauseIcons();
 };
 
@@ -3358,7 +3361,8 @@ if (transferPlaybackBtn) {
     const devices = (devRes && Array.isArray(devRes.devices)) ? devRes.devices : [];
     const echoId = await findEngineDeviceId();
     const safeFallbackDev = devices.find(d => typeof isAutoFallbackForbiddenDevice !== 'function' || !isAutoFallbackForbiddenDevice(d));
-    const target = webPlayerDeviceId || echoId || (safeFallbackDev && safeFallbackDev.id) || '';
+    const preferNative = typeof hasNativeAudioEngine === 'function' && hasNativeAudioEngine();
+    const target = (preferNative ? (echoId || webPlayerDeviceId) : (webPlayerDeviceId || echoId)) || (safeFallbackDev && safeFallbackDev.id) || '';
     if (!target) {
       if (typeof showToast === 'function') {
         showToast('SpotiEcho Web Player aún no está listo en este dispositivo');

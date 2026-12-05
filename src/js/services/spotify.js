@@ -117,6 +117,10 @@ let webPlayer = null;
 let webPlayerDeviceId = null;
 let playbackActionSeq = 0;
 
+function hasNativeAudioEngine() {
+  return Boolean(typeof bridge !== 'undefined' && bridge && spotifyAuth.engineDeviceName);
+}
+
 // Eliminado el banner flotante de validación (#debugWebPlayerPill)
 function showPlayerStatus() {
   const existing = document.getElementById('debugWebPlayerPill');
@@ -165,6 +169,7 @@ function ensureWebPlayerReadyPromise() {
 ensureWebPlayerReadyPromise();
 
 async function waitForWebPlayerReady(timeoutMs = 2500) {
+  if (hasNativeAudioEngine()) return null;
   if (webPlayerDeviceId) return webPlayerDeviceId;
   if (!spotifyAuth.accessToken) return null;
   if (!webPlayer && window.Spotify) {
@@ -337,12 +342,17 @@ function handleWebPlayerStateChanged(sdkState) {
 
 window.onSpotifyWebPlaybackSDKReady = () => {
   console.log('[Spotify Web SDK] SDK listo en window');
+  if (hasNativeAudioEngine()) return;
   if (!spotifyAuth.accessToken) return;
   initWebPlayer();
 };
 
 function initWebPlayer() {
   showPlayerStatus();
+  if (hasNativeAudioEngine()) {
+    startNativeEngine();
+    return;
+  }
   if (!window.Spotify || !spotifyAuth.accessToken || webPlayer) {
     return;
   }
@@ -481,6 +491,7 @@ let webPlayerResumeStale = false;
 let lastAppHiddenAt = 0;
 
 function activateWebPlayerAudio(force = false) {
+  if (hasNativeAudioEngine()) return false;
   if (!webPlayer && window.Spotify && spotifyAuth.accessToken) {
     initWebPlayer();
   }
@@ -603,9 +614,26 @@ async function findEngineDeviceId() {
   const devRes = await spotifyFetch('/me/player/devices');
   if (devRes && Array.isArray(devRes.devices)) {
     spotifyAuth.availableDevices = devRes.devices;
-    const echo = devRes.devices.find(d => d.name === spotifyAuth.engineDeviceName);
+    const targetName = spotifyAuth.engineDeviceName.toLowerCase();
+    const echo = devRes.devices.find(d => d && d.name && d.name.toLowerCase() === targetName);
     if (echo && echo.id) {
       spotifyAuth.engineDeviceId = echo.id;
+      const isConfirmedExternal = Boolean(
+        spotifyAuth.activeDeviceId &&
+        spotifyAuth.activeDeviceId !== echo.id &&
+        (
+          (state.lastConfirmedApiDeviceId === spotifyAuth.activeDeviceId && state.isPlaying) ||
+          state.userSelectedDeviceId === spotifyAuth.activeDeviceId
+        )
+      );
+      if (!isConfirmedExternal) {
+        spotifyAuth.activeDeviceId = echo.id;
+        spotifyAuth.activeDeviceName = echo.name;
+        spotifyAuth.activeDeviceType = echo.type || 'Speaker';
+        if (typeof updateActiveDeviceBadgeUI === 'function') {
+          updateActiveDeviceBadgeUI(echo);
+        }
+      }
       return echo.id;
     }
   }
@@ -619,17 +647,42 @@ function isAutoFallbackForbiddenDevice(device) {
 }
 
 async function resolvePlaybackDeviceId() {
-  // 1. Solo confiar en activeDeviceId si corresponde al Web Player local, elección manual o reproducción externa confirmada
+  // 1. Solo confiar en activeDeviceId si corresponde al Web Player local, motor nativo, elección manual o reproducción externa confirmada
   if (spotifyAuth.activeDeviceId) {
     const isLocalSdk = Boolean(webPlayerDeviceId && spotifyAuth.activeDeviceId === webPlayerDeviceId);
+    const isNativeEngine = Boolean(spotifyAuth.engineDeviceId && spotifyAuth.activeDeviceId === spotifyAuth.engineDeviceId);
     const isUserPicked = Boolean(state.userSelectedDeviceId && spotifyAuth.activeDeviceId === state.userSelectedDeviceId);
     const isConfirmedPlaying = Boolean(state.isPlaying && state.lastConfirmedApiDeviceId === spotifyAuth.activeDeviceId);
-    if (isLocalSdk || isUserPicked || isConfirmedPlaying) {
+    if (isLocalSdk || isNativeEngine || isUserPicked || isConfirmedPlaying) {
       return spotifyAuth.activeDeviceId;
     }
     spotifyAuth.activeDeviceId = null;
     spotifyAuth.activeDeviceName = '';
     spotifyAuth.activeDeviceType = '';
+  }
+
+  // 1b. En Echo Show 8 con motor nativo librespot, enrutar siempre al dispositivo local ("Echo Show 8")
+  if (hasNativeAudioEngine()) {
+    let engineId = spotifyAuth.engineDeviceId || await findEngineDeviceId();
+    if (!engineId) {
+      startNativeEngine();
+      await sleepMs(1200);
+      engineId = await findEngineDeviceId();
+    }
+    if (engineId) {
+      spotifyAuth.activeDeviceId = engineId;
+      spotifyAuth.activeDeviceName = spotifyAuth.engineDeviceName;
+      spotifyAuth.activeDeviceType = 'Speaker';
+      if (typeof updateActiveDeviceBadgeUI === 'function') {
+        updateActiveDeviceBadgeUI({
+          id: engineId,
+          name: spotifyAuth.engineDeviceName,
+          type: 'Speaker',
+          is_active: true
+        });
+      }
+      return engineId;
+    }
   }
 
   // 2. Si el Web Player del navegador está listo, usarlo
@@ -703,6 +756,7 @@ async function fetchAvailableDevices() {
       const shouldAdoptActive = Boolean(
         active && (
           (webPlayerDeviceId && active.id === webPlayerDeviceId) ||
+          (spotifyAuth.engineDeviceId && active.id === spotifyAuth.engineDeviceId) ||
           (state.userSelectedDeviceId && active.id === state.userSelectedDeviceId) ||
           (state.isPlaying && state.lastConfirmedApiDeviceId === active.id)
         )
@@ -716,6 +770,21 @@ async function fetchAvailableDevices() {
             ...active,
             name: spotifyAuth.activeDeviceName
           });
+        }
+      } else if (!spotifyAuth.activeDeviceId && hasNativeAudioEngine()) {
+        const targetName = spotifyAuth.engineDeviceName.toLowerCase();
+        const echo = res.devices.find(d =>
+          (spotifyAuth.engineDeviceId && d.id === spotifyAuth.engineDeviceId) ||
+          (d && d.name && d.name.toLowerCase() === targetName)
+        );
+        if (echo && echo.id) {
+          spotifyAuth.engineDeviceId = echo.id;
+          spotifyAuth.activeDeviceId = echo.id;
+          spotifyAuth.activeDeviceName = echo.name;
+          spotifyAuth.activeDeviceType = echo.type || 'Speaker';
+          if (typeof updateActiveDeviceBadgeUI === 'function') {
+            updateActiveDeviceBadgeUI(echo);
+          }
         }
       } else if (!spotifyAuth.activeDeviceId && webPlayerDeviceId) {
         const localWebDev = res.devices.find(d => d.id === webPlayerDeviceId);
@@ -784,6 +853,7 @@ function startNativeEngine() {
   if (bridge && bridge.startEngine && spotifyAuth.accessToken) {
     bridge.startEngine(spotifyAuth.accessToken);
     // Device takes a few seconds to register with Spotify
+    setTimeout(findEngineDeviceId, 1500);
     setTimeout(findEngineDeviceId, 4000);
     setTimeout(findEngineDeviceId, 10000);
   }
@@ -840,9 +910,15 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
     if (!isBulkUri403 && (errStatus === 404 || errStatus === 403 || errStatus === 502 || errStatus === 503 || !playRes)) {
       let recoverId = targetDeviceId;
       if (errStatus === 404 && recoverId !== webPlayerDeviceId) {
-        const localId = webPlayerDeviceId || await waitForWebPlayerReady(2500);
-        if (cmdSeq !== playbackActionSeq) return null;
-        if (localId) recoverId = localId;
+        if (hasNativeAudioEngine()) {
+          const engineId = await findEngineDeviceId();
+          if (cmdSeq !== playbackActionSeq) return null;
+          if (engineId) recoverId = engineId;
+        } else {
+          const localId = webPlayerDeviceId || await waitForWebPlayerReady(2500);
+          if (cmdSeq !== playbackActionSeq) return null;
+          if (localId) recoverId = localId;
+        }
       }
 
       if (recoverId) {

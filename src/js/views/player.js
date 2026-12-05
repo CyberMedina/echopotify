@@ -952,6 +952,7 @@ async function pollSpotifyCurrentPlayback(opts = {}) {
       const shouldAdoptDevice = Boolean(
         isPlaying ||
         (webPlayerDeviceId && pb.device.id === webPlayerDeviceId) ||
+        (spotifyAuth.engineDeviceId && pb.device.id === spotifyAuth.engineDeviceId) ||
         (state.userSelectedDeviceId && pb.device.id === state.userSelectedDeviceId)
       );
       if (shouldAdoptDevice) {
@@ -3421,6 +3422,7 @@ function renderDevicesList(devices = []) {
 
   // Identify active device
   const activeDev = (spotifyAuth.activeDeviceId && devices.find(d => d.id === spotifyAuth.activeDeviceId))
+    || (spotifyAuth.engineDeviceId && devices.find(d => d.id === spotifyAuth.engineDeviceId))
     || (webPlayerDeviceId && devices.find(d => d.id === webPlayerDeviceId))
     || devices.find(d => d.is_active)
     || devices[0];

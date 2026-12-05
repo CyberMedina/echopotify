@@ -128,9 +128,15 @@ function checkHashToken() {
   // Si detecta reproducción activa, abre inmediatamente el reproductor a pantalla completa
   const initialPlaybackPromise = pollSpotifyCurrentPlayback({ autoOpenIfPlaying: true });
 
-  initWebPlayer();
-  setTimeout(initWebPlayer, 600);
-  setTimeout(initWebPlayer, 1800);
+  if (typeof hasNativeAudioEngine === 'function' && hasNativeAudioEngine()) {
+    startNativeEngine();
+    findEngineDeviceId();
+    setTimeout(findEngineDeviceId, 2000);
+  } else {
+    initWebPlayer();
+    setTimeout(initWebPlayer, 600);
+    setTimeout(initWebPlayer, 1800);
+  }
 
   await Promise.allSettled([
     initialPlaybackPromise,
