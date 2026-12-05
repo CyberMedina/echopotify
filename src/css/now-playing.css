@@ -1301,32 +1301,26 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   display: block;
 }
 
-/* Dynamic Collapsible Apple Music Background Vocals / Ad-libs */
+/* Always-in-Flow Apple Music Background Vocals / Ad-libs (Zero Height Collapse / Zero Layout Jump) */
 .lyric-bg-wrap {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  margin-top: 0;
-  transition:
-    grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.22s ease,
-    margin-top 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  display: block;
+  margin-top: 6px;
+  opacity: 0.78;
+  transition: opacity 0.28s ease;
 }
 
+.lyric-line.active .lyric-bg-wrap,
 .lyric-bg-wrap.is-open {
-  grid-template-rows: 1fr;
   opacity: 1;
-  margin-top: 6px;
 }
 
 .lyric-bg-inner {
-  overflow: hidden;
   font-size: 0.65em;
   font-weight: 600;
   line-height: 1.3;
   letter-spacing: -0.015em;
-  color: rgba(255, 255, 255, 0.38);
-  padding: 4px 0 6px 0;
+  color: rgba(255, 255, 255, 0.42);
+  padding: 2px 0 2px 0;
   text-shadow: none !important;
 }
 
@@ -1368,11 +1362,9 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   color: rgba(255, 255, 255, 0.95);
 }
 
-/* Reveal background vocals softly while browsing lyrics manually */
+/* Keep background vocals crisp while browsing lyrics manually */
 .np-right-lyrics.is-manual-scroll .lyric-bg-wrap {
-  grid-template-rows: 1fr;
-  opacity: 0.72;
-  margin-top: 4px;
+  opacity: 0.78;
 }
 
 .lyric-line.distance-prev,
