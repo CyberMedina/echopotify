@@ -511,10 +511,15 @@ body.layout-mobile .mobile-sticky-detail-bar {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(18, 20, 25, 0.76);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
-  backdrop-filter: blur(28px) saturate(185%);
-  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  background: linear-gradient(
+    to bottom,
+    var(--status-bar-color, #14171c) 0%,
+    color-mix(in srgb, var(--status-bar-color, #14171c) 88%, transparent) 72%,
+    color-mix(in srgb, var(--status-bar-color, #14171c) 72%, transparent) 100%
+  );
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
   color: #ffffff;
   opacity: 0;
   pointer-events: none;
@@ -522,7 +527,12 @@ body.layout-mobile .mobile-sticky-detail-bar {
 }
 
 body.layout-mobile.album-light-active #albumMobileStickyBar {
-  background: rgba(246, 244, 240, 0.82);
+  background: linear-gradient(
+    to bottom,
+    var(--status-bar-color, #e8e4dc) 0%,
+    color-mix(in srgb, var(--status-bar-color, #e8e4dc) 88%, transparent) 72%,
+    color-mix(in srgb, var(--status-bar-color, #e8e4dc) 74%, transparent) 100%
+  );
   border-bottom-color: rgba(20, 23, 26, 0.08);
   color: #14171a;
 }

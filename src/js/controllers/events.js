@@ -2531,19 +2531,59 @@ function buildSearchPlaylistCardHTML(pl, extraCls = '') {
   `;
 }
 
+function normalizeSearchRankText(str) {
+  return (str || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function buildTopResultCardHTML(query, tracks, artists, albums, playlists) {
-  const qLow = (query || '').trim().toLowerCase();
+  const qNorm = normalizeSearchRankText(query);
   const topArtist = artists[0] || null;
-  const topTrack = tracks[0] || null;
   const topAlbum = albums[0] || null;
   const topPlaylist = playlists[0] || null;
 
-  const artistNameLow = (topArtist && topArtist.name ? topArtist.name.toLowerCase() : '');
-  const artistStrongMatch = Boolean(topArtist && (artistNameLow === qLow || (qLow.length >= 3 && artistNameLow.startsWith(qLow))));
+  // Pick the strongest track among the first 5 results (exact title match + Spotify popularity)
+  const scoreTrackCandidate = (t) => {
+    if (!t) return -1;
+    const tNorm = normalizeSearchRankText(t.name);
+    let score = (Number(t.popularity) || 0) * 0.78;
+    if (qNorm && tNorm === qNorm) score += 48;
+    else if (qNorm && qNorm.length >= 3 && tNorm.startsWith(qNorm)) score += 20;
+    else if (qNorm && qNorm.length >= 3 && tNorm.includes(qNorm)) score += 10;
+    return score;
+  };
+
+  let topTrack = tracks[0] || null;
+  let bestTrackScore = scoreTrackCandidate(topTrack);
+  for (let i = 1; i < Math.min(tracks.length, 5); i++) {
+    const s = scoreTrackCandidate(tracks[i]);
+    if (s > bestTrackScore + 6) {
+      bestTrackScore = s;
+      topTrack = tracks[i];
+    }
+  }
+
+  let bestArtistScore = -1;
+  if (topArtist) {
+    const aNorm = normalizeSearchRankText(topArtist.name);
+    const pop = Number(topArtist.popularity) || 0;
+    const followers = (topArtist.followers && Number(topArtist.followers.total)) || 0;
+    bestArtistScore = pop * 0.78 + (followers >= 1000000 ? 8 : 0);
+    if (qNorm && aNorm === qNorm) bestArtistScore += 48;
+    else if (qNorm && qNorm.length >= 3 && aNorm.startsWith(qNorm)) bestArtistScore += 22;
+    else if (qNorm && qNorm.length >= 3 && aNorm.includes(qNorm)) bestArtistScore += 8;
+  }
+
+  const preferArtist = Boolean(topArtist && (!topTrack || bestArtistScore >= bestTrackScore));
 
   const playSvg = `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="margin-left:2px;"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
 
-  if (artistStrongMatch || (!topTrack && topArtist)) {
+  if (preferArtist) {
     const entityId = `art_${topArtist.id}`;
     const avatar = (topArtist.images && topArtist.images.length > 0) ? (getSpotifyImage(topArtist.images, 'medium') || DEFAULT_SPOTIFY_COVER) : DEFAULT_SPOTIFY_COVER;
     const avatarLarge = (topArtist.images && topArtist.images.length > 0) ? (getSpotifyImage(topArtist.images, 'large') || avatar) : avatar;
