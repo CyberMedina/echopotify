@@ -1426,12 +1426,32 @@ async function togglePlayPause() {
         }
       }
 
+      const cloudPb = await cloudPbPromise;
+      if (cmdSeq !== playbackActionSeq) return;
+
+      const cloudHasItemOnTarget = Boolean(
+        cloudPb &&
+        cloudPb.item &&
+        cloudPb.device &&
+        cloudPb.device.id &&
+        (!devId || cloudPb.device.id === devId)
+      );
+
+      if (!cloudHasItemOnTarget) {
+        if (await tryResumeCloudOrFallbackOnLocalSdk(devId, cmdSeq, Promise.resolve(cloudPb))) {
+          return;
+        }
+      }
+
       const devQ = devId ? `?device_id=${devId}` : '';
       const res = await spotifyFetch(`/me/player/play${devQ}`, { method: 'PUT' });
       if (cmdSeq !== playbackActionSeq) return;
       if (!res || res.error) {
         const status = (res && (res._status || (res.error && res.error.status))) || 0;
-        if (status === 404 && state.playingTrackUri) {
+        if ((status === 404 || status === 403) && state.playingTrackUri) {
+          if (await tryResumeCloudOrFallbackOnLocalSdk(devId, cmdSeq, Promise.resolve(null))) {
+            return;
+          }
           await playSpotifyTrackUri(state.playingTrackUri, state.contextUpcomingTracks || []);
           return;
         }
