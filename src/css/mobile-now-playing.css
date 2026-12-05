@@ -597,15 +597,11 @@ body.layout-mobile:not(.theme-dark) .np-dock-controls {
   pointer-events: none;
 }
 
-/* Mobile: unwrap cluster so bottom dock & floating translate FAB position independently */
-body.layout-mobile .np-dock-cluster {
-  display: contents;
-}
-
 /* Floating Liquid Glass Circular Translate Button (Bottom-Right above Lyrics/Queue Bar) */
 body.layout-mobile .np-translate-fab,
 body.layout-mobile:not(.theme-dark) .np-translate-fab {
   position: absolute;
+  top: auto;
   right: 20px;
   left: auto;
   bottom: calc(var(--mobile-bottom-offset) + 64px);
@@ -614,23 +610,23 @@ body.layout-mobile:not(.theme-dark) .np-translate-fab {
   height: 44px;
   padding: 0;
   border-radius: 50%;
-  color: rgba(255, 255, 255, 0.88);
+  color: rgba(255, 255, 255, 0.72);
 }
 
 body.layout-mobile .np-translate-fab.active,
 body.layout-mobile:not(.theme-dark) .np-translate-fab.active {
-  color: #14171a;
+  color: #ffffff;
 }
 
 body.layout-mobile .np-translate-fab.active .np-translate-spinner,
 body.layout-mobile:not(.theme-dark) .np-translate-fab.active .np-translate-spinner {
-  border-color: rgba(20, 23, 26, 0.22);
-  border-top-color: #14171a;
+  border-color: rgba(255, 255, 255, 0.28);
+  border-top-color: #ffffff;
 }
 
 /* Lift bottom Lyrics/Queue bar cleanly together with HUD when Motion Artwork is active */
-body.layout-mobile .np-main-grid.centered-layout.has-motion-artwork ~ .np-dock-cluster .np-dock-controls,
-body.layout-mobile:not(.theme-dark) .np-main-grid.centered-layout.has-motion-artwork ~ .np-dock-cluster .np-dock-controls {
+body.layout-mobile .np-main-grid.centered-layout.has-motion-artwork ~ .np-dock-controls,
+body.layout-mobile:not(.theme-dark) .np-main-grid.centered-layout.has-motion-artwork ~ .np-dock-controls {
   bottom: calc(var(--mobile-bottom-offset) + 34px);
 }
 

@@ -6,7 +6,7 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-build" content="2026.12.05-84" />
+  <meta name="app-build" content="2026.12.05-85" />
   <meta name="theme-color" content="#121212" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -68,12 +68,12 @@
   <link rel="dns-prefetch" href="https://mosaic.scdn.co" />
   <link rel="stylesheet" href="src/css/base.css?v=7.6" />
   <link rel="stylesheet" href="src/css/views.css?v=10.3" />
-  <link rel="stylesheet" href="src/css/now-playing.css?v=12.2" />
+  <link rel="stylesheet" href="src/css/now-playing.css?v=12.3" />
   <link rel="stylesheet" href="src/css/theme-modals.css?v=9.9" />
   <link rel="stylesheet" href="src/css/mobile-base.css?v=2.3" />
   <link rel="stylesheet" href="src/css/mobile-views.css?v=3.7" />
-  <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=4.3" />
-  <link rel="stylesheet" href="src/css/liquid-glass.css?v=1.6" />
+  <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=4.4" />
+  <link rel="stylesheet" href="src/css/liquid-glass.css?v=1.7" />
   <script>
     // Load Alexa HTML SDK only on Amazon Echo Show / Silk (never block mobile phone PWA boot)
     (function () {
@@ -959,42 +959,41 @@
         </div>
       </div>
 
-      <!-- Bottom-Right Apple Music Controls Cluster (Satellite Translate Circle + Letras/Cola Pill) -->
-      <div class="np-dock-cluster" id="npDockCluster">
-        <button class="np-translate-fab hidden" id="npToggleTranslateBtn" type="button" title="Traducir letra al español" aria-label="Traducir letra al español" aria-pressed="false">
-          <span class="np-translate-icon-wrap" aria-hidden="true">
-            <svg class="np-translate-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M5 8l6 6"></path>
-              <path d="M4 14l6-6 2-3"></path>
-              <path d="M2 5h12"></path>
-              <path d="M7 2h1"></path>
-              <path d="M22 22l-5-10-5 10"></path>
-              <path d="M14 18h6"></path>
-            </svg>
-            <span class="np-translate-spinner"></span>
-          </span>
-        </button>
+      <!-- Floating Liquid Glass Lyrics Translation Circle (Top-Right on Echo Show, Bottom-Right on Mobile) -->
+      <button class="np-translate-fab hidden" id="npToggleTranslateBtn" type="button" title="Traducir letra al español" aria-label="Traducir letra al español" aria-pressed="false">
+        <span class="np-translate-icon-wrap" aria-hidden="true">
+          <svg class="np-translate-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 8l6 6"></path>
+            <path d="M4 14l6-6 2-3"></path>
+            <path d="M2 5h12"></path>
+            <path d="M7 2h1"></path>
+            <path d="M22 22l-5-10-5 10"></path>
+            <path d="M14 18h6"></path>
+          </svg>
+          <span class="np-translate-spinner"></span>
+        </span>
+      </button>
 
-        <div class="np-dock-controls" id="npDockControls">
-          <button class="np-dock-btn" id="npToggleLyricsBtn" type="button" title="Letras sincronizadas">
-            <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-9 11H7V9h4v4zm6 0h-4V9h4v4z" />
-            </svg>
-            <span class="np-dock-label">Letra</span>
-          </button>
-          <button class="np-dock-btn" id="npToggleQueueBtn" type="button" title="A continuación (Cola)">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"
-              stroke-linecap="round" stroke-linejoin="round">
-              <line x1="8" y1="6" x2="21" y2="6"></line>
-              <line x1="8" y1="12" x2="21" y2="12"></line>
-              <line x1="8" y1="18" x2="21" y2="18"></line>
-              <circle cx="3.5" cy="6" r="1.5" fill="currentColor"></circle>
-              <circle cx="3.5" cy="12" r="1.5" fill="currentColor"></circle>
-              <circle cx="3.5" cy="18" r="1.5" fill="currentColor"></circle>
-            </svg>
-            <span class="np-dock-label">Cola</span>
-          </button>
-        </div>
+      <!-- Bottom-Right Apple Music Dual Pill Controls (Letras / Cola) -->
+      <div class="np-dock-controls" id="npDockControls">
+        <button class="np-dock-btn" id="npToggleLyricsBtn" type="button" title="Letras sincronizadas">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-9 11H7V9h4v4zm6 0h-4V9h4v4z" />
+          </svg>
+          <span class="np-dock-label">Letra</span>
+        </button>
+        <button class="np-dock-btn" id="npToggleQueueBtn" type="button" title="A continuación (Cola)">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"
+            stroke-linecap="round" stroke-linejoin="round">
+            <line x1="8" y1="6" x2="21" y2="6"></line>
+            <line x1="8" y1="12" x2="21" y2="12"></line>
+            <line x1="8" y1="18" x2="21" y2="18"></line>
+            <circle cx="3.5" cy="6" r="1.5" fill="currentColor"></circle>
+            <circle cx="3.5" cy="12" r="1.5" fill="currentColor"></circle>
+            <circle cx="3.5" cy="18" r="1.5" fill="currentColor"></circle>
+          </svg>
+          <span class="np-dock-label">Cola</span>
+        </button>
       </div>
     </aside>
 

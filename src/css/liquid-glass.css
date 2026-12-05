@@ -647,7 +647,15 @@ body:not(.layout-mobile):not(.theme-dark) .np-translate-fab {
   -webkit-backdrop-filter: var(--lg-bf-hero-fab);
 }
 
-body:not(.layout-mobile) .np-translate-fab.active,
+body:not(.layout-mobile).theme-dark .np-translate-fab.active {
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.16) 100%);
+  border-color: transparent;
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.28),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.62),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.16);
+}
+
 body:not(.layout-mobile):not(.theme-dark) .np-translate-fab.active {
   background: var(--lg-tint-droplet);
   border-color: transparent;
@@ -658,11 +666,11 @@ body.layout-mobile .np-translate-fab,
 body.layout-mobile:not(.theme-dark) .np-translate-fab {
   isolation: isolate;
   border-color: transparent;
-  background: linear-gradient(165deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.10) 100%);
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.06) 100%);
   box-shadow:
-    0 10px 26px rgba(0, 0, 0, 0.28),
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.42),
-    inset 0 -1.5px 2px rgba(255, 255, 255, 0.10);
+    0 8px 22px rgba(0, 0, 0, 0.24),
+    inset 0 1.25px 0.75px rgba(255, 255, 255, 0.34),
+    inset 0 -1px 1.5px rgba(255, 255, 255, 0.08);
   backdrop-filter: var(--lg-bf-hero-fab);
   -webkit-backdrop-filter: var(--lg-bf-hero-fab);
 }
@@ -670,20 +678,33 @@ body.layout-mobile:not(.theme-dark) .np-translate-fab {
 body.layout-mobile .np-translate-fab::before {
   background: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.56) 0%,
-    rgba(255, 255, 255, 0.18) 30%,
-    rgba(255, 255, 255, 0.05) 55%,
-    rgba(255, 255, 255, 0.36) 100%
+    rgba(255, 255, 255, 0.48) 0%,
+    rgba(255, 255, 255, 0.14) 30%,
+    rgba(255, 255, 255, 0.04) 55%,
+    rgba(255, 255, 255, 0.28) 100%
   );
 }
 
 body.layout-mobile .np-translate-fab.active,
 body.layout-mobile:not(.theme-dark) .np-translate-fab.active {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.78) 100%);
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.16) 100%);
   box-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.26),
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
-    inset 0 -1px 1.5px rgba(255, 255, 255, 0.35);
+    0 8px 24px rgba(0, 0, 0, 0.28),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.72),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.18),
+    0 0 0 1px rgba(255, 255, 255, 0.18);
+  backdrop-filter: var(--lg-bf-hero-fab);
+  -webkit-backdrop-filter: var(--lg-bf-hero-fab);
+}
+
+body.layout-mobile .np-translate-fab.active::before {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(255, 255, 255, 0.34) 32%,
+    rgba(255, 255, 255, 0.12) 56%,
+    rgba(255, 255, 255, 0.58) 100%
+  );
 }
 
 body:not(.layout-mobile) .np-dock-btn.active,

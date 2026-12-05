@@ -2396,20 +2396,12 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   color: rgba(255, 255, 255, 0.56);
 }
 
-/* Bottom-Right Apple Music Controls Cluster (Satellite Translate Circle + Letras/Cola Pill) */
-.np-dock-cluster {
+/* Bottom-Right Apple Music Dual Pill (Letras / Cola) */
+.np-dock-controls {
   position: absolute;
   right: 48px;
   bottom: 26px;
-  z-index: 12;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-/* Bottom-Right Apple Music Dual Pill (Letras / Cola) */
-.np-dock-controls {
-  position: relative;
+  z-index: 10;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -2473,20 +2465,23 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   pointer-events: none;
 }
 
-/* Satellite Circular Lyrics Translation Button (Next to Letras/Cola on Echo Show, Bottom-Right on Mobile) */
+/* Floating Circular Lyrics Translation Button (Top-Right on Echo Show, Bottom-Right on Mobile) */
 .np-translate-fab {
-  position: relative;
+  position: absolute;
+  top: 26px;
+  right: 48px;
+  z-index: 12;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   box-sizing: border-box;
   border-radius: 50%;
-  background: rgba(20, 25, 33, 0.84);
+  background: rgba(20, 25, 33, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.30);
   color: rgba(255, 255, 255, 0.72);
   cursor: pointer;
   flex-shrink: 0;
