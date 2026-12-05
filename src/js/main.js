@@ -175,9 +175,42 @@ let lastUiSync = 0;
 let fpsFrames = 0;
 let fpsWindowStart = performance.now();
 let fpsMaxFrameMs = 0;
+let rafLoopId = null;
+let idleTickTimer = null;
 const fpsReadoutSpan = document.querySelector('#debugLogToggleBtn > span');
 
+function shouldRunActiveRenderLoop() {
+  return Boolean((state.isNowPlayingOpen && state.isPlaying) || state.devModeEnabled);
+}
+
+function scheduleIdleTick() {
+  clearTimeout(idleTickTimer);
+  idleTickTimer = setTimeout(() => {
+    if (shouldRunActiveRenderLoop()) {
+      ensureRenderLoop();
+      return;
+    }
+    if (bridge && bridge.getPlaybackClockJson) {
+      syncClockWithHardware(false);
+    }
+    scheduleIdleTick();
+  }, 450);
+}
+
+function ensureRenderLoop() {
+  clearTimeout(idleTickTimer);
+  idleTickTimer = null;
+  if (!rafLoopId) {
+    lastTick = performance.now();
+    rafLoopId = requestAnimationFrame(tick);
+  }
+}
+if (typeof window !== 'undefined') {
+  window.wakeRenderLoop = ensureRenderLoop;
+}
+
 function tick(now) {
+  rafLoopId = null;
   const tickStart = performance.now();
   const rawFrameMs = Math.max(0, now - lastTick);
   const dt = Math.min(0.1, rawFrameMs / 1000);
@@ -205,7 +238,8 @@ function tick(now) {
     }
     if (state.isPlaying && state.pcmFlowing) {
       state.currentTimeSec += dt * (state.clockRate || 1.0);
-      const syncInterval = (state.hasValidLyrics && state.nowPlayingMode === 'lyrics') ? 0 : 65;
+      const inLyrics = state.hasValidLyrics && state.nowPlayingMode === 'lyrics';
+      const syncInterval = inLyrics ? ((typeof isLowHwTier !== 'undefined' && isLowHwTier) ? 16 : 0) : 90;
       if (state.isNowPlayingOpen && (now - lastUiSync >= syncInterval)) {
         lastUiSync = now;
         updateScrubberAndLyricsUI(false);
@@ -226,9 +260,13 @@ function tick(now) {
   if (typeof PerfProfiler !== 'undefined' && typeof PerfProfiler.recordFrame === 'function') {
     PerfProfiler.recordFrame(rawFrameMs, performance.now() - tickStart);
   }
-  requestAnimationFrame(tick);
+  if (shouldRunActiveRenderLoop()) {
+    rafLoopId = requestAnimationFrame(tick);
+  } else {
+    scheduleIdleTick();
+  }
 }
-requestAnimationFrame(tick);
+ensureRenderLoop();
 
 // --------------------------------------------------------------------------
 // FULLSCREEN CONTROLLER FOR PWA / SILK BROWSER (ECHO SHOW 8)

@@ -118,6 +118,9 @@ const LiquidGlass = (() => {
    */
   function isConstrainedDevice() {
     try {
+      if (typeof isLowHwTier !== 'undefined' && isLowHwTier) {
+        return true;
+      }
       if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         return true;
       }

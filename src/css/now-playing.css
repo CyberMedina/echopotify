@@ -1589,6 +1589,23 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   display: none !important;
 }
 
+/* Echo Show 8 1st Gen (MT8163): eliminate per-word GPU mask RenderPass & glyph text-shadow blur while keeping smooth word-by-word GPU translate3d fill */
+body.hw-tier-low .lw-clip {
+  right: 0;
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}
+
+body.hw-tier-low .lyric-line.active .lyric-word.singing.held .lw-fill,
+body.hw-tier-low .lyric-line.active .lyric-word.singing.sustained .lw-fill {
+  text-shadow: none;
+}
+
+body.hw-tier-low .lyric-line.active .lyric-word.singing.sustained .lw-char {
+  animation: none !important;
+  will-change: auto;
+}
+
 /* Punchy short rhythmic word: crisp micro-pop */
 .lyric-line.active .lyric-word.singing.punchy {
   transform: translate3d(0, -3.5px, 0) scale(1.03);

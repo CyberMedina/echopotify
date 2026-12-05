@@ -1021,8 +1021,9 @@ window.onNativePlaybackStateChanged = function (isPlaying) {
     if (Boolean(isPlaying) !== state.userIntent.targetIsPlaying) return;
   }
   state.isPlaying = !!isPlaying;
-  if (state.isPlaying && typeof setPlaybackBuffering === 'function') {
-    setPlaybackBuffering(false);
+  if (state.isPlaying) {
+    if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(false);
+    if (typeof window.wakeRenderLoop === 'function') window.wakeRenderLoop();
   }
   updatePlayPauseIcons();
 };

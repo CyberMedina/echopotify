@@ -437,6 +437,16 @@ body.lg-perf-lite {
   --lg-bf-hero-fab: var(--lg-bf-fab);
 }
 
+/* Echo Show 8 1st Gen (MT8163 / Mali-T720) — preserve frosted glass & Fresnel rims with lower shader radius */
+body.hw-tier-low {
+  --lg-blur-lite: 8px;
+}
+
+body.hw-tier-low .debug-log-panel {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
 /* --------------------------------------------------------------------------
    2. REUSABLE LIQUID GLASS COMPONENT CLASSES
    -------------------------------------------------------------------------- */

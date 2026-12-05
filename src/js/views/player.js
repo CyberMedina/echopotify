@@ -1885,6 +1885,7 @@ function spawnWordStardust(wObj) {
 }
 
 function triggerWordCompletionGlint(wObj, activeLine) {
+  if (typeof isLowHwTier !== 'undefined' && isLowHwTier) return;
   if (!wObj || !wObj.el) return;
   if (!shouldEarnWordSparkle(wObj, activeLine)) return;
   if (wObj.glintTimer) {
@@ -1959,7 +1960,9 @@ function updateWordListWipe(words, lyricTime, lineItem, forceScroll, isBg = fals
       if (!wObj.widthPx) {
         wObj.widthPx = wObj.el.offsetWidth || 60;
       }
-      const totalW = wObj.widthPx + LYRIC_WIPE_FEATHER_PX;
+      const lowHw = typeof isLowHwTier !== 'undefined' && isLowHwTier;
+      const totalW = wObj.widthPx + (lowHw ? 0 : LYRIC_WIPE_FEATHER_PX);
+      const minShiftDelta = lowHw ? 0.5 : 0.08;
       const shiftPx = Math.max(0, (1 - wipeProg) * totalW);
 
       if (wObj.state !== 'singing') {
@@ -1975,7 +1978,7 @@ function updateWordListWipe(words, lyricTime, lineItem, forceScroll, isBg = fals
         }
         ensureWordWipeOverlay(wObj, shiftPx);
         wObj.lastShiftPx = shiftPx;
-      } else if (Math.abs(shiftPx - wObj.lastShiftPx) >= 0.08) {
+      } else if (Math.abs(shiftPx - wObj.lastShiftPx) >= minShiftDelta) {
         wObj.lastShiftPx = shiftPx;
         const s = shiftPx <= 0.01 ? '0' : shiftPx.toFixed(2);
         wObj.clipEl.style.transform = `translate3d(${s === '0' ? '0px' : `-${s}px`}, 0, 0)`;
@@ -2022,7 +2025,7 @@ function ensureWordWipeOverlay(wObj, initialShiftPx) {
     fillEl.className = 'lw-fill';
     clipEl.appendChild(fillEl);
   }
-  if (wObj.isSustained && wObj.charHtml) {
+  if (wObj.isSustained && wObj.charHtml && !(typeof isLowHwTier !== 'undefined' && isLowHwTier)) {
     fillEl.innerHTML = wObj.charHtml;
   } else {
     fillEl.textContent = wObj.text;

@@ -10,6 +10,18 @@
 // native SharedPreferences (provisioned once via ADB); in a desktop browser the
 // user can paste them in the profile modal.
 const bridge = window.AndroidBridge || null;
+const hwPlatform = (bridge && typeof bridge.getHardwarePlatform === 'function')
+  ? String(bridge.getHardwarePlatform() || '').toLowerCase()
+  : '';
+const isLowHwTier = Boolean(
+  bridge && (
+    !hwPlatform ||
+    /mt8163|mt8167|mt8127|mt6580|mt6735|mt6737/i.test(hwPlatform)
+  )
+);
+if (isLowHwTier && typeof document !== 'undefined' && document.body) {
+  document.body.classList.add('hw-tier-low');
+}
 const DEFAULT_CLIENT_ID = 'a5170a7428304034b906e71c4995e2a4';
 
 // Safe storage polyfill for environments that restrict or disable localStorage (e.g. Alexa WebView, iframes)
