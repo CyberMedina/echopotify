@@ -6,7 +6,7 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-build" content="2026.12.05-76" />
+  <meta name="app-build" content="2026.12.05-77" />
   <meta name="theme-color" content="#121212" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -56,18 +56,7 @@
     #appBootVeil.is-dismissed {
       opacity: 0;
       visibility: hidden;
-      transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.22s;
-    }
-    #appBootVeil img {
-      width: 78px;
-      height: 78px;
-      opacity: 1;
-      transform: scale(1);
-      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
-    }
-    #appBootVeil.is-dismissed img {
-      transform: scale(1.08);
-      opacity: 0;
+      transition: opacity 0.20s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.20s;
     }
   </style>
   <link rel="preconnect" href="https://i.scdn.co" crossorigin />
@@ -90,10 +79,8 @@
 </head>
 
 <body class="login-view-active">
-  <!-- Seamless Android PWA Splash Screen Handoff Veil (auto-dismissed on first hydrated frame) -->
-  <div id="appBootVeil" aria-hidden="true">
-    <img src="./src/assets/icon-512.png?v=2" alt="" decoding="sync" />
-  </div>
+  <!-- Seamless Android PWA Handoff Veil (solid background only, no duplicate logo) -->
+  <div id="appBootVeil" aria-hidden="true"></div>
   <script>
     (function () {
       var veilDismissed = false;
@@ -120,7 +107,7 @@
       };
       setTimeout(function () {
         if (window.dismissAppBootVeil) window.dismissAppBootVeil('failsafe');
-      }, 650);
+      }, 420);
 
       try {
         var t = localStorage.getItem('echo_theme_mode') || 'auto';
