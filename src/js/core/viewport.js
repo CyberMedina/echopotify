@@ -151,13 +151,6 @@ const Viewport = (() => {
     return () => listeners.delete(fn);
   }
 
-  // Release any previously cached JS orientation lock so phones rotate freely (portrait <-> landscape)
-  try {
-    if (screen && screen.orientation && typeof screen.orientation.unlock === 'function') {
-      screen.orientation.unlock();
-    }
-  } catch (e) { }
-
   // Lifecycle listeners (modern Screen Orientation API + matchMedia + legacy fallbacks)
   window.addEventListener('resize', scheduleFit);
   window.addEventListener('orientationchange', scheduleFit);
