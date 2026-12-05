@@ -1556,12 +1556,12 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   }
 }
 
-.lyric-line.active .lyric-word.boom-hit {
+.lyric-line .lyric-word.boom-hit {
   animation: lwBoomPop 340ms cubic-bezier(0.18, 1.28, 0.34, 1) forwards;
   will-change: transform;
 }
 
-.lyric-line.active .lyric-word.boom-hit .lw-fill {
+.lyric-line .lyric-word.boom-hit .lw-fill {
   text-shadow: 0 0 18px rgba(255, 255, 255, 0.72);
 }
 
@@ -1714,28 +1714,21 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   animation: amllInterludeBreath 2.4s ease-in-out infinite;
 }
 
-.amll-interlude-dots.active.is-tucking {
-  animation: none;
-  opacity: 0.45;
-  transform: translate3d(0, -4px, 0) scale(0.84);
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.26s ease;
-}
-
 .amll-interlude-dot {
   position: relative;
   width: 10px;
   height: 10px;
   border-radius: 50%;
   background-color: #ffffff;
-  opacity: 0.28;
-  transform: scale(0.86);
-  transition: opacity 0.22s ease, transform 0.30s cubic-bezier(0.22, 1.42, 0.36, 1), box-shadow 0.25s ease;
+  opacity: 0.25;
+  transform: scale(0.88);
+  transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1.35, 0.36, 1), box-shadow 0.25s ease;
 }
 
 .amll-interlude-dot.lit {
-  opacity: 0.98;
-  transform: scale(1.16);
-  box-shadow: 0 0 14px rgba(255, 255, 255, 0.65);
+  opacity: 0.96;
+  transform: scale(1.10);
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.55);
 }
 
 @keyframes amllDotDropRing {
@@ -1756,7 +1749,7 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   border-radius: 50%;
   border: 1.5px solid rgba(255, 255, 255, 0.85);
   pointer-events: none;
-  animation: amllDotDropRing 0.95s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  animation: amllDotDropRing 0.90s cubic-bezier(0.16, 1, 0.3, 1) 3;
   will-change: transform, opacity;
 }
 

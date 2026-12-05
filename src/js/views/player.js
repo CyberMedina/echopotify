@@ -1567,9 +1567,9 @@ function buildLyricWordSpanHtml(wordText, wStart, wEnd, isLast, isSingleWordLine
   const isSustained = !isBg && (dur >= 0.95 || (isLast && dur >= 0.85)) && cleanWord.length >= 4;
   const isPunchy = cleanWord.length <= 3 && syllables <= 1.1;
   const isFastSnap = !isHeld && !isSustained && dur <= 0.24;
-  const isBoom = !isBg && !isConnector && !isSustained && cleanWord.length >= 2 && (
-    (hasExclaim && dur <= 0.68) ||
-    ((isLast || isSingleWordLine) && dur >= 0.10 && dur <= 0.42 && syllables <= 2.3)
+  const isBoom = !isBg && !isConnector && !isSustained && (
+    (hasExclaim && cleanWord.length >= 4 && dur <= 0.68) ||
+    (cleanWord.length >= 5 && isLast && dur >= 0.14 && dur <= 0.44)
   );
   const waveStyle = isSustained ? ` style="--wave-dur:${Math.min(2.2, Math.max(0.85, dur * 0.95)).toFixed(2)}s"` : '';
   const innerHtml = isSustained ? buildSustainedCharsHtml(wordText) : escapeHtml(wordText);
@@ -1921,24 +1921,30 @@ function clearWordWipeOverlay(wObj) {
   }
 }
 
-function resetWordListState(words, preserveGlint = false) {
+function resetWordListState(words, preserveInFlight = false) {
   if (!words) return;
+  const nowMs = Date.now();
   for (let w = 0; w < words.length; w++) {
     const wObj = words[w];
-    if (!preserveGlint && wObj.glintTimer) {
+    const keepGlint = preserveInFlight && Boolean(wObj.glintTimer);
+    const keepBoom = preserveInFlight && Boolean(wObj.boomTimer) && wObj.boomActiveUntil > nowMs;
+    if (!keepGlint && wObj.glintTimer) {
       clearTimeout(wObj.glintTimer);
       wObj.glintTimer = null;
     }
-    if (wObj.boomTimer) {
+    if (!keepBoom && wObj.boomTimer) {
       clearTimeout(wObj.boomTimer);
       wObj.boomTimer = null;
+      wObj.boomActiveUntil = 0;
     }
-    wObj.boomActiveUntil = 0;
     wObj.sparkleEvaluated = false;
     if (wObj.state !== 'pending' || wObj.clipEl) {
       clearWordWipeOverlay(wObj);
       wObj.state = 'pending';
-      wObj.el.className = (preserveGlint && wObj.glintTimer) ? 'lyric-word pending glint-pop' : 'lyric-word pending';
+      let cls = 'lyric-word pending';
+      if (keepGlint) cls += ' glint-pop';
+      if (keepBoom) cls += ' boom-hit';
+      wObj.el.className = cls;
     }
   }
 }
@@ -2120,7 +2126,7 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
 
   const lyricTime = state.currentTimeSec + LYRIC_SYNC_LEAD_SEC;
 
-  // Update AMLL Interlude Dots (• • •): gentle breath during solo + rhythmic 3-2-1 dot entrance in final 3s + smooth tuck
+  // Update AMLL Interlude Dots (• • •): original progressive lighting + exactly 3 final beats on the 3rd dot
   const interludes = state.interludeDOMCache;
   if (interludes && interludes.length > 0) {
     for (let k = 0; k < interludes.length; k++) {
@@ -2130,7 +2136,7 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
         inter.active = isNowActive;
         inter.el.classList.toggle('active', isNowActive);
         if (!isNowActive) {
-          inter.el.classList.remove('ready-pulse', 'is-tucking');
+          inter.el.classList.remove('ready-pulse');
           for (let d = 0; d < 3; d++) {
             if (inter.dotStates[d]) {
               inter.dotStates[d] = false;
@@ -2140,19 +2146,18 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
         }
       }
       if (isNowActive) {
+        const iProg = (lyricTime - inter.iStart) / inter.iDur;
         const remaining = Math.max(0, inter.iEnd - lyricTime);
-        const cueWindow = Math.min(3.0, Math.max(1.5, inter.iDur * 0.72));
-        const step = cueWindow / 3;
-        const cueThresholds = [cueWindow, cueWindow - step, cueWindow - step * 2];
+        const thresholds = [0.06, 0.36, 0.66];
         for (let d = 0; d < 3; d++) {
-          const shouldLight = remaining <= cueThresholds[d];
+          const shouldLight = iProg >= thresholds[d];
           if (shouldLight !== inter.dotStates[d]) {
             inter.dotStates[d] = shouldLight;
             inter.dots[d].classList.toggle('lit', shouldLight);
           }
         }
-        inter.el.classList.toggle('ready-pulse', Boolean(inter.dotStates[2]) && remaining > 0.32);
-        inter.el.classList.toggle('is-tucking', remaining <= 0.32);
+        // Trigger exactly 3 final beats (~2.7s before next line) on the 3rd dot
+        inter.el.classList.toggle('ready-pulse', Boolean(inter.dotStates[2]) && remaining <= 2.7);
       }
     }
   }
