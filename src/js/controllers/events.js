@@ -3054,6 +3054,9 @@ document.querySelectorAll('.profile-btn').forEach(btn => {
     if (typeof syncLyricsModeUI === 'function') syncLyricsModeUI();
     if (typeof syncLiquidGlassSettingsUI === 'function') syncLiquidGlassSettingsUI();
     spotifyModal.classList.add('open');
+    if (window.AppUpdater && typeof window.AppUpdater.checkNow === 'function') {
+      window.AppUpdater.checkNow({ force: true, allowAutoReload: false });
+    }
   });
 });
 

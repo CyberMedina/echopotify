@@ -817,17 +817,78 @@ syncDevModeUI();
 })();
 
 // ============================================================================
-// SILK BROWSER / PWA UPDATE DETECTOR & 1-TAP CACHE-BUST RELOAD
+// SILK BROWSER / PWA UPDATE DETECTOR (0-Byte HEAD/ETag + Event-Driven + 1-Tap Reload)
 // ============================================================================
 (function initSilkUpdateController() {
   const buildMeta = document.querySelector('meta[name="app-build"]');
   const currentBuild = buildMeta ? (buildMeta.getAttribute('content') || '').trim() : '';
   const buildLabel = document.getElementById('appBuildVersionLabel');
-  if (buildLabel && currentBuild) {
-    buildLabel.textContent = `v${currentBuild}`;
-  }
+  const btnLabel = document.getElementById('appUpdateBtnLabel');
+  const forceUpdateBtn = document.getElementById('forceUpdateAppBtn');
 
   let isReloading = false;
+  let isChecking = false;
+  let baselineSignature = '';
+  let availableBuild = '';
+  let status = 'idle'; // 'idle' | 'checking' | 'up_to_date' | 'available'
+  let lastCheckAt = 0;
+  let idlePollTimer = null;
+  let toastShownForBuild = '';
+
+  function formatShortBuild(buildStr) {
+    if (!buildStr) return '';
+    const idx = buildStr.lastIndexOf('-');
+    return idx >= 0 ? `b${buildStr.slice(idx + 1)}` : buildStr;
+  }
+
+  function ensureProfileUpdateDots() {
+    document.querySelectorAll('.profile-btn').forEach((btn) => {
+      if (!btn.querySelector('.profile-update-dot')) {
+        const dot = document.createElement('span');
+        dot.className = 'profile-update-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        btn.appendChild(dot);
+      }
+    });
+  }
+
+  function renderUpdateUI() {
+    const hasUpdate = Boolean(availableBuild && availableBuild !== currentBuild);
+    if (document.body) {
+      document.body.classList.toggle('has-app-update', hasUpdate);
+    }
+    if (hasUpdate) {
+      ensureProfileUpdateDots();
+    }
+
+    if (forceUpdateBtn) {
+      forceUpdateBtn.classList.toggle('has-update', hasUpdate);
+      forceUpdateBtn.classList.toggle('is-checking', status === 'checking' && !hasUpdate);
+    }
+
+    if (btnLabel) {
+      if (hasUpdate) {
+        btnLabel.textContent = 'Nueva versión disponible';
+      } else {
+        btnLabel.textContent = 'Actualizar app';
+      }
+    }
+
+    if (buildLabel) {
+      if (hasUpdate) {
+        buildLabel.textContent = `${formatShortBuild(currentBuild)} → ${formatShortBuild(availableBuild)}`;
+      } else if (status === 'checking') {
+        buildLabel.textContent = 'Buscando…';
+      } else if (status === 'up_to_date' && currentBuild) {
+        buildLabel.textContent = `Al día · v${currentBuild}`;
+      } else if (currentBuild) {
+        buildLabel.textContent = `v${currentBuild}`;
+      }
+    }
+  }
+
+  renderUpdateUI();
+
   async function forceHardReloadApp(tag) {
     if (isReloading) return;
     isReloading = true;
@@ -843,60 +904,180 @@ syncDevModeUI();
         await Promise.all(regs.map(r => r.update().catch(() => { })));
       }
     } catch (e) { }
-    const bust = encodeURIComponent(tag || String(Date.now()));
+    const bust = encodeURIComponent(tag || availableBuild || String(Date.now()));
     window.location.replace(`${window.location.pathname}?r=${bust}`);
   }
 
-  const forceUpdateBtn = document.getElementById('forceUpdateAppBtn');
   if (forceUpdateBtn) {
     forceUpdateBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (typeof showToast === 'function') {
-        showToast('Actualizando SpotiEcho...', true);
+        showToast(availableBuild ? `Instalando v${availableBuild}...` : 'Actualizando SpotiEcho...', true);
       }
-      forceHardReloadApp(String(Date.now()));
+      forceHardReloadApp(availableBuild || String(Date.now()));
     });
   }
 
   if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') {
+    window.AppUpdater = {
+      checkNow: () => Promise.resolve({ status, currentBuild, availableBuild }),
+      getStatus: () => ({ status, currentBuild, availableBuild }),
+      forceUpdate: () => forceHardReloadApp(String(Date.now()))
+    };
     return;
   }
 
-  let lastCheckAt = 0;
-  async function checkForRemoteAppUpdate() {
-    if (!currentBuild || isReloading) return;
+  function scheduleIdle(fn) {
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(() => fn(), { timeout: 2500 });
+    } else {
+      setTimeout(fn, 60);
+    }
+  }
+
+  function stopBackgroundPolling() {
+    if (idlePollTimer) {
+      clearInterval(idlePollTimer);
+      idlePollTimer = null;
+    }
+  }
+
+  async function checkForRemoteAppUpdate(opts = {}) {
+    const force = Boolean(opts && opts.force);
+    const allowAutoReload = Boolean(opts && opts.allowAutoReload);
+    if (!currentBuild || isReloading || isChecking) {
+      return { status, currentBuild, availableBuild };
+    }
+    if (availableBuild && availableBuild !== currentBuild) {
+      renderUpdateUI();
+      return { status: 'available', currentBuild, availableBuild };
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return { status, currentBuild, availableBuild };
+    }
+
     const now = Date.now();
-    if (now - lastCheckAt < 180000) return;
+    const minInterval = force ? 8000 : 45000;
+    if (now - lastCheckAt < minInterval) {
+      return { status, currentBuild, availableBuild };
+    }
     lastCheckAt = now;
+    isChecking = true;
+    if (force) {
+      status = 'checking';
+      renderUpdateUI();
+    }
 
     try {
-      const res = await fetch(`./index.html?_=${now}`, { cache: 'no-store' });
-      if (!res || !res.ok) return;
+      // Step 1: Ultra-lightweight 0-byte HEAD request to check ETag / Last-Modified
+      let sig = '';
+      try {
+        const headRes = await fetch(`./index.html?_=${now}`, {
+          method: 'HEAD',
+          cache: 'no-store',
+          priority: 'low'
+        });
+        if (headRes && headRes.ok) {
+          const etag = headRes.headers.get('etag') || '';
+          const lastMod = headRes.headers.get('last-modified') || '';
+          sig = (etag || lastMod) ? `${etag}|${lastMod}` : '';
+        }
+      } catch (_) {
+        // Fallback to GET below if server/proxy disallows HEAD
+      }
+
+      // If server signature matches baseline -> 0 bytes downloaded, 0 HTML parsed!
+      if (baselineSignature && sig && sig === baselineSignature) {
+        status = 'up_to_date';
+        renderUpdateUI();
+        return { status, currentBuild, availableBuild };
+      }
+
+      // Step 2: Only fetch HTML on first baseline check or when ETag/Last-Modified changed
+      const res = await fetch(`./index.html?_=${now}`, { cache: 'no-store', priority: 'low' });
+      if (!res || !res.ok) {
+        status = 'idle';
+        renderUpdateUI();
+        return { status, currentBuild, availableBuild };
+      }
+      if (!sig) {
+        const etag = res.headers.get('etag') || '';
+        const lastMod = res.headers.get('last-modified') || '';
+        sig = (etag || lastMod) ? `${etag}|${lastMod}` : '';
+      }
+
       const html = await res.text();
       const match = html.match(/<meta[^>]+name=["']app-build["'][^>]+content=["']([^"']+)["']/i);
       const remoteBuild = match ? match[1].trim() : '';
-      if (!remoteBuild || remoteBuild === currentBuild) return;
+
+      if (!remoteBuild || remoteBuild === currentBuild) {
+        if (sig) baselineSignature = sig;
+        status = 'up_to_date';
+        renderUpdateUI();
+        return { status, currentBuild, availableBuild };
+      }
+
+      // New build detected! Stop all further polling immediately.
+      availableBuild = remoteBuild;
+      status = 'available';
+      stopBackgroundPolling();
+      renderUpdateUI();
 
       let alreadyAutoReloaded = false;
       try {
         alreadyAutoReloaded = sessionStorage.getItem('sp_auto_reloaded_build') === remoteBuild;
       } catch (e) { }
 
-      if (!state.isPlaying && !alreadyAutoReloaded) {
+      const settingsModal = document.getElementById('spotifyModal');
+      const isSettingsOpen = Boolean(settingsModal && settingsModal.classList.contains('open'));
+
+      if (allowAutoReload && !state.isPlaying && !isSettingsOpen && !alreadyAutoReloaded) {
         try {
           sessionStorage.setItem('sp_auto_reloaded_build', remoteBuild);
         } catch (e) { }
         forceHardReloadApp(remoteBuild);
-      } else if (typeof showToast === 'function') {
-        showToast('Nueva versión lista · Actualiza desde Perfil', true);
+      } else if (toastShownForBuild !== remoteBuild && typeof showToast === 'function') {
+        toastShownForBuild = remoteBuild;
+        showToast(`Actualización disponible (${formatShortBuild(remoteBuild)}) · Abre Perfil`, true);
       }
-    } catch (e) { }
+
+      return { status, currentBuild, availableBuild };
+    } catch (e) {
+      status = availableBuild ? 'available' : 'idle';
+      renderUpdateUI();
+      return { status, currentBuild, availableBuild };
+    } finally {
+      isChecking = false;
+    }
   }
 
-  setTimeout(checkForRemoteAppUpdate, 2500);
+  // Expose API so Settings modal can trigger an instant check on open
+  window.AppUpdater = {
+    checkNow: (opts) => checkForRemoteAppUpdate(opts),
+    getStatus: () => ({ status, currentBuild, availableBuild }),
+    forceUpdate: () => forceHardReloadApp(availableBuild || String(Date.now()))
+  };
+
+  // 1. Initial boot check (non-blocking, idle)
+  setTimeout(() => {
+    scheduleIdle(() => checkForRemoteAppUpdate({ allowAutoReload: true }));
+  }, 2500);
+
+  // 2. Check when returning from background or reconnecting to network
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      checkForRemoteAppUpdate();
+    if (document.visibilityState === 'visible' && !availableBuild) {
+      scheduleIdle(() => checkForRemoteAppUpdate({ allowAutoReload: false }));
     }
   });
+  window.addEventListener('online', () => {
+    if (!availableBuild) {
+      scheduleIdle(() => checkForRemoteAppUpdate({ force: true, allowAutoReload: false }));
+    }
+  });
+
+  // 3. Low-frequency background HEAD check every 4 min ONLY while visible & idle
+  idlePollTimer = setInterval(() => {
+    if (document.hidden || availableBuild || isReloading) return;
+    scheduleIdle(() => checkForRemoteAppUpdate({ allowAutoReload: false }));
+  }, 240000);
 })();

@@ -1464,6 +1464,65 @@ body:not(.theme-dark) .modal-action-card-btn:hover {
   color: rgba(255, 255, 255, 0.45);
 }
 
+/* Subtle iOS-style Update Notification Dot on Profile Button */
+.profile-update-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #30d158;
+  box-shadow:
+    0 0 0 2px rgba(18, 22, 28, 0.85),
+    0 0 8px rgba(48, 209, 88, 0.65);
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body:not(.theme-dark) .profile-update-dot {
+  box-shadow:
+    0 0 0 2px rgba(245, 247, 250, 0.92),
+    0 0 8px rgba(48, 209, 88, 0.45);
+}
+
+body.has-app-update .profile-update-dot {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Live Update Available Highlight on Settings Button */
+#forceUpdateAppBtn.has-update {
+  background: rgba(48, 209, 88, 0.16);
+  border-color: rgba(48, 209, 88, 0.42);
+}
+
+body:not(.theme-dark) #forceUpdateAppBtn.has-update {
+  background: rgba(40, 185, 76, 0.12);
+  border-color: rgba(40, 185, 76, 0.36);
+}
+
+#forceUpdateAppBtn.has-update .modal-action-left svg {
+  color: #30d158;
+}
+
+#forceUpdateAppBtn.has-update #appBuildVersionLabel {
+  color: #30d158;
+  opacity: 1 !important;
+  font-weight: 700;
+}
+
+@keyframes appUpdateSpin {
+  to { transform: rotate(360deg); }
+}
+
+#forceUpdateAppBtn.is-checking .modal-action-left svg {
+  animation: appUpdateSpin 0.85s linear infinite;
+}
+
 body:not(.theme-dark) .modal-action-chevron {
   color: rgba(0, 0, 0, 0.40);
 }
