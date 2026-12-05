@@ -1457,6 +1457,15 @@ async function togglePlayPause() {
         }
         const retryDevId = devId || await resolvePlaybackDeviceId();
         if (cmdSeq !== playbackActionSeq) return;
+        const alreadyPlayingNative = Boolean(
+          typeof bridge !== 'undefined' && bridge && bridge.getPlaybackClockJson &&
+          retryDevId === spotifyAuth.engineDeviceId &&
+          (() => { try { const hw = JSON.parse(bridge.getPlaybackClockJson()); return Boolean(hw && (hw.playing || hw.flowing)); } catch (_) { return false; } })()
+        );
+        if (alreadyPlayingNative) {
+          if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(false);
+          return;
+        }
         if (retryDevId && (await transferPlaybackToDevice(retryDevId, true, { silent: true }))) {
           if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(false);
           setTimeout(pollSpotifyCurrentPlayback, 700);

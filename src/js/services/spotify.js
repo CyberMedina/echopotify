@@ -106,7 +106,7 @@ async function spotifyFetch(endpoint, options = {}, retried = false) {
         _status: res.status
       };
     }
-    if (!text) return { _ok: true, _status: res.status };
+    if (!text || data === null) return { _ok: true, _status: res.status };
     return data;
   } catch (err) {
     return null;
