@@ -1292,6 +1292,77 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   contain: layout style;
 }
 
+.lyric-line.voice-opposite {
+  text-align: right;
+  transform-origin: 100% 50%;
+}
+
+.lyric-main-row {
+  display: block;
+}
+
+/* Dynamic Collapsible Apple Music Background Vocals / Ad-libs */
+.lyric-bg-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  margin-top: 0;
+  transition:
+    grid-template-rows 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.28s ease,
+    margin-top 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lyric-bg-wrap.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  margin-top: 6px;
+}
+
+.lyric-bg-inner {
+  overflow: hidden;
+  font-size: 0.65em;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  color: rgba(255, 255, 255, 0.38);
+  padding: 2px 0 4px 0;
+}
+
+.lyric-bg-wrap.is-open .lyric-word.pending {
+  color: rgba(255, 255, 255, 0.34);
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.lyric-bg-wrap.is-open .lyric-word.singing {
+  color: rgba(255, 255, 255, 0.34);
+  transform: translate3d(0, -2px, 0) scale(1.015);
+  transition: transform 0.26s cubic-bezier(0.22, 1.24, 0.36, 1);
+}
+
+.lyric-bg-wrap.is-open .lyric-word.sung {
+  color: rgba(255, 255, 255, 0.92);
+  transform: translate3d(0, -1.5px, 0) scale(1);
+}
+
+.lyrics-scroll-track.mode-line .lyric-bg-wrap.is-open .lyric-word {
+  color: rgba(255, 255, 255, 0.86) !important;
+  transform: none !important;
+}
+
+/* Keep overlapping previous-line background vocals readable while finishing */
+.lyric-line.distance-prev .lyric-bg-wrap.is-open .lyric-word.sung,
+.lyric-line.distance-prev .lyric-bg-wrap.is-open .lw-fill {
+  color: rgba(255, 255, 255, 0.95);
+}
+
+/* Reveal background vocals softly while browsing lyrics manually */
+.np-right-lyrics.is-manual-scroll .lyric-bg-wrap {
+  grid-template-rows: 1fr;
+  opacity: 0.72;
+  margin-top: 4px;
+}
+
 .lyric-line.distance-prev,
 .lyric-line.active {
   transition: transform 0.48s cubic-bezier(0.22, 1.08, 0.36, 1),
@@ -1454,10 +1525,48 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   display: none !important;
 }
 
+/* Fast rapid-fire flow word: snappy low-latency lift */
+.lyric-line.active .lyric-word.singing.fast {
+  transform: translate3d(0, -3.5px, 0) scale(1.03);
+  transition: transform 0.16s cubic-bezier(0.22, 1.38, 0.36, 1);
+}
+
 /* Punchy short rhythmic word: crisp micro-pop */
 .lyric-line.active .lyric-word.singing.punchy {
   transform: translate3d(0, -3.5px, 0) scale(1.03);
-  transition: transform 0.22s cubic-bezier(0.22, 1.42, 0.36, 1);
+  transition: transform 0.20s cubic-bezier(0.22, 1.42, 0.36, 1);
+}
+
+/* RÁPIDO ¡BOOM! Impact Pop for Explosive Short Remates & Exclamations */
+@keyframes lwBoomPop {
+  0% {
+    transform: translate3d(0, 1px, 0) scale(0.93);
+  }
+  26% {
+    transform: translate3d(0, -6.5px, 0) scale(1.13);
+    text-shadow: 0 0 22px rgba(255, 255, 255, 0.82), 0 0 8px rgba(255, 255, 255, 0.92);
+  }
+  62% {
+    transform: translate3d(0, -1.5px, 0) scale(0.985);
+    text-shadow: 0 0 10px rgba(255, 255, 255, 0.34);
+  }
+  100% {
+    transform: translate3d(0, -2.5px, 0) scale(1.02);
+    text-shadow: 0 0 0 rgba(255, 255, 255, 0);
+  }
+}
+
+.lyric-line.active .lyric-word.boom-hit {
+  animation: lwBoomPop 340ms cubic-bezier(0.18, 1.28, 0.34, 1) forwards;
+  will-change: transform;
+}
+
+.lyric-line.active .lyric-word.boom-hit .lw-fill {
+  text-shadow: 0 0 18px rgba(255, 255, 255, 0.72);
+}
+
+.lyrics-scroll-track.mode-line .lyric-word.boom-hit {
+  animation: none !important;
 }
 
 /* Emphasized / Held singing word (AMLL createEmphasizeAnimation equivalent, GPU-only) */
@@ -1531,11 +1640,12 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   }
 }
 
-.lyric-line.active .lyric-word.sung.glint-pop {
-  animation: lwCompletionBloom 640ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.lyric-line.active .lyric-word.glint-pop,
+.lyric-line.active .lyric-word.glint-pop .lw-fill {
+  animation: lwCompletionBloom 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* Pooled Stardust 4-Point Glints (✦) on Sustained Word Completion */
+/* Pooled Stardust 4-Point Glints (✦) detached in #lyricsScrollTrack so line exit NEVER blurs/cuts them */
 @keyframes lwSparkleFloat {
   0% {
     opacity: 0;
@@ -1562,10 +1672,10 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   width: var(--sz, 12px);
   height: var(--sz, 12px);
   pointer-events: none;
-  z-index: 4;
+  z-index: 8;
   opacity: 0;
   color: rgba(255, 255, 255, 0.96);
-  filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.85));
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.90));
   will-change: transform, opacity;
   animation: lwSparkleFloat var(--sdur, 780ms) cubic-bezier(0.16, 1, 0.3, 1) var(--sdel, 0ms) forwards;
 }

@@ -21,6 +21,80 @@ function estimateWordSyllables(cleanWord) {
   return Math.max(1, count);
 }
 
+function splitTrailingParenAdlibWords(words) {
+  if (!Array.isArray(words) || words.length < 2) return null;
+  const lastText = (words[words.length - 1].text || '').trim();
+  if (!/\)[.,!?;:]*$/.test(lastText)) return null;
+
+  let openIdx = -1;
+  for (let i = words.length - 1; i >= 0; i--) {
+    const t = (words[i].text || '').trim();
+    if (i < words.length - 1 && t.includes(')')) return null;
+    if (t.startsWith('(')) {
+      openIdx = i;
+      break;
+    }
+  }
+  // Require at least 1 main word before the parenthesized ad-lib so full-line "(Ooh, yeah)" stays main
+  if (openIdx <= 0) return null;
+
+  const mainWords = words.slice(0, openIdx);
+  const bgWords = words.slice(openIdx);
+  if (mainWords.length === 0 || bgWords.length === 0) return null;
+  return { mainWords, bgWords };
+}
+
+function splitTrailingParenText(rawText) {
+  const s = (rawText || '').trim();
+  if (!s || s.startsWith('(')) return null;
+  const m = s.match(/^(.+?)\s+(\([^()]{1,70}\)[.,!?;:]*)$/);
+  if (!m) return null;
+  const mainText = m[1].trim();
+  const bgText = m[2].trim();
+  if (!mainText || !bgText) return null;
+  return { mainText, bgText };
+}
+
+function groupSyllablesIntoWords(syllabusList) {
+  const out = [];
+  if (!Array.isArray(syllabusList) || syllabusList.length === 0) return out;
+  let currentWordText = '';
+  let currentWordStart = null;
+  let currentWordEnd = null;
+
+  for (let s = 0; s < syllabusList.length; s++) {
+    const syl = syllabusList[s];
+    const sylStart = (syl.time || 0) / 1000;
+    const sylDur = (syl.duration || 0) / 1000;
+    const sylEnd = sylStart + sylDur;
+    const sylText = syl.text || '';
+
+    if (currentWordStart === null) {
+      currentWordStart = sylStart;
+    }
+    currentWordText += sylText;
+    currentWordEnd = sylEnd;
+
+    const endsWithSpace = /\s+$/.test(sylText);
+    const isLastSyl = s === syllabusList.length - 1;
+
+    if (endsWithSpace || isLastSyl) {
+      const trimmed = currentWordText.trim();
+      if (trimmed) {
+        out.push({
+          text: trimmed,
+          start: currentWordStart,
+          end: Math.max(currentWordStart + 0.08, currentWordEnd)
+        });
+      }
+      currentWordText = '';
+      currentWordStart = null;
+      currentWordEnd = null;
+    }
+  }
+  return out;
+}
+
 function parseLrcToWordSync(lrcString, totalDuration) {
   const lines = lrcString.split('\n');
   const parsed = [];
@@ -43,7 +117,12 @@ function parseLrcToWordSync(lrcString, totalDuration) {
         text = text.replace(inlineWordRegex, ' ').replace(/\s+/g, ' ').trim();
       }
       if (text) {
-        parsed.push({ start: timestamp, text, explicitEnd: null });
+        const split = splitTrailingParenText(text);
+        if (split) {
+          parsed.push({ start: timestamp, text: split.mainText, bgText: split.bgText, explicitEnd: null });
+        } else {
+          parsed.push({ start: timestamp, text, bgText: '', explicitEnd: null });
+        }
       } else if (parsed.length > 0 && parsed[parsed.length - 1].explicitEnd === null) {
         // Blank timestamped line in LRC marks the exact end of the previous vocal line
         parsed[parsed.length - 1].explicitEnd = timestamp;
@@ -150,6 +229,17 @@ function parseLyricsPlusWordSync(lyricsData, expectedDurationSec, cleanTrackTitl
     return null;
   }
 
+  // Detect true duets: collect distinct solo singers (v1, v2, v3... ignoring v1000 "together")
+  const soloSingers = [];
+  for (let i = 0; i < lines.length; i++) {
+    const s = lines[i] && lines[i].element && lines[i].element.singer;
+    if (s && /^v[1-9]\d?$/.test(s) && !soloSingers.includes(s)) {
+      soloSingers.push(s);
+    }
+  }
+  const hasDuetVoices = soloSingers.length >= 2;
+  const primarySinger = hasDuetVoices ? soloSingers[0] : '';
+
   const parsed = [];
 
   for (let i = 0; i < lines.length; i++) {
@@ -160,51 +250,59 @@ function parseLyricsPlusWordSync(lyricsData, expectedDurationSec, cleanTrackTitl
     const nextStartSec = i < lines.length - 1 ? (lines[i + 1].time || 0) / 1000 : (expectedDurationSec || lineEndSec + 4);
 
     let words = [];
+    let bgWords = [];
 
     if (Array.isArray(rawLine.syllabus) && rawLine.syllabus.length > 0) {
-      let currentWordText = '';
-      let currentWordStart = null;
-      let currentWordEnd = null;
-
+      const mainSyls = [];
+      const bgSyls = [];
       for (let s = 0; s < rawLine.syllabus.length; s++) {
         const syl = rawLine.syllabus[s];
-        const sylStart = (syl.time || 0) / 1000;
-        const sylDur = (syl.duration || 0) / 1000;
-        const sylEnd = sylStart + sylDur;
-        const sylText = syl.text || '';
+        if (syl && syl.isBackground === true) bgSyls.push(syl);
+        else mainSyls.push(syl);
+      }
 
-        if (currentWordStart === null) {
-          currentWordStart = sylStart;
-        }
-        currentWordText += sylText;
-        currentWordEnd = sylEnd;
+      words = groupSyllablesIntoWords(mainSyls);
+      bgWords = groupSyllablesIntoWords(bgSyls);
 
-        const endsWithSpace = /\s+$/.test(sylText);
-        const isLastSyl = s === rawLine.syllabus.length - 1;
+      // If entire line was marked isBackground (no main words), render as main so it stays visible
+      if (words.length === 0 && bgWords.length > 0) {
+        words = bgWords;
+        bgWords = [];
+      }
 
-        if (endsWithSpace || isLastSyl) {
-          const trimmed = currentWordText.trim();
-          if (trimmed) {
-            words.push({
-              text: trimmed,
-              start: currentWordStart,
-              end: Math.max(currentWordStart + 0.08, currentWordEnd)
-            });
-          }
-          currentWordText = '';
-          currentWordStart = null;
-          currentWordEnd = null;
+      // Secondary Apple Music style detection: trailing parenthesized ad-lib after main lyrics (e.g. "Porque quieres más de mí (¡Bad!)")
+      if (bgWords.length === 0 && words.length >= 2) {
+        const parenSplit = splitTrailingParenAdlibWords(words);
+        if (parenSplit) {
+          words = parenSplit.mainWords;
+          bgWords = parenSplit.bgWords;
         }
       }
     }
 
     if (words.length > 0) {
+      const singerTag = (rawLine.element && rawLine.element.singer) || '';
+      const isOppositeVoice = Boolean(
+        hasDuetVoices &&
+        singerTag &&
+        /^v[1-9]\d?$/.test(singerTag) &&
+        singerTag !== primarySinger
+      );
+      const mainEnd = words[words.length - 1].end;
+      const effectiveEnd = Math.max(mainEnd, lineEndSec > lineStartSec ? lineEndSec : mainEnd);
+      const bgStart = bgWords.length > 0 ? bgWords[0].start : 0;
+      const bgEnd = bgWords.length > 0 ? bgWords[bgWords.length - 1].end : 0;
+
       parsed.push({
-        text: rawLine.text || words.map(w => w.text).join(' '),
+        text: words.map(w => w.text).join(' '),
         start: lineStartSec,
-        end: lineEndSec > lineStartSec ? lineEndSec : words[words.length - 1].end,
+        end: effectiveEnd,
         lineEnd: nextStartSec,
-        words: words,
+        words,
+        bgWords,
+        bgStart,
+        bgEnd,
+        isOppositeVoice,
         isRealWordSync: true
       });
     }

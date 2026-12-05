@@ -1008,28 +1008,29 @@ state.clockRate = 1.0;
 state.isNowPlayingOpen = false;
 let npFullyOpenTimer = null;
 
-function getLyricLineClass(idx, activeIdx) {
+function getLyricLineClass(idx, activeIdx, isOppositeVoice = false) {
+  const voiceCls = isOppositeVoice ? ' voice-opposite' : '';
   if (activeIdx < 0) {
-    if (idx === 0) return 'lyric-line distance-1';
-    if (idx === 1) return 'lyric-line distance-2';
-    if (idx === 2) return 'lyric-line distance-3';
-    if (idx === 3) return 'lyric-line distance-4';
-    if (idx === 4) return 'lyric-line distance-5';
-    if (idx <= 9) return 'lyric-line distance-far';
-    return 'lyric-line distance-far lyric-offscreen';
+    if (idx === 0) return `lyric-line distance-1${voiceCls}`;
+    if (idx === 1) return `lyric-line distance-2${voiceCls}`;
+    if (idx === 2) return `lyric-line distance-3${voiceCls}`;
+    if (idx === 3) return `lyric-line distance-4${voiceCls}`;
+    if (idx === 4) return `lyric-line distance-5${voiceCls}`;
+    if (idx <= 9) return `lyric-line distance-far${voiceCls}`;
+    return `lyric-line distance-far lyric-offscreen${voiceCls}`;
   }
   const diff = idx - activeIdx;
-  if (diff === 0) return 'lyric-line active';
-  if (diff === -1) return 'lyric-line distance-prev';
-  if (diff >= -3 && diff <= -2) return 'lyric-line distance-prev-far';
-  if (diff < -3) return 'lyric-line distance-prev-far lyric-offscreen';
-  if (diff === 1) return 'lyric-line distance-1';
-  if (diff === 2) return 'lyric-line distance-2';
-  if (diff === 3) return 'lyric-line distance-3';
-  if (diff === 4) return 'lyric-line distance-4';
-  if (diff === 5) return 'lyric-line distance-5';
-  if (diff <= 7) return 'lyric-line distance-far';
-  return 'lyric-line distance-far lyric-offscreen';
+  if (diff === 0) return `lyric-line active${voiceCls}`;
+  if (diff === -1) return `lyric-line distance-prev${voiceCls}`;
+  if (diff >= -3 && diff <= -2) return `lyric-line distance-prev-far${voiceCls}`;
+  if (diff < -3) return `lyric-line distance-prev-far lyric-offscreen${voiceCls}`;
+  if (diff === 1) return `lyric-line distance-1${voiceCls}`;
+  if (diff === 2) return `lyric-line distance-2${voiceCls}`;
+  if (diff === 3) return `lyric-line distance-3${voiceCls}`;
+  if (diff === 4) return `lyric-line distance-4${voiceCls}`;
+  if (diff === 5) return `lyric-line distance-5${voiceCls}`;
+  if (diff <= 7) return `lyric-line distance-far${voiceCls}`;
+  return `lyric-line distance-far lyric-offscreen${voiceCls}`;
 }
 
 const FAST_CONNECTOR_WORDS = new Set([
@@ -1070,6 +1071,13 @@ function cacheLyricLineOffsets() {
       for (let w = 0; w < words.length; w++) {
         const wWidth = words[w].el.offsetWidth;
         if (wWidth > 0) words[w].widthPx = wWidth;
+      }
+    }
+    const bgWords = cache[i].bgWords;
+    if (bgWords) {
+      for (let b = 0; b < bgWords.length; b++) {
+        const bWidth = bgWords[b].el.offsetWidth;
+        if (bWidth > 0) bgWords[b].widthPx = bWidth;
       }
     }
   }
@@ -1548,11 +1556,109 @@ function buildSustainedCharsHtml(wordText) {
   )).join('');
 }
 
+function buildLyricWordSpanHtml(wordText, wStart, wEnd, isLast, isSingleWordLine, isBg = false) {
+  const dur = Math.max(0.08, wEnd - wStart);
+  const cleanWord = (wordText || '').replace(/[^a-zA-ZáéíóúñüÁÉÍÓÚÑÜ']/g, '');
+  const lowerClean = cleanWord.replace(/'/g, '').toLowerCase();
+  const syllables = estimateWordSyllables(cleanWord);
+  const hasExclaim = /[¡!]/.test(wordText || '');
+  const isConnector = FAST_CONNECTOR_WORDS.has(lowerClean);
+  const isHeld = !isBg && (dur >= 0.48 || (isLast && dur >= 0.32));
+  const isSustained = !isBg && (dur >= 0.95 || (isLast && dur >= 0.85)) && cleanWord.length >= 4;
+  const isPunchy = cleanWord.length <= 3 && syllables <= 1.1;
+  const isFastSnap = !isHeld && !isSustained && dur <= 0.24;
+  const isBoom = !isBg && !isConnector && !isSustained && cleanWord.length >= 2 && (
+    (hasExclaim && dur <= 0.68) ||
+    ((isLast || isSingleWordLine) && dur >= 0.10 && dur <= 0.42 && syllables <= 2.3)
+  );
+  const waveStyle = isSustained ? ` style="--wave-dur:${Math.min(2.2, Math.max(0.85, dur * 0.95)).toFixed(2)}s"` : '';
+  const innerHtml = isSustained ? buildSustainedCharsHtml(wordText) : escapeHtml(wordText);
+  return `<span class="lyric-word pending" data-wstart="${wStart.toFixed(3)}" data-wend="${wEnd.toFixed(3)}" data-punchy="${isPunchy ? '1' : '0'}" data-fast="${isFastSnap ? '1' : '0'}" data-boom="${isBoom ? '1' : '0'}" data-exclaim="${hasExclaim ? '1' : '0'}" data-held="${isHeld ? '1' : '0'}" data-sustained="${isSustained ? '1' : '0'}" data-last="${isLast ? '1' : '0'}"${waveStyle}>${innerHtml}</span>`;
+}
+
+function buildPhoneticWordTimings(rawText, startSec, endSec) {
+  const words = (rawText || '').trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const lineDuration = Math.max(0.32, endSec - startSec);
+
+  const rawPauses = words.map((w, idx) => {
+    if (idx === words.length - 1) return 0;
+    if (/[.;:!?\u2026—-]$/.test(w)) return 0.16;
+    if (/[,]$/.test(w)) return 0.10;
+    return 0;
+  });
+  const totalRawPause = rawPauses.reduce((a, b) => a + b, 0);
+  const maxAllowedPause = lineDuration * 0.18;
+  const pauseScale = totalRawPause > maxAllowedPause ? (maxAllowedPause / totalRawPause) : 1;
+  const pauses = rawPauses.map(p => p * pauseScale);
+  const singingBudget = Math.max(0.25, lineDuration - pauses.reduce((a, b) => a + b, 0));
+
+  const weights = words.map((w, idx) => {
+    const cleanWord = w.replace(/[^a-zA-ZáéíóúñüÁÉÍÓÚÑÜ']/g, '');
+    const lowerClean = cleanWord.replace(/'/g, '').toLowerCase();
+    const syllables = estimateWordSyllables(cleanWord);
+    let weight = 0.60 + syllables * 0.85;
+    const isLastWord = idx === words.length - 1;
+    const hasPausePunct = /[,.;:!?\u2026~-]$/.test(w);
+    const hasRepeatedVowel = /([aeiouáéíóú])\1/i.test(cleanWord);
+
+    if (FAST_CONNECTOR_WORDS.has(lowerClean) && !isLastWord && !hasPausePunct) {
+      weight *= 0.68;
+    }
+    if (isLastWord) weight *= 1.18;
+    if (hasPausePunct) weight *= 1.15;
+    if (hasRepeatedVowel) weight *= 1.30;
+    return weight;
+  });
+
+  const totalWeight = weights.reduce((a, b) => a + b, 0) || 1;
+  let cursorSec = startSec;
+  return words.map((w, wIdx) => {
+    const dur = (weights[wIdx] / totalWeight) * singingBudget;
+    const wStart = cursorSec;
+    const wEnd = cursorSec + dur;
+    cursorSec = wEnd + pauses[wIdx];
+    return { text: w, start: wStart, end: wEnd };
+  });
+}
+
+function buildCachedWordEntry(wEl) {
+  const wStart = parseFloat(wEl.getAttribute('data-wstart')) || 0;
+  const wEnd = parseFloat(wEl.getAttribute('data-wend')) || (wStart + 0.4);
+  const isSustained = wEl.getAttribute('data-sustained') === '1';
+  return {
+    el: wEl,
+    text: wEl.textContent || '',
+    charHtml: isSustained ? wEl.innerHTML : '',
+    wStart,
+    wEnd,
+    wDur: Math.max(0.08, wEnd - wStart),
+    isPunchy: wEl.getAttribute('data-punchy') === '1',
+    isFastSnap: wEl.getAttribute('data-fast') === '1',
+    isBoom: wEl.getAttribute('data-boom') === '1',
+    hasExclaim: wEl.getAttribute('data-exclaim') === '1',
+    isHeld: wEl.getAttribute('data-held') === '1',
+    isSustained,
+    isLast: wEl.getAttribute('data-last') === '1',
+    widthPx: 0,
+    state: 'pending',
+    clipEl: null,
+    fillEl: null,
+    lastShiftPx: -1,
+    glintTimer: null,
+    boomTimer: null,
+    boomActiveUntil: 0,
+    sparkleEvaluated: false
+  };
+}
+
 function buildLyricsDOM(lyricsArray) {
   exitLyricsManualScroll({ skipSnapBack: true });
   applyLyricsScrollOffset(0);
   state.lyricsMaxScrollOffset = -1;
   clearActiveWordSparkles();
+  activeBgLineIndices.clear();
+  nextBoomAllowedAt = 0;
   const firstLineStart = (lyricsArray[0] && lyricsArray[0].start) || 0;
   const hasIntroInterlude = firstLineStart >= 4.0;
   const introHtml = hasIntroInterlude
@@ -1561,90 +1667,60 @@ function buildLyricsDOM(lyricsArray) {
 
   lyricsScrollTrack.innerHTML = introHtml + lyricsArray.map((line, lineIdx) => {
     let wordsHtml = '';
+    let bgHtml = '';
+    let resolvedBgStart = line.bgStart || 0;
+    let resolvedBgEnd = line.bgEnd || 0;
 
     if (Array.isArray(line.words) && line.words.length > 0) {
       // 100% REAL APPLE MUSIC TIMESTAMPS (Truth Source from LyricsPlus)
-      wordsHtml = line.words.map((wObj, wIdx) => {
-        const isLast = wIdx === line.words.length - 1;
-        const dur = Math.max(0.08, wObj.end - wObj.start);
-        const cleanWord = wObj.text.replace(/[^a-zA-ZáéíóúñüÁÉÍÓÚÑÜ']/g, '');
-        const syllables = estimateWordSyllables(cleanWord);
-        const isPunchy = cleanWord.length <= 3 && syllables <= 1.1;
-        const isHeld = dur >= 0.48 || (isLast && dur >= 0.32);
-        const isSustained = (dur >= 0.95 || (isLast && dur >= 0.85)) && cleanWord.length >= 4;
-        const waveStyle = isSustained ? ` style="--wave-dur:${Math.min(2.2, Math.max(0.85, dur * 0.95)).toFixed(2)}s"` : '';
-        const innerHtml = isSustained ? buildSustainedCharsHtml(wObj.text) : escapeHtml(wObj.text);
-        return `<span class="lyric-word pending" data-wstart="${wObj.start.toFixed(3)}" data-wend="${wObj.end.toFixed(3)}" data-punchy="${isPunchy ? '1' : '0'}" data-held="${isHeld ? '1' : '0'}" data-sustained="${isSustained ? '1' : '0'}" data-last="${isLast ? '1' : '0'}"${waveStyle}>${innerHtml}</span>`;
-      }).join('');
+      const isSingleWord = line.words.length === 1;
+      wordsHtml = line.words.map((wObj, wIdx) => (
+        buildLyricWordSpanHtml(wObj.text, wObj.start, wObj.end, wIdx === line.words.length - 1, isSingleWord, false)
+      )).join('');
+
+      if (Array.isArray(line.bgWords) && line.bgWords.length > 0) {
+        const bgInnerHtml = line.bgWords.map((wObj, wIdx) => (
+          buildLyricWordSpanHtml(wObj.text, wObj.start, wObj.end, wIdx === line.bgWords.length - 1, line.bgWords.length === 1, true)
+        )).join('');
+        resolvedBgStart = line.bgWords[0].start;
+        resolvedBgEnd = line.bgWords[line.bgWords.length - 1].end;
+        bgHtml = `<div class="lyric-bg-wrap" data-bgstart="${resolvedBgStart.toFixed(3)}" data-bgend="${resolvedBgEnd.toFixed(3)}"><div class="lyric-bg-inner">${bgInnerHtml}</div></div>`;
+      }
     } else {
       // FALLBACK TO REFINED ALGORITHMIC PHONETIC ENGINE (for LRCLIB plain line lyrics)
-      const words = line.text.trim().split(/\s+/);
-      const lineDuration = Math.max(0.40, (line.end || line.start + 3.6) - line.start);
+      const lineEndTarget = line.end || (line.start + 3.6);
+      const hasBgText = Boolean(line.bgText && line.bgText.trim());
+      const mainEndTarget = hasBgText
+        ? (line.start + Math.max(0.35, (lineEndTarget - line.start) * 0.72))
+        : lineEndTarget;
 
-      // 1. Detect intra-line breath pauses after punctuation
-      const rawPauses = words.map((w, idx) => {
-        if (idx === words.length - 1) return 0;
-        if (/[.;:!?\u2026—-]$/.test(w)) return 0.16;
-        if (/[,]$/.test(w)) return 0.10;
-        return 0;
-      });
-      const totalRawPause = rawPauses.reduce((a, b) => a + b, 0);
-      const maxAllowedPause = lineDuration * 0.18;
-      const pauseScale = totalRawPause > maxAllowedPause ? (maxAllowedPause / totalRawPause) : 1;
-      const pauses = rawPauses.map(p => p * pauseScale);
-      const singingBudget = Math.max(0.3, lineDuration - pauses.reduce((a, b) => a + b, 0));
+      const mainTimed = buildPhoneticWordTimings(line.text, line.start, mainEndTarget);
+      wordsHtml = mainTimed.map((wObj, wIdx) => (
+        buildLyricWordSpanHtml(wObj.text, wObj.start, wObj.end, wIdx === mainTimed.length - 1, mainTimed.length === 1, false)
+      )).join('');
 
-      // 2. Weight each word's singing duration by syllables & phonetic articulation
-      const weights = words.map((w, idx) => {
-        const cleanWord = w.replace(/[^a-zA-ZáéíóúñüÁÉÍÓÚÑÜ']/g, '');
-        const lowerClean = cleanWord.replace(/'/g, '').toLowerCase();
-        const syllables = estimateWordSyllables(cleanWord);
-        
-        // Base articulation budget + duration per vowel syllable
-        let weight = 0.60 + syllables * 0.85;
-
-        const isLastWord = idx === words.length - 1;
-        const hasPausePunct = /[,.;:!?\u2026~-]$/.test(w);
-        const hasRepeatedVowel = /([aeiouáéíóú])\1/i.test(cleanWord);
-
-        // Fast functional connectors (articles, short pronouns, prepositions)
-        if (FAST_CONNECTOR_WORDS.has(lowerClean) && !isLastWord && !hasPausePunct) {
-          weight *= 0.68;
+      if (hasBgText) {
+        const bgStartEst = Math.max(line.start + 0.25, mainEndTarget - 0.10);
+        const bgEndEst = Math.max(bgStartEst + 0.35, lineEndTarget);
+        const bgTimed = buildPhoneticWordTimings(line.bgText, bgStartEst, bgEndEst);
+        if (bgTimed.length > 0) {
+          const bgInnerHtml = bgTimed.map((wObj, wIdx) => (
+            buildLyricWordSpanHtml(wObj.text, wObj.start, wObj.end, wIdx === bgTimed.length - 1, bgTimed.length === 1, true)
+          )).join('');
+          resolvedBgStart = bgTimed[0].start;
+          resolvedBgEnd = bgTimed[bgTimed.length - 1].end;
+          bgHtml = `<div class="lyric-bg-wrap" data-bgstart="${resolvedBgStart.toFixed(3)}" data-bgend="${resolvedBgEnd.toFixed(3)}"><div class="lyric-bg-inner">${bgInnerHtml}</div></div>`;
         }
-        // Gentle balanced phrase-ending sustain (1.18x instead of 1.58x so earlier words aren't squished)
-        if (isLastWord) weight *= 1.18;
-        if (hasPausePunct) weight *= 1.15;
-        if (hasRepeatedVowel) weight *= 1.30;
-        return weight;
-      });
-
-      const totalWeight = weights.reduce((a, b) => a + b, 0) || 1;
-      let cursorSec = line.start;
-
-      wordsHtml = words.map((w, wIdx) => {
-        const dur = (weights[wIdx] / totalWeight) * singingBudget;
-        const wStart = cursorSec;
-        const wEnd = cursorSec + dur;
-        cursorSec = wEnd + pauses[wIdx];
-        const isLast = wIdx === words.length - 1;
-        const cleanWord = w.replace(/[^a-zA-ZáéíóúñüÁÉÍÓÚÑÜ']/g, '');
-        const syllables = estimateWordSyllables(cleanWord);
-        const isPunchy = cleanWord.length <= 3 && syllables <= 1.1;
-        const isHeld = dur >= 0.48 || (isLast && dur >= 0.32);
-        const isSustained = (dur >= 0.95 || (isLast && dur >= 0.85)) && cleanWord.length >= 4;
-        const waveStyle = isSustained ? ` style="--wave-dur:${Math.min(2.2, Math.max(0.85, dur * 0.95)).toFixed(2)}s"` : '';
-        const innerHtml = isSustained ? buildSustainedCharsHtml(w) : escapeHtml(w);
-        return `<span class="lyric-word pending" data-wstart="${wStart.toFixed(3)}" data-wend="${wEnd.toFixed(3)}" data-punchy="${isPunchy ? '1' : '0'}" data-held="${isHeld ? '1' : '0'}" data-sustained="${isSustained ? '1' : '0'}" data-last="${isLast ? '1' : '0'}"${waveStyle}>${innerHtml}</span>`;
-      }).join('');
+      }
     }
 
-    const gapAfter = (line.lineEnd || line.end) - line.end;
+    const gapAfter = (line.lineEnd || line.end) - Math.max(line.end || 0, resolvedBgEnd || 0);
     const interludeAfterHtml = gapAfter >= 4.2
-      ? `<div class="amll-interlude-dots" data-istart="${(line.end + 0.15).toFixed(2)}" data-iend="${(line.lineEnd - 0.15).toFixed(2)}"><span class="amll-interlude-dot"></span><span class="amll-interlude-dot"></span><span class="amll-interlude-dot"></span></div>`
+      ? `<div class="amll-interlude-dots" data-istart="${(Math.max(line.end || 0, resolvedBgEnd || 0) + 0.15).toFixed(2)}" data-iend="${(line.lineEnd - 0.15).toFixed(2)}"><span class="amll-interlude-dot"></span><span class="amll-interlude-dot"></span><span class="amll-interlude-dot"></span></div>`
       : '';
 
-    const initialCls = getLyricLineClass(lineIdx, -1);
-    return `<div class="${initialCls}" data-line-idx="${lineIdx}" data-start="${line.start}" data-end="${line.end}">${wordsHtml}</div>${interludeAfterHtml}`;
+    const initialCls = getLyricLineClass(lineIdx, -1, Boolean(line.isOppositeVoice));
+    return `<div class="${initialCls}" data-line-idx="${lineIdx}" data-start="${line.start}" data-end="${line.end}"><div class="lyric-main-row">${wordsHtml}</div>${bgHtml}</div>${interludeAfterHtml}`;
   }).join('');
 
   lyricsScrollTrack.classList.toggle('mode-line', state.wordByWordLyrics === false);
@@ -1670,38 +1746,28 @@ function buildLyricsDOM(lyricsArray) {
 
   state.lyricDOMCache = lineEls.map((lineEl, idx) => {
     const lineData = lyricsArray[idx] || {};
-    const wordEls = Array.from(lineEl.querySelectorAll('.lyric-word'));
-    const initialCls = getLyricLineClass(idx, -1);
+    const mainRowEl = lineEl.querySelector('.lyric-main-row');
+    const wordEls = mainRowEl ? Array.from(mainRowEl.querySelectorAll('.lyric-word')) : Array.from(lineEl.querySelectorAll('.lyric-word'));
+    const bgWrapEl = lineEl.querySelector('.lyric-bg-wrap');
+    const bgWordEls = bgWrapEl ? Array.from(bgWrapEl.querySelectorAll('.lyric-word')) : [];
+    const bgStart = bgWrapEl ? (parseFloat(bgWrapEl.getAttribute('data-bgstart')) || 0) : 0;
+    const bgEnd = bgWrapEl ? (parseFloat(bgWrapEl.getAttribute('data-bgend')) || 0) : 0;
+    const isOppositeVoice = Boolean(lineData.isOppositeVoice);
+    const initialCls = getLyricLineClass(idx, -1, isOppositeVoice);
     return {
       el: lineEl,
       lastClass: initialCls,
+      isOppositeVoice,
       targetOffset: 0,
       start: lineData.start || 0,
       end: lineData.end || ((lineData.start || 0) + 4),
       lineEnd: lineData.lineEnd || lineData.end || ((lineData.start || 0) + 5),
-      words: wordEls.map(wEl => {
-        const wStart = parseFloat(wEl.getAttribute('data-wstart')) || 0;
-        const wEnd = parseFloat(wEl.getAttribute('data-wend')) || (wStart + 0.4);
-        const isSustained = wEl.getAttribute('data-sustained') === '1';
-        return {
-          el: wEl,
-          text: wEl.textContent || '',
-          charHtml: isSustained ? wEl.innerHTML : '',
-          wStart,
-          wEnd,
-          wDur: Math.max(0.08, wEnd - wStart),
-          isPunchy: wEl.getAttribute('data-punchy') === '1',
-          isHeld: wEl.getAttribute('data-held') === '1',
-          isSustained,
-          isLast: wEl.getAttribute('data-last') === '1',
-          widthPx: 0,
-          state: 'pending',
-          clipEl: null,
-          fillEl: null,
-          lastShiftPx: -1,
-          glintTimer: null
-        };
-      }),
+      words: wordEls.map(buildCachedWordEntry),
+      bgWrapEl,
+      bgWords: bgWordEls.map(buildCachedWordEntry),
+      bgStart,
+      bgEnd,
+      bgOpen: false,
       cascadeTimer: null
     };
   });
@@ -1725,19 +1791,21 @@ function formatTime(sec) {
 const LYRIC_SYNC_LEAD_SEC = 0.04;
 const LYRIC_WIPE_FEATHER_PX = 14;
 const wordWipePool = [];
-const MAX_WORD_WIPE_POOL = 8;
+const MAX_WORD_WIPE_POOL = 12;
 
-// Pooled Stardust 4-Point Glint FX (GPU-composited, zero layout reads)
+// Pooled Stardust 4-Point Glint FX (GPU-composited, detached into #lyricsScrollTrack so line transitions NEVER cut or blur them)
 const wordSparklePool = [];
 const activeWordSparkles = new Set();
+const activeBgLineIndices = new Set();
 const MAX_WORD_SPARKLE_POOL = 12;
 const SPARKLE_STAR_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.2L14.4 9.6L22.8 12L14.4 14.4L12 22.8L9.6 14.4L1.2 12L9.6 9.6Z"/></svg>';
 const SPARKLE_PRESETS = [
-  { sl: '90%', st: '6%',  sx: '10px',  sy: '-20px', sr: '42deg',  sz: '13px', ss: '1.08', dur: '780ms', del: '0ms' },
-  { sl: '64%', st: '-6%', sx: '-7px',  sy: '-24px', sr: '-36deg', sz: '9.5px', ss: '0.96', dur: '840ms', del: '95ms' },
-  { sl: '97%', st: '34%', sx: '15px',  sy: '-13px', sr: '54deg',  sz: '8.5px', ss: '0.92', dur: '720ms', del: '175ms' }
+  { px: 0.88, py: 0.10, sx: '10px',  sy: '-20px', sr: '42deg',  sz: '13px', ss: '1.08', dur: '780ms', del: '0ms' },
+  { px: 0.58, py: -0.04, sx: '-7px', sy: '-24px', sr: '-36deg', sz: '9.5px', ss: '0.96', dur: '840ms', del: '95ms' },
+  { px: 0.96, py: 0.36, sx: '15px',  sy: '-13px', sr: '54deg',  sz: '8.5px', ss: '0.92', dur: '720ms', del: '175ms' }
 ];
 let nextSparkleAllowedAt = 0;
+let nextBoomAllowedAt = 0;
 
 function recycleWordSparkle(entry) {
   if (!entry) return;
@@ -1765,29 +1833,37 @@ function shouldEarnWordSparkle(wObj, activeLine) {
   const now = Date.now();
   if (now < nextSparkleAllowedAt) return false;
 
-  const isBigHold = wObj.wDur >= 1.55;
+  const isBigHold = wObj.wDur >= 1.45;
   const lineBreathGap = activeLine ? Math.max(0, (activeLine.lineEnd || activeLine.end) - activeLine.end) : 0;
-  const isDramaticPhraseEnd = wObj.isLast && wObj.wDur >= 0.98 && lineBreathGap >= 0.45;
-  const isLongSustained = wObj.isSustained && wObj.wDur >= 1.18;
+  const isDramaticPhraseEnd = wObj.isLast && wObj.wDur >= 0.92 && lineBreathGap >= 0.35;
+  const isLongSustained = wObj.isSustained && wObj.wDur >= 1.05;
 
   if (!isBigHold && !isDramaticPhraseEnd && !isLongSustained) return false;
 
-  // Keep it rare & surprising: huge holds always earn it, medium holds ~45% of the time
-  if (!isBigHold && Math.random() > 0.45) {
-    // Short snooze so it doesn't immediately re-roll on the very next word
-    nextSparkleAllowedAt = now + 2200;
+  // Keep it rare & surprising: huge holds always earn it, medium holds ~55% of the time
+  if (!isBigHold && Math.random() > 0.55) {
+    nextSparkleAllowedAt = now + 2000;
     return false;
   }
 
-  // Earned! Set an organic 6.5s–10.5s cooldown so stars feel special, never spammed
-  nextSparkleAllowedAt = now + 6500 + Math.random() * 4000;
+  // Earned! Organic 6.0s–9.5s cooldown so stars feel special, never spammed
+  nextSparkleAllowedAt = now + 6000 + Math.random() * 3500;
   return true;
 }
 
 function spawnWordStardust(wObj) {
-  if (!wObj || !wObj.el || typeof document === 'undefined') return;
+  if (!wObj || !wObj.el || typeof document === 'undefined' || !lyricsScrollTrack) return;
 
-  const count = wObj.wDur >= 1.55 ? 3 : 2;
+  // Compute exact coordinates in #lyricsScrollTrack once (only every 6–9s) so stars stay sharp & unclipped even if line transitions!
+  const vpScale = window._echoViewportScale || 1;
+  const trackRect = lyricsScrollTrack.getBoundingClientRect();
+  const wordRect = wObj.el.getBoundingClientRect();
+  const baseLeft = (wordRect.left - trackRect.left) / vpScale;
+  const baseTop = (wordRect.top - trackRect.top) / vpScale;
+  const wordW = Math.max(20, wordRect.width / vpScale);
+  const wordH = Math.max(20, wordRect.height / vpScale);
+
+  const count = wObj.wDur >= 1.45 ? 3 : 2;
   const jitter = (Math.random() - 0.5) * 6;
   for (let i = 0; i < count; i++) {
     const preset = SPARKLE_PRESETS[i];
@@ -1798,8 +1874,10 @@ function spawnWordStardust(wObj) {
       spEl.setAttribute('aria-hidden', 'true');
       spEl.innerHTML = SPARKLE_STAR_SVG;
     }
-    spEl.style.setProperty('--sl', preset.sl);
-    spEl.style.setProperty('--st', preset.st);
+    const leftPx = baseLeft + wordW * preset.px;
+    const topPx = baseTop + wordH * preset.py;
+    spEl.style.setProperty('--sl', `${leftPx.toFixed(1)}px`);
+    spEl.style.setProperty('--st', `${topPx.toFixed(1)}px`);
     spEl.style.setProperty('--sx', `${(parseFloat(preset.sx) + jitter).toFixed(1)}px`);
     spEl.style.setProperty('--sy', preset.sy);
     spEl.style.setProperty('--sr', preset.sr);
@@ -1808,10 +1886,10 @@ function spawnWordStardust(wObj) {
     spEl.style.setProperty('--sdur', preset.dur);
     spEl.style.setProperty('--sdel', preset.del);
 
-    wObj.el.appendChild(spEl);
+    lyricsScrollTrack.appendChild(spEl);
     const entry = { el: spEl, timer: null };
     activeWordSparkles.add(entry);
-    entry.timer = setTimeout(() => recycleWordSparkle(entry), 1060);
+    entry.timer = setTimeout(() => recycleWordSparkle(entry), 1080);
   }
 }
 
@@ -1826,7 +1904,7 @@ function triggerWordCompletionGlint(wObj, activeLine) {
   wObj.glintTimer = setTimeout(() => {
     wObj.glintTimer = null;
     if (wObj.el) wObj.el.classList.remove('glint-pop');
-  }, 660);
+  }, 720);
   spawnWordStardust(wObj);
 }
 
@@ -1840,6 +1918,124 @@ function clearWordWipeOverlay(wObj) {
   wObj.lastShiftPx = -1;
   if (wordWipePool.length < MAX_WORD_WIPE_POOL) {
     wordWipePool.push({ clipEl, fillEl });
+  }
+}
+
+function resetWordListState(words, preserveGlint = false) {
+  if (!words) return;
+  for (let w = 0; w < words.length; w++) {
+    const wObj = words[w];
+    if (!preserveGlint && wObj.glintTimer) {
+      clearTimeout(wObj.glintTimer);
+      wObj.glintTimer = null;
+    }
+    if (wObj.boomTimer) {
+      clearTimeout(wObj.boomTimer);
+      wObj.boomTimer = null;
+    }
+    wObj.boomActiveUntil = 0;
+    wObj.sparkleEvaluated = false;
+    if (wObj.state !== 'pending' || wObj.clipEl) {
+      clearWordWipeOverlay(wObj);
+      wObj.state = 'pending';
+      wObj.el.className = (preserveGlint && wObj.glintTimer) ? 'lyric-word pending glint-pop' : 'lyric-word pending';
+    }
+  }
+}
+
+function updateWordListWipe(words, lyricTime, lineItem, forceScroll, isBg = false) {
+  if (!words || words.length === 0) return;
+  const nowMs = Date.now();
+  for (let i = 0; i < words.length; i++) {
+    const wObj = words[i];
+    if (lyricTime >= wObj.wEnd) {
+      if (wObj.state !== 'sung') {
+        const wasSinging = wObj.state === 'singing';
+        clearWordWipeOverlay(wObj);
+        wObj.state = 'sung';
+        const keepBoom = !forceScroll && wObj.boomActiveUntil > nowMs;
+        const keepGlint = Boolean(wObj.glintTimer);
+        let cls = wObj.isLast ? 'lyric-word sung last-word-hold' : 'lyric-word sung';
+        if (keepBoom) cls += ' boom-hit';
+        if (keepGlint) cls += ' glint-pop';
+        wObj.el.className = cls;
+        if (!isBg && wasSinging && !forceScroll && !wObj.sparkleEvaluated) {
+          wObj.sparkleEvaluated = true;
+          triggerWordCompletionGlint(wObj, lineItem);
+        }
+      }
+    } else if (lyricTime >= wObj.wStart) {
+      // Real Human Vocal Curve (Attack-Sustain):
+      // Smooth subpixel sweep across the word duration without abrupt jumps
+      const rawProg = Math.min(1, Math.max(0, (lyricTime - wObj.wStart) / wObj.wDur));
+      const attackThreshold = wObj.isBoom ? 0.70 : (wObj.isPunchy ? 0.78 : 0.90);
+      const normProg = rawProg < attackThreshold ? (rawProg / attackThreshold) : 1.0;
+      const wipeProg = 1 - Math.pow(1 - normProg, 1.25);
+
+      if (!wObj.widthPx) {
+        wObj.widthPx = wObj.el.offsetWidth || 60;
+      }
+      const totalW = wObj.widthPx + LYRIC_WIPE_FEATHER_PX;
+      const shiftPx = Math.max(0, (1 - wipeProg) * totalW);
+
+      if (wObj.state !== 'singing') {
+        wObj.state = 'singing';
+        let singingCls = 'lyric-word singing';
+        if (wObj.isSustained) {
+          singingCls = 'lyric-word singing held sustained';
+        } else if (wObj.isHeld) {
+          singingCls = 'lyric-word singing held';
+        } else if (!isBg && wObj.isBoom && !forceScroll && (wObj.hasExclaim || nowMs >= nextBoomAllowedAt)) {
+          nextBoomAllowedAt = nowMs + 1800;
+          wObj.boomActiveUntil = nowMs + 360;
+          if (wObj.boomTimer) clearTimeout(wObj.boomTimer);
+          wObj.boomTimer = setTimeout(() => {
+            wObj.boomTimer = null;
+            wObj.boomActiveUntil = 0;
+            if (wObj.el) wObj.el.classList.remove('boom-hit');
+          }, 360);
+          singingCls = 'lyric-word singing boom-hit';
+        } else if (wObj.isFastSnap) {
+          singingCls = 'lyric-word singing fast';
+        } else if (wObj.isPunchy) {
+          singingCls = 'lyric-word singing punchy';
+        }
+        wObj.el.className = singingCls;
+        ensureWordWipeOverlay(wObj, shiftPx);
+        wObj.lastShiftPx = shiftPx;
+      } else if (Math.abs(shiftPx - wObj.lastShiftPx) >= 0.08) {
+        wObj.lastShiftPx = shiftPx;
+        const s = shiftPx <= 0.01 ? '0' : shiftPx.toFixed(2);
+        wObj.clipEl.style.transform = `translate3d(${s === '0' ? '0px' : `-${s}px`}, 0, 0)`;
+        wObj.fillEl.style.transform = `translate3d(${s}px, 0, 0)`;
+      }
+
+      // Mid-note Stardust Trigger: launch sparkles at vocal climax (~45%-56%) while line is still active!
+      if (!isBg && !forceScroll && !wObj.sparkleEvaluated && (wObj.isSustained || wObj.wDur >= 1.05)) {
+        const lineBreathGap = lineItem ? Math.max(0, (lineItem.lineEnd || lineItem.end) - lineItem.end) : 0;
+        const triggerProg = (wObj.isLast && lineBreathGap < 0.30) ? 0.44 : 0.56;
+        if (rawProg >= triggerProg) {
+          wObj.sparkleEvaluated = true;
+          triggerWordCompletionGlint(wObj, lineItem);
+        }
+      }
+    } else {
+      if (wObj.state !== 'pending' || wObj.clipEl || wObj.sparkleEvaluated) {
+        if (wObj.glintTimer) {
+          clearTimeout(wObj.glintTimer);
+          wObj.glintTimer = null;
+        }
+        if (wObj.boomTimer) {
+          clearTimeout(wObj.boomTimer);
+          wObj.boomTimer = null;
+        }
+        wObj.boomActiveUntil = 0;
+        wObj.sparkleEvaluated = false;
+        clearWordWipeOverlay(wObj);
+        wObj.state = 'pending';
+        wObj.el.className = 'lyric-word pending';
+      }
+    }
   }
 }
 
@@ -1992,18 +2188,29 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
 
   if (lineChanged) {
     if (prevActiveIdx >= 0 && cache[prevActiveIdx]) {
-      const oldWords = cache[prevActiveIdx].words;
-      for (let w = 0; w < oldWords.length; w++) {
-        if (oldWords[w].glintTimer) {
-          clearTimeout(oldWords[w].glintTimer);
-          oldWords[w].glintTimer = null;
-        }
-        if (oldWords[w].state !== 'pending' || oldWords[w].clipEl) {
-          clearWordWipeOverlay(oldWords[w]);
-          oldWords[w].state = 'pending';
-          oldWords[w].el.className = 'lyric-word pending';
-        }
+      const prevLine = cache[prevActiveIdx];
+      // Preserve in-flight glints during smooth forward line advance so sparkles/bloom never cut abruptly
+      const isNaturalAdvance = !forceScroll && newActiveIdx === prevActiveIdx + 1;
+      resetWordListState(prevLine.words, isNaturalAdvance);
+      // If prevLine has NO overlapping background vocal still singing, fold & reset it immediately
+      const hasOverlappingBg = isNaturalAdvance && prevLine.bgWrapEl && prevLine.bgWords.length > 0 && lyricTime <= (prevLine.bgEnd + 0.35);
+      if (!hasOverlappingBg && prevLine.bgWrapEl) {
+        prevLine.bgOpen = false;
+        prevLine.bgWrapEl.classList.remove('is-open');
+        resetWordListState(prevLine.bgWords, false);
+        activeBgLineIndices.delete(prevActiveIdx);
       }
+    }
+
+    if (forceScroll && activeBgLineIndices.size > 0) {
+      Array.from(activeBgLineIndices).forEach(bIdx => {
+        if (bIdx !== newActiveIdx && cache[bIdx] && cache[bIdx].bgWrapEl) {
+          cache[bIdx].bgOpen = false;
+          cache[bIdx].bgWrapEl.classList.remove('is-open');
+          resetWordListState(cache[bIdx].bgWords, false);
+          activeBgLineIndices.delete(bIdx);
+        }
+      });
     }
 
     const useWindowedUpdate = !forceScroll && prevActiveIdx >= 0 && newActiveIdx >= 0 && Math.abs(newActiveIdx - prevActiveIdx) <= 4;
@@ -2013,7 +2220,7 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
 
     for (let idx = startIdx; idx <= endIdx; idx++) {
       const item = cache[idx];
-      const nextCls = getLyricLineClass(idx, newActiveIdx);
+      const nextCls = getLyricLineClass(idx, newActiveIdx, item.isOppositeVoice);
       if (item.lastClass !== nextCls) {
         item.lastClass = nextCls;
         item.el.className = nextCls;
@@ -2045,64 +2252,43 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
       }
     }
   } else if (activeLine && isWordByWord) {
-    const words = activeLine.words;
-    for (let i = 0; i < words.length; i++) {
-      const wObj = words[i];
-      if (lyricTime >= wObj.wEnd) {
-        if (wObj.state !== 'sung') {
-          const wasSinging = wObj.state === 'singing';
-          clearWordWipeOverlay(wObj);
-          wObj.state = 'sung';
-          wObj.el.className = wObj.isLast ? 'lyric-word sung last-word-hold' : 'lyric-word sung';
-          if (wasSinging && !forceScroll) {
-            triggerWordCompletionGlint(wObj, activeLine);
-          }
-        }
-      } else if (lyricTime >= wObj.wStart) {
-        // Real Human Vocal Curve (Attack-Sustain):
-        // Smooth subpixel sweep across the word duration without abrupt jumps
-        const rawProg = Math.min(1, Math.max(0, (lyricTime - wObj.wStart) / wObj.wDur));
-        const attackThreshold = wObj.isPunchy ? 0.78 : 0.90;
-        const normProg = rawProg < attackThreshold ? (rawProg / attackThreshold) : 1.0;
-        const wipeProg = 1 - Math.pow(1 - normProg, 1.25);
+    updateWordListWipe(activeLine.words, lyricTime, activeLine, forceScroll, false);
+  }
 
-        if (!wObj.widthPx) {
-          wObj.widthPx = wObj.el.offsetWidth || 60;
-        }
-        const totalW = wObj.widthPx + LYRIC_WIPE_FEATHER_PX;
-        const shiftPx = Math.max(0, (1 - wipeProg) * totalW);
+  // Dynamic Apple Music Background Vocals (active line + overlapping previous line!)
+  if (activeLine && activeLine.bgWrapEl && activeLine.bgWords.length > 0) {
+    activeBgLineIndices.add(newActiveIdx);
+  }
+  if (activeBgLineIndices.size > 0) {
+    Array.from(activeBgLineIndices).forEach(bIdx => {
+      const bItem = cache[bIdx];
+      if (!bItem || !bItem.bgWrapEl || bItem.bgWords.length === 0) {
+        activeBgLineIndices.delete(bIdx);
+        return;
+      }
+      const inWindow = (lyricTime >= (bItem.bgStart - 0.28)) && (lyricTime <= (bItem.bgEnd + 0.38));
+      const isStillRelevant = (bIdx === newActiveIdx) || (bIdx === newActiveIdx - 1 && lyricTime <= (bItem.bgEnd + 0.38));
+      const shouldOpen = inWindow && isStillRelevant;
 
-        if (wObj.state !== 'singing') {
-          wObj.state = 'singing';
-          if (wObj.isSustained) {
-            wObj.el.className = 'lyric-word singing held sustained';
-          } else if (wObj.isHeld) {
-            wObj.el.className = 'lyric-word singing held';
-          } else if (wObj.isPunchy) {
-            wObj.el.className = 'lyric-word singing punchy';
-          } else {
-            wObj.el.className = 'lyric-word singing';
-          }
-          ensureWordWipeOverlay(wObj, shiftPx);
-          wObj.lastShiftPx = shiftPx;
-        } else if (Math.abs(shiftPx - wObj.lastShiftPx) >= 0.08) {
-          wObj.lastShiftPx = shiftPx;
-          const s = shiftPx <= 0.01 ? '0' : shiftPx.toFixed(2);
-          wObj.clipEl.style.transform = `translate3d(${s === '0' ? '0px' : `-${s}px`}, 0, 0)`;
-          wObj.fillEl.style.transform = `translate3d(${s}px, 0, 0)`;
-        }
-      } else {
-        if (wObj.state !== 'pending' || wObj.clipEl) {
-          if (wObj.glintTimer) {
-            clearTimeout(wObj.glintTimer);
-            wObj.glintTimer = null;
-          }
-          clearWordWipeOverlay(wObj);
-          wObj.state = 'pending';
-          wObj.el.className = 'lyric-word pending';
+      if (shouldOpen !== bItem.bgOpen) {
+        bItem.bgOpen = shouldOpen;
+        bItem.bgWrapEl.classList.toggle('is-open', shouldOpen);
+        if (!shouldOpen) {
+          resetWordListState(bItem.bgWords, false);
+          if (bIdx !== newActiveIdx) activeBgLineIndices.delete(bIdx);
         }
       }
-    }
+
+      if (shouldOpen) {
+        if (isWordByWord) {
+          updateWordListWipe(bItem.bgWords, lyricTime, bItem, forceScroll, true);
+        } else {
+          for (let j = 0; j < bItem.bgWords.length; j++) {
+            if (bItem.bgWords[j].clipEl) clearWordWipeOverlay(bItem.bgWords[j]);
+          }
+        }
+      }
+    });
   }
 
   if (lineChanged) {

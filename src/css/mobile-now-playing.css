@@ -656,6 +656,15 @@ body.layout-mobile .lyric-line {
     opacity 0.32s ease;
 }
 
+body.layout-mobile .lyric-line.voice-opposite {
+  text-align: right;
+  transform-origin: 100% 50%;
+}
+
+body.layout-mobile .lyric-bg-inner {
+  font-size: 19px;
+}
+
 /* Promote ONLY the visible lines to isolated GPU texture layers so Skia caches each line's
    Gaussian blur bitmap ONCE per verse instead of re-blurring on every karaoke/scroll frame! */
 body.layout-mobile .lyric-line.distance-prev,
