@@ -17,6 +17,8 @@ const PerfProfiler = (() => {
   let longFrames33 = 0;
   let totalFrames = 0;
   let lastRenderAt = 0;
+  let cachedLiveResources = null;
+  let lastResourceInspectAt = 0;
   let activeTab = 'logs'; // 'logs' | 'perf'
   let benchmarkRunning = false;
   let lastReport = null;
@@ -206,7 +208,12 @@ const PerfProfiler = (() => {
     if (!metricsEl) return;
 
     const st = computeStats(frameSamples, jsSamples);
-    const res = inspectVisibleResources();
+    const nowTs = performance.now();
+    if (!cachedLiveResources || (nowTs - lastResourceInspectAt >= 2000)) {
+      cachedLiveResources = inspectVisibleResources();
+      lastResourceInspectAt = nowTs;
+    }
+    const res = cachedLiveResources;
     const color = fpsColor(st.fps);
     const jsPct = st.avgFrameMs > 0 ? Math.min(100, Math.round((st.avgJsMs / st.avgFrameMs) * 100)) : 0;
     const gpuPct = Math.max(0, 100 - jsPct);
@@ -244,8 +251,8 @@ const PerfProfiler = (() => {
       const j = [];
       let prev = performance.now();
       const start = prev;
-      // Discard first 180ms settle frames after style toggle
-      const warmupEnd = start + 180;
+      // Discard first 360ms settle frames after style toggle
+      const warmupEnd = start + 360;
 
       function step(now) {
         const dt = now - prev;
@@ -375,7 +382,12 @@ const PerfProfiler = (() => {
 
   function formatReportText() {
     const st = computeStats(frameSamples, jsSamples);
-    const res = inspectVisibleResources();
+    const nowTs = performance.now();
+    if (!cachedLiveResources || (nowTs - lastResourceInspectAt >= 2000)) {
+      cachedLiveResources = inspectVisibleResources();
+      lastResourceInspectAt = nowTs;
+    }
+    const res = cachedLiveResources;
     const lines = [
       '=== EchoPotify Performance Report ===',
       `Screen: ${res.activeScreen} | Viewport: ${res.viewport} | Scale: ${res.scale}x | DPR: ${res.dpr}`,

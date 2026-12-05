@@ -192,6 +192,14 @@ body.np-fully-open .ambient-bg {
   pointer-events: none !important;
 }
 
+body.hw-tier-low.np-fully-open .views-wrapper,
+body.hw-tier-low.np-fully-open .mini-player-v1,
+body.hw-tier-low.np-fully-open .bottom-dock,
+body.hw-tier-low.np-fully-open .mobile-detail-fab,
+body.hw-tier-low.np-fully-open .ambient-bg {
+  content-visibility: hidden !important;
+}
+
 body.np-fully-open .now-playing-overlay {
   will-change: auto;
 }
@@ -1607,12 +1615,23 @@ body.hw-tier-low .lyric-line.active .lyric-word.singing.sustained .lw-char {
 }
 
 body.hw-tier-low .lyric-line.active .lyric-word {
-  transition: transform 0.24s cubic-bezier(0.22, 1.18, 0.36, 1),
-              color 0.20s ease-out;
+  color: #ffffff;
+  transition: opacity 0.20s ease-out,
+              transform 0.24s cubic-bezier(0.22, 1.18, 0.36, 1);
+}
+
+body.hw-tier-low .lyric-line.active .lyric-word.pending {
+  color: #ffffff;
+  opacity: 0.34;
+}
+
+body.hw-tier-low .lyric-line.active .lyric-word.singing,
+body.hw-tier-low .lyric-line.active .lyric-word.sung {
+  color: #ffffff;
+  opacity: 1;
 }
 
 body.hw-tier-low .lyric-line.active .lyric-word.singing {
-  color: #ffffff;
   transform: translate3d(0, -3px, 0) scale(1.02);
 }
 

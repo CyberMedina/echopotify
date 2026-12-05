@@ -444,9 +444,27 @@ body.hw-tier-low {
 
 body.hw-tier-low .debug-log-panel,
 body.hw-tier-low .devices-backdrop.open,
-body.hw-tier-low .editorial-sheet-backdrop {
+body.hw-tier-low .editorial-sheet-backdrop,
+body.hw-tier-low .np-dock-controls,
+body.hw-tier-low .np-translate-fab,
+body.hw-tier-low .np-circle-btn {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+}
+
+body.hw-tier-low:not(.layout-mobile) .np-dock-controls,
+body.hw-tier-low:not(.layout-mobile) .np-translate-fab {
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.20) 0%, rgba(18, 22, 30, 0.48) 100%) !important;
+}
+
+body.hw-tier-low .np-circle-btn {
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.22) 0%, rgba(18, 22, 30, 0.42) 100%) !important;
+}
+
+/* Avoid retaining hundreds of finished fill-forwards fadeInItem animations in Blink */
+body.hw-tier-low .media-card,
+body.hw-tier-low .recent-chip {
+  animation: none !important;
 }
 
 body.hw-tier-low .devices-backdrop.open,
