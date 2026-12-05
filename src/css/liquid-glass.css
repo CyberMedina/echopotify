@@ -1502,7 +1502,7 @@ body.perf-ab-no-mesh-spin .np-lava-blob {
 }
 
 /* --------------------------------------------------------------------------
-   8. SETTINGS: iOS 26 LIQUID GLASS CALIBRATION CARD & LIVE PREVIEW
+   8. SETTINGS: iOS 26 LIQUID GLASS CALIBRATION SECTION & GLASS SLIDER
    -------------------------------------------------------------------------- */
 .modal-section-glass {
   padding-bottom: 16px;
@@ -1514,152 +1514,22 @@ body:not(.theme-dark) .modal-section-glass {
   border-bottom-color: rgba(0, 0, 0, 0.07);
 }
 
-/* Live Interactive Optical Preview Strip (suspended when modal is closed -> 0% GPU) */
-.lg-preview-stage {
-  position: relative;
-  height: 58px;
-  border-radius: 16px;
-  overflow: hidden;
-  margin-bottom: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  background:
-    radial-gradient(circle at 16% 24%, #ff5c8a 0%, transparent 52%),
-    radial-gradient(circle at 82% 78%, #38bdf8 0%, transparent 54%),
-    radial-gradient(circle at 52% 20%, #a855f7 0%, transparent 56%),
-    linear-gradient(125deg, #1d263b 0%, #3b2667 48%, #0f4c75 100%);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
-  user-select: none;
-}
-
-body:not(.theme-dark) .lg-preview-stage {
-  background:
-    radial-gradient(circle at 18% 26%, #ff85a2 0%, transparent 52%),
-    radial-gradient(circle at 84% 72%, #56ccf2 0%, transparent 54%),
-    radial-gradient(circle at 54% 18%, #f7b731 0%, transparent 52%),
-    linear-gradient(125deg, #cfd9f5 0%, #e6d3f7 52%, #bfe5f8 100%);
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
-}
-
-/* Crisp high-contrast stripes/text underneath so Snell edge refraction is instantly visible */
-.lg-preview-backdrop-text {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-around;
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.72);
-  white-space: nowrap;
-  pointer-events: none;
-  background: repeating-linear-gradient(
-    -35deg,
-    rgba(255, 255, 255, 0.10) 0px,
-    rgba(255, 255, 255, 0.10) 8px,
-    transparent 8px,
-    transparent 20px
-  );
-}
-
-body:not(.theme-dark) .lg-preview-backdrop-text {
-  color: rgba(20, 24, 34, 0.45);
-  background: repeating-linear-gradient(
-    -35deg,
-    rgba(20, 24, 34, 0.07) 0px,
-    rgba(20, 24, 34, 0.07) 8px,
-    transparent 8px,
-    transparent 20px
-  );
-}
-
-.lg-preview-pill {
-  position: relative;
-  isolation: isolate;
-  z-index: 2;
-  height: 36px;
-  padding: 0 18px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  color: var(--text-primary);
-  background: var(--lg-tint);
-  box-shadow: var(--lg-shadow);
-  backdrop-filter: var(--lg-bf-hero-pill);
-  -webkit-backdrop-filter: var(--lg-bf-hero-pill);
-  transition: background 0.22s ease, box-shadow 0.22s ease;
-}
-
-body.theme-dark .lg-preview-pill {
-  color: #ffffff;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
-}
-
-.lg-preview-pill::before,
-.lg-preview-fab::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: var(--lg-rim-width);
-  background: var(--lg-rim-gradient);
-  -webkit-mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
-  z-index: 2;
-}
-
-.lg-preview-fab {
-  position: relative;
-  isolation: isolate;
-  z-index: 2;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-primary);
-  background: var(--lg-tint);
-  box-shadow: var(--lg-shadow-fab);
-  backdrop-filter: var(--lg-bf-hero-fab);
-  -webkit-backdrop-filter: var(--lg-bf-hero-fab);
-}
-
-body.theme-dark .lg-preview-fab {
-  color: #ffffff;
-}
-
-/* Calibration Slider Row */
+/* iOS 26 Liquid Glass Calibration Slider */
 .lg-slider-block {
-  margin-top: 12px;
+  margin-top: 14px;
 }
 
 .lg-slider-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 6px;
-  font-size: 13px;
+  margin-bottom: 10px;
+  font-size: 13.5px;
 }
 
 .lg-slider-label {
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.86);
+  color: rgba(255, 255, 255, 0.88);
 }
 
 body:not(.theme-dark) .lg-slider-label {
@@ -1669,63 +1539,181 @@ body:not(.theme-dark) .lg-slider-label {
 .lg-slider-value {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: rgba(255, 255, 255, 0.62);
+  color: rgba(255, 255, 255, 0.65);
 }
 
 body:not(.theme-dark) .lg-slider-value {
   color: var(--text-secondary);
 }
 
-.lg-slider-input {
-  -webkit-appearance: none;
-  appearance: none;
+.lg-slider-control {
+  --lg-thumb-w: 38px;
+  --lg-thumb-h: 24px;
+  position: relative;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  isolation: isolate;
+}
+
+.lg-slider-track {
+  position: relative;
   width: 100%;
-  height: 6px;
+  height: 8px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
-  outline: none;
-  cursor: pointer;
-  touch-action: pan-y;
-}
-
-body:not(.theme-dark) .lg-slider-input {
-  background: rgba(20, 24, 30, 0.12);
-}
-
-.lg-slider-input::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: #ffffff;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.12);
   box-shadow:
-    0 3px 10px rgba(0, 0, 0, 0.30),
-    inset 0 1.5px 1px rgba(255, 255, 255, 1);
-  border: 0.5px solid rgba(0, 0, 0, 0.08);
-  cursor: pointer;
-  transition: transform 0.16s var(--lg-spring);
+    inset 0 1px 2px rgba(0, 0, 0, 0.34),
+    0 1px 0 rgba(255, 255, 255, 0.10);
+  transition: height 0.18s var(--lg-spring);
 }
 
-.lg-slider-input::-webkit-slider-thumb:active {
-  transform: scale(1.14);
+body:not(.theme-dark) .lg-slider-track {
+  background: rgba(20, 24, 32, 0.10);
+  box-shadow:
+    inset 0 1px 2px rgba(15, 20, 28, 0.14),
+    0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
-.lg-slider-input::-moz-range-thumb {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.30);
-  border: 0.5px solid rgba(0, 0, 0, 0.08);
+.lg-slider-control.is-dragging .lg-slider-track {
+  height: 10px;
+}
+
+.lg-slider-fill {
+  height: 100%;
+  width: calc(var(--lg-slider-ratio, 0.62) * (100% - var(--lg-thumb-w)) + var(--lg-thumb-w) * 0.5);
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.92) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+body:not(.theme-dark) .lg-slider-fill {
+  background: linear-gradient(90deg, rgba(24, 28, 36, 0.58) 0%, rgba(24, 28, 36, 0.88) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+
+/* Elongated iOS 26 Liquid Glass Pill Thumb */
+.lg-slider-thumb {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--lg-slider-ratio, 0.62) * (100% - var(--lg-thumb-w)));
+  width: var(--lg-thumb-w);
+  height: var(--lg-thumb-h);
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: 2;
+  transform: translateY(-50%) scale(1);
+  transform-origin: center center;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.98) 0%,
+    rgba(238, 242, 248, 0.90) 100%
+  );
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.34),
+    inset 0 1.5px 1px rgba(255, 255, 255, 1),
+    inset 0 -1px 1.5px rgba(0, 0, 0, 0.08);
+  transition:
+    transform 0.22s var(--lg-spring),
+    background 0.18s ease,
+    box-shadow 0.22s var(--lg-spring);
+}
+
+body:not(.theme-dark) .lg-slider-thumb {
+  box-shadow:
+    0 4px 14px rgba(15, 20, 28, 0.20),
+    0 1px 3px rgba(15, 20, 28, 0.10),
+    inset 0 1.5px 1px rgba(255, 255, 255, 1),
+    inset 0 -1px 1.5px rgba(15, 20, 28, 0.06);
+}
+
+/* Fresnel specular rim on the glass thumb */
+.lg-slider-thumb::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.25px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 1) 0%,
+    rgba(205, 236, 255, 0.72) 26%,
+    rgba(255, 255, 255, 0.14) 52%,
+    rgba(255, 214, 240, 0.56) 78%,
+    rgba(255, 255, 255, 0.96) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  opacity: 0.45;
+  transition: opacity 0.18s ease;
+}
+
+/* Active Dragging State: Swells into crystal-clear Liquid Glass loupe over the track! */
+.lg-slider-control.is-dragging .lg-slider-thumb {
+  transform: translateY(-50%) scale(1.22, 1.18);
+  background: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(255, 255, 255, 0.10) 50%,
+    rgba(255, 255, 255, 0.22) 100%
+  );
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.38),
+    inset 0 2px 2px rgba(255, 255, 255, 0.94),
+    inset 0 -1.5px 3px rgba(255, 255, 255, 0.32);
+  backdrop-filter: blur(1px) saturate(185%) brightness(1.08);
+  -webkit-backdrop-filter: blur(1px) saturate(185%) brightness(1.08);
+}
+
+body:not(.theme-dark) .lg-slider-control.is-dragging .lg-slider-thumb {
+  background: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.46) 0%,
+    rgba(255, 255, 255, 0.16) 50%,
+    rgba(255, 255, 255, 0.30) 100%
+  );
+  box-shadow:
+    0 10px 24px rgba(15, 20, 28, 0.22),
+    inset 0 2px 2px rgba(255, 255, 255, 0.98),
+    inset 0 -1.5px 3px rgba(255, 255, 255, 0.40);
+}
+
+.lg-slider-control.is-dragging .lg-slider-thumb::before {
+  opacity: 1;
+}
+
+body.lg-refraction-on:not(.lg-refract-zero) .lg-slider-control.is-dragging .lg-slider-thumb {
+  backdrop-filter: url(#lg-refract-droplet) saturate(175%) brightness(1.08);
+  -webkit-backdrop-filter: url(#lg-refract-droplet) saturate(175%) brightness(1.08);
+}
+
+/* Transparent native range input on top for seamless touch/mouse/keyboard accessibility */
+.lg-slider-native {
+  position: absolute;
+  inset: -4px 0;
+  width: 100%;
+  height: calc(100% + 8px);
+  margin: 0;
+  opacity: 0;
   cursor: pointer;
+  z-index: 4;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .lg-slider-hint {
-  margin-top: 6px;
+  margin-top: 8px;
   font-size: 11.5px;
   line-height: 1.35;
-  color: rgba(255, 255, 255, 0.45);
+  color: rgba(255, 255, 255, 0.46);
 }
 
 body:not(.theme-dark) .lg-slider-hint {

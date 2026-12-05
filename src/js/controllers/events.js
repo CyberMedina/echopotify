@@ -3191,13 +3191,17 @@ if (themeSegmented) {
 applyTheme(currentThemeMode, true);
 
 // --------------------------------------------------------------------------
-// LIQUID GLASS CALIBRATION CONTROLLER (iOS 26 Style Presets + Live Slider)
+// LIQUID GLASS CALIBRATION CONTROLLER (iOS 26 Style Presets + Glass Slider)
 // --------------------------------------------------------------------------
-const LG_STYLE_LABELS = {
-  clear: 'Transparente',
-  balanced: 'Equilibrado',
-  tinted: 'Tintado'
-};
+function updateLiquidGlassSliderVisual(intensity) {
+  const clamped = Math.max(0, Math.min(100, parseInt(intensity, 10) || 0));
+  const control = document.getElementById('lgSliderControl');
+  if (control) {
+    control.style.setProperty('--lg-slider-ratio', (clamped / 100).toFixed(4));
+  }
+  const valLabel = document.getElementById('lgIntensityValue');
+  if (valLabel) valLabel.textContent = `${clamped}%`;
+}
 
 function syncLiquidGlassSettingsUI() {
   if (typeof LiquidGlass === 'undefined') return;
@@ -3214,12 +3218,7 @@ function syncLiquidGlassSettingsUI() {
 
   const slider = document.getElementById('lgIntensitySlider');
   if (slider) slider.value = String(intensity);
-
-  const valLabel = document.getElementById('lgIntensityValue');
-  if (valLabel) valLabel.textContent = `${intensity}%`;
-
-  const previewLabel = document.getElementById('lgPreviewLabel');
-  if (previewLabel) previewLabel.textContent = LG_STYLE_LABELS[style] || 'Equilibrado';
+  updateLiquidGlassSliderVisual(intensity);
 
   const hintEl = document.getElementById('lgCalibrationHint');
   if (hintEl) {
@@ -3250,15 +3249,25 @@ function syncLiquidGlassSettingsUI() {
   }
 
   const slider = document.getElementById('lgIntensitySlider');
+  const control = document.getElementById('lgSliderControl');
   if (slider) {
     let lastDetent = null;
+    const setDragging = (active) => {
+      if (control) control.classList.toggle('is-dragging', active);
+    };
+
+    slider.addEventListener('pointerdown', () => setDragging(true), { passive: true });
+    slider.addEventListener('pointerup', () => setDragging(false), { passive: true });
+    slider.addEventListener('pointercancel', () => setDragging(false), { passive: true });
+    slider.addEventListener('blur', () => setDragging(false));
+    window.addEventListener('pointerup', () => setDragging(false), { passive: true });
+
     slider.addEventListener('input', () => {
       const val = parseInt(slider.value, 10);
       if (typeof LiquidGlass !== 'undefined' && typeof LiquidGlass.setIntensity === 'function') {
         LiquidGlass.setIntensity(val);
       }
-      const valLabel = document.getElementById('lgIntensityValue');
-      if (valLabel) valLabel.textContent = `${val}%`;
+      updateLiquidGlassSliderVisual(val);
 
       const detent = (val === 0 || val === 50 || val === 100) ? val : null;
       if (detent !== null && detent !== lastDetent && window.Haptics && typeof window.Haptics.tick === 'function') {

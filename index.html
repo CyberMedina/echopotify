@@ -6,7 +6,7 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-build" content="2026.12.05-88" />
+  <meta name="app-build" content="2026.12.05-89" />
   <meta name="theme-color" content="#121212" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -73,7 +73,7 @@
   <link rel="stylesheet" href="src/css/mobile-base.css?v=2.3" />
   <link rel="stylesheet" href="src/css/mobile-views.css?v=3.7" />
   <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=4.4" />
-  <link rel="stylesheet" href="src/css/liquid-glass.css?v=2.0" />
+  <link rel="stylesheet" href="src/css/liquid-glass.css?v=2.1" />
   <script>
     // Load Alexa HTML SDK only on Amazon Echo Show / Silk (never block mobile phone PWA boot)
     (function () {
@@ -1190,26 +1190,6 @@
               <div class="modal-section-title">Liquid Glass</div>
               <div class="modal-section-desc">Calibra transparencia y refracción óptica al estilo iOS 26.</div>
 
-              <div class="lg-preview-stage" aria-hidden="true">
-                <div class="lg-preview-backdrop-text">
-                  <span>MUSIC</span>
-                  <span>GLASS</span>
-                  <span>iOS 26</span>
-                </div>
-                <div class="lg-preview-pill">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M12 3L4 9v12h5v-7h6v7h5V9z" />
-                  </svg>
-                  <span id="lgPreviewLabel">Equilibrado</span>
-                </div>
-                <div class="lg-preview-fab">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
-                    <circle cx="11" cy="11" r="7"></circle>
-                    <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
-                  </svg>
-                </div>
-              </div>
-
               <div class="theme-segmented-control" id="lgStyleSegmented" role="radiogroup" aria-label="Estilo Liquid Glass">
                 <button type="button" class="theme-seg-btn" data-lg-style="clear">
                   <span>Transparente</span>
@@ -1227,8 +1207,14 @@
                   <span class="lg-slider-label">Intensidad de refracción</span>
                   <span class="lg-slider-value" id="lgIntensityValue">62%</span>
                 </div>
-                <input type="range" class="lg-slider-input" id="lgIntensitySlider" min="0" max="100" step="2" value="62"
-                  aria-label="Intensidad de refracción Liquid Glass" />
+                <div class="lg-slider-control" id="lgSliderControl" style="--lg-slider-ratio: 0.62;">
+                  <div class="lg-slider-track" aria-hidden="true">
+                    <div class="lg-slider-fill"></div>
+                  </div>
+                  <div class="lg-slider-thumb" id="lgSliderThumb" aria-hidden="true"></div>
+                  <input type="range" class="lg-slider-native" id="lgIntensitySlider" min="0" max="100" step="2" value="62"
+                    aria-label="Intensidad de refracción Liquid Glass" />
+                </div>
                 <div class="lg-slider-hint" id="lgCalibrationHint">Desliza el dedo sobre la barra inferior para mover la gota refractiva.</div>
               </div>
             </div>
@@ -1494,7 +1480,7 @@
 
   <!-- Controllers & Bootstrap -->
   <script src="src/js/controllers/navigation.js?v=9.6"></script>
-  <script src="src/js/controllers/events.js?v=12.4"></script>
+  <script src="src/js/controllers/events.js?v=12.5"></script>
   <script src="src/js/main.js?v=9.8"></script>
 </body>
 
