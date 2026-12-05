@@ -119,17 +119,27 @@
   ].join(',');
 
   if (typeof document !== 'undefined') {
+    let lastTouchPointerDownAt = 0;
+
+    // Record touch/pen pointerdown so we only fire haptics for touch taps (not desktop mouse clicks)
     document.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+        lastTouchPointerDownAt = Date.now();
+      }
+    }, { passive: true, capture: true });
+
+    // Fire on 'click' (never fires during scroll/swipe gestures!)
+    document.addEventListener('click', (e) => {
       if (!isSupported() || !isEnabled()) return;
-      if (e.pointerType && e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+      if (Date.now() - lastTouchPointerDownAt > 1200) return;
       const target = e.target && e.target.closest ? e.target : null;
       if (!target) return;
 
       const likeEl = target.closest(LIKE_SELECTOR);
       if (likeEl) {
-        const alreadyLiked = likeEl.classList.contains('liked') || likeEl.classList.contains('active');
-        if (alreadyLiked) Haptics.unlike();
-        else Haptics.like();
+        const isNowLiked = likeEl.classList.contains('liked') || likeEl.classList.contains('active');
+        if (isNowLiked) Haptics.like();
+        else Haptics.unlike();
         return;
       }
 
@@ -146,6 +156,6 @@
       if (target.closest(LIGHT_SELECTOR)) {
         Haptics.tick();
       }
-    }, { passive: true, capture: true });
+    }, { passive: true, capture: false });
   }
 })();

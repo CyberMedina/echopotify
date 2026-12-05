@@ -328,16 +328,37 @@ body.layout-mobile .cat-sub {
 }
 
 /* Search Live Results -> Single Column Stack */
+body.layout-mobile .search-results-state,
+body.layout-mobile .search-results-container,
+body.layout-mobile .search-section,
+body.layout-mobile .search-tracks-list {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
 body.layout-mobile .search-top-grid {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  max-width: 100%;
   gap: 18px;
   margin-bottom: 20px;
 }
 
+body.layout-mobile .search-top-grid > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
 body.layout-mobile .search-top-result-card {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 168px;
   padding: 16px;
   border-radius: 18px;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 body.layout-mobile .search-top-art {
@@ -469,6 +490,66 @@ body.layout-mobile.album-light-active .album-back-btn {
 body.layout-mobile #view-album:not(.active) .album-back-btn {
   opacity: 0;
   pointer-events: none;
+}
+
+/* Apple Music iOS Sticky Translucent Header Bar on Scroll (Mobile Only: Album & Artist) */
+body.layout-mobile .mobile-sticky-detail-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(var(--safe-top) + 64px);
+  padding: var(--safe-top) calc(68px + var(--safe-right)) 0 calc(68px + var(--safe-left));
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(18, 20, 25, 0.76);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  color: #ffffff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.layout-mobile.album-light-active #albumMobileStickyBar {
+  background: rgba(246, 244, 240, 0.82);
+  border-bottom-color: rgba(20, 23, 26, 0.08);
+  color: #14171a;
+}
+
+body.layout-mobile #view-album.active.is-scrolled #albumMobileStickyBar,
+body.layout-mobile #view-artist.active.is-scrolled #artistMobileStickyBar {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+body.layout-mobile #view-album:not(.active) #albumMobileStickyBar,
+body.layout-mobile #view-artist:not(.active) #artistMobileStickyBar {
+  opacity: 0;
+  pointer-events: none;
+}
+
+body.layout-mobile .mobile-sticky-detail-title {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  transform: translate3d(0, 6px, 0);
+  opacity: 0;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+}
+
+body.layout-mobile #view-album.active.is-scrolled #albumMobileStickyTitle,
+body.layout-mobile #view-artist.active.is-scrolled #artistMobileStickyTitle {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
 }
 
 /* Compact Liquid Glass Timeline Pill aligned symmetrically opposite the Back button */

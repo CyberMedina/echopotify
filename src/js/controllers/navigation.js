@@ -691,3 +691,221 @@ function closeNowPlaying(opts = {}) {
     }
   }, { passive: true });
 })();
+
+// Horizontal Swipe Left / Right on Now Playing Cover Art -> Next / Previous Track
+(function initNowPlayingCoverSwipeSkip() {
+  const stage = (typeof npCoverStage !== 'undefined' && npCoverStage)
+    ? npCoverStage
+    : document.getElementById('npCoverStage');
+  if (!stage) return;
+
+  let startX = 0;
+  let startY = 0;
+  let startTime = 0;
+  let isTracking = false;
+  let isDragging = false;
+  let currentDx = 0;
+  let activeMode = null;
+  let snapTimer = null;
+
+  function canSwipeCover() {
+    if (!state.isNowPlayingOpen || state.isScrubbing || state.isSwipingNowPlaying) return false;
+    // On mobile portrait, only swipe the large artwork in centered view (not the 46px Lyrics/Queue mini-thumb)
+    if (typeof Viewport !== 'undefined' && Viewport.isMobilePortrait() && state.nowPlayingMode !== 'centered') {
+      return false;
+    }
+    return true;
+  }
+
+  function detachListeners() {
+    if (activeMode === 'touch') {
+      window.removeEventListener('touchmove', onTouchMove, { passive: false });
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchCancel);
+    } else if (activeMode === 'mouse') {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    }
+    activeMode = null;
+  }
+
+  function resetVisual(animate = true) {
+    clearTimeout(snapTimer);
+    if (animate) {
+      stage.style.transition = 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease';
+      stage.style.transform = '';
+      stage.style.opacity = '';
+      snapTimer = setTimeout(() => {
+        stage.style.transition = '';
+      }, 290);
+    } else {
+      stage.style.transition = '';
+      stage.style.transform = '';
+      stage.style.opacity = '';
+    }
+  }
+
+  function startTracking(mode, clientX, clientY) {
+    if (!canSwipeCover()) return;
+    detachListeners();
+    clearTimeout(snapTimer);
+    startX = clientX;
+    startY = clientY;
+    startTime = Date.now();
+    isTracking = true;
+    isDragging = false;
+    currentDx = 0;
+    activeMode = mode;
+
+    if (mode === 'touch') {
+      window.addEventListener('touchmove', onTouchMove, { passive: false });
+      window.addEventListener('touchend', onTouchEnd, { passive: true });
+      window.addEventListener('touchcancel', onTouchCancel, { passive: true });
+    } else {
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', onMouseUp);
+    }
+  }
+
+  function handleMove(clientX, clientY, ev) {
+    if (!isTracking) return;
+    if (!canSwipeCover()) {
+      isTracking = false;
+      isDragging = false;
+      detachListeners();
+      resetVisual(true);
+      return;
+    }
+
+    const vpScale = window._echoViewportScale || 1;
+    const dx = (clientX - startX) / vpScale;
+    const dy = (clientY - startY) / vpScale;
+
+    if (!isDragging) {
+      if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        isDragging = true;
+        stage.style.transition = 'none';
+      } else if (Math.abs(dy) > 14) {
+        // Vertical gesture (swipe-down to dismiss): yield cleanly
+        isTracking = false;
+        detachListeners();
+        return;
+      }
+    }
+
+    if (isDragging) {
+      if (ev && ev.cancelable) ev.preventDefault();
+      currentDx = dx;
+      const isMotionFullBleed = stage.classList.contains('has-motion-artwork') &&
+        typeof Viewport !== 'undefined' && Viewport.isMobilePortrait();
+      const maxShift = isMotionFullBleed ? 36 : 78;
+      const damped = Math.sign(dx) * Math.min(maxShift, Math.abs(dx) * (isMotionFullBleed ? 0.34 : 0.62));
+      const progress = Math.min(1, Math.abs(dx) / 140);
+      const scale = isMotionFullBleed ? 1 : (1 - progress * 0.045);
+      stage.style.transform = `translate3d(${damped.toFixed(1)}px, 0, 0) scale(${scale.toFixed(3)})`;
+      stage.style.opacity = (1 - progress * 0.24).toFixed(3);
+    }
+  }
+
+  function handleEnd(cancelled = false) {
+    if (!isTracking && !isDragging) return;
+    const wasDragging = isDragging;
+    const finalDx = currentDx;
+    const elapsed = Math.max(1, Date.now() - startTime);
+    isTracking = false;
+    isDragging = false;
+    currentDx = 0;
+    detachListeners();
+
+    if (!wasDragging) return;
+
+    const velocityX = Math.abs(finalDx) / elapsed;
+    const triggered = !cancelled && (Math.abs(finalDx) > 54 || (Math.abs(finalDx) > 30 && velocityX > 0.35));
+
+    if (triggered) {
+      if (typeof Haptics !== 'undefined' && typeof Haptics.tap === 'function') {
+        Haptics.tap();
+      }
+      if (finalDx < 0 && typeof skipNextTrack === 'function') {
+        skipNextTrack();
+      } else if (finalDx > 0 && typeof skipPrevTrack === 'function') {
+        skipPrevTrack();
+      }
+    }
+
+    resetVisual(true);
+  }
+
+  function onTouchMove(e) {
+    if (!e.touches || e.touches.length !== 1) return;
+    handleMove(e.touches[0].clientX, e.touches[0].clientY, e);
+  }
+  function onTouchEnd() { handleEnd(false); }
+  function onTouchCancel() { handleEnd(true); }
+  function onMouseMove(e) { handleMove(e.clientX, e.clientY, e); }
+  function onMouseUp() { handleEnd(false); }
+
+  stage.addEventListener('touchstart', (e) => {
+    if (!e.touches || e.touches.length !== 1) return;
+    startTracking('touch', e.touches[0].clientX, e.touches[0].clientY);
+  }, { passive: true });
+
+  stage.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    startTracking('mouse', e.clientX, e.clientY);
+  });
+})();
+
+// Mobile-Only Apple Music Sticky Translucent Header Bar on Scroll (Album & Artist)
+(function initMobileDetailStickyBars() {
+  const configs = [
+    {
+      view: document.getElementById('view-album'),
+      bar: document.getElementById('albumMobileStickyBar'),
+      titleEl: document.getElementById('albumMobileStickyTitle'),
+      sourceTitleEl: document.getElementById('albumDetailTitle'),
+      threshold: 230
+    },
+    {
+      view: document.getElementById('view-artist'),
+      bar: document.getElementById('artistMobileStickyBar'),
+      titleEl: document.getElementById('artistMobileStickyTitle'),
+      sourceTitleEl: document.getElementById('artistHeroTitle'),
+      threshold: 250
+    }
+  ];
+
+  configs.forEach(({ view, bar, titleEl, sourceTitleEl, threshold }) => {
+    if (!view || !bar || !titleEl) return;
+    let rafPending = false;
+
+    const update = () => {
+      rafPending = false;
+      const isMobile = typeof Viewport !== 'undefined' && Viewport.isMobilePortrait();
+      const scrolled = isMobile && view.classList.contains('active') && view.scrollTop > threshold;
+      if (scrolled && sourceTitleEl) {
+        const nextTitle = (sourceTitleEl.textContent || '').trim();
+        if (nextTitle && titleEl.textContent !== nextTitle) {
+          titleEl.textContent = nextTitle;
+        }
+      }
+      view.classList.toggle('is-scrolled', scrolled);
+    };
+
+    view.addEventListener('scroll', () => {
+      if (!rafPending) {
+        rafPending = true;
+        requestAnimationFrame(update);
+      }
+    }, { passive: true });
+
+    // Tap sticky bar to smoothly scroll back to top (iOS standard)
+    bar.addEventListener('click', () => {
+      if (!view.classList.contains('is-scrolled')) return;
+      if (typeof Haptics !== 'undefined' && typeof Haptics.tick === 'function') {
+        Haptics.tick();
+      }
+      view.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+})();
