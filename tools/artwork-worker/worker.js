@@ -806,15 +806,14 @@ function chooseOptimalVariant(variants) {
   const capped = pool.filter((v) => v.w <= 1280 && v.h <= 1440);
   const candidates = capped.length > 0 ? capped : pool;
 
-  // Find highest available resolution in the capped pool (typically 1080x1080, 1080x1440, or 1280x720)
+  // Group top-tier resolutions within 90% of maxPixels (so 1078x1438 @ 3.9 Mbps isn't beaten by 1080x1440 @ 10 Mbps!)
   const maxPixels = Math.max(...candidates.map((v) => v.w * v.h));
-  const topRes = candidates.filter((v) => v.w * v.h === maxPixels);
+  const topRes = candidates.filter((v) => v.w * v.h >= maxPixels * 0.90);
 
   if (topRes.length === 1) return topRes[0];
 
-  // Among identical resolutions (Apple provides 3.9 Mbps up to 9.6 Mbps for 1080x1080),
-  // pick the crispest low-latency sweet spot (~3.5-4.5 Mbps) instead of bloated 9+ Mbps loops
-  const TARGET_BPS = 4000000;
+  // Among near-identical top resolutions, pick the crispest low-latency sweet spot (~3.8 Mbps)
+  const TARGET_BPS = 3800000;
   topRes.sort((a, b) => {
     const diffA = Math.abs((a.bw || TARGET_BPS) - TARGET_BPS);
     const diffB = Math.abs((b.bw || TARGET_BPS) - TARGET_BPS);

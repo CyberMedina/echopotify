@@ -583,7 +583,8 @@ function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = '
     const albumUpc = (trackObj && trackObj.album && trackObj.album.external_ids && trackObj.album.external_ids.upc)
       || (knownAlbumEntity && knownAlbumEntity.upc)
       || null;
-    MotionArtwork.syncNowPlaying([primaryArtistName], albumName, albumUpc);
+    // Fallback to track title if album name is not yet present (e.g. direct tap from Search/Liked before API poll)
+    MotionArtwork.syncNowPlaying([primaryArtistName], albumName || nextTitle, albumUpc);
   }
   state.isCachedPlaceholderTrack = (source === 'cache');
   if (source === 'cache' && trackObj) {

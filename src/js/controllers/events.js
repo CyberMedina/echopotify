@@ -59,6 +59,7 @@ document.addEventListener('click', async (e) => {
     const uri = directPlay.getAttribute('data-play-direct-uri');
     const title = directPlay.getAttribute('data-title') || 'Track';
     const artist = directPlay.getAttribute('data-artist') || '';
+    const attrAlbum = directPlay.getAttribute('data-album') || '';
     const cover = directPlay.getAttribute('data-cover') || state.playingCover;
     const thumb = directPlay.getAttribute('data-thumb') || cover;
     const rawDur = parseInt(directPlay.getAttribute('data-duration'), 10);
@@ -114,11 +115,16 @@ document.addEventListener('click', async (e) => {
       state.sdkNextTracks = [];
       state.contextUpcomingTracks = [];
     }
+    const matchedLikedTrack = (isLikedContext && Array.isArray(liveCatalog.likedTracks))
+      ? liveCatalog.likedTracks.find(t => (cleanId && cleanTrackId(t.id || t.uri) === cleanId) || (uri && t.uri === uri))
+      : null;
+    const resolvedAlbum = attrAlbum || (matchedLikedTrack && matchedLikedTrack.album) || '';
     applyTrackToUI({
       id: cleanId || uri,
       uri,
       name: title,
       artist,
+      album: resolvedAlbum || undefined,
       thumb,
       cover,
       coverLarge: cover,

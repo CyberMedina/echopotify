@@ -494,11 +494,12 @@ const MotionArtwork = (() => {
     videoEl.dataset.variantKind = variantKind || '';
 
     if (videoEl.dataset.activeSrc === mp4Url) {
-      if (videoEl.readyState >= 2) {
+      if (videoEl.readyState >= 2 || (!videoEl.paused && videoEl.currentTime > 0)) {
         videoEl.classList.add('is-ready');
         setStageMotionFlag(videoEl, true, variantKind);
       }
       if (wantPlay) {
+        videoEl.preload = 'auto';
         videoEl.play().catch(() => { });
       } else {
         videoEl.pause();
@@ -513,6 +514,7 @@ const MotionArtwork = (() => {
     videoEl.defaultMuted = true;
     videoEl.loop = true;
     videoEl.playsInline = true;
+    videoEl.preload = wantPlay ? 'auto' : 'metadata';
     videoEl.setAttribute('muted', '');
     videoEl.setAttribute('playsinline', '');
     videoEl.src = mp4Url;
@@ -531,6 +533,7 @@ const MotionArtwork = (() => {
 
     videoEl.onloadeddata = onReady;
     videoEl.oncanplay = onReady;
+    videoEl.onplaying = onReady;
     videoEl.onerror = () => {
       if (videoEl.dataset.activeSrc === mp4Url) {
         clearVideo(videoEl);
@@ -541,6 +544,9 @@ const MotionArtwork = (() => {
       }
     };
     videoEl.load();
+    if (wantPlay) {
+      videoEl.play().catch(() => { });
+    }
   }
 
   function clearVideo(videoEl) {
@@ -549,6 +555,7 @@ const MotionArtwork = (() => {
     setStageMotionFlag(videoEl, false);
     videoEl.onloadeddata = null;
     videoEl.oncanplay = null;
+    videoEl.onplaying = null;
     videoEl.onerror = null;
     try { videoEl.pause(); } catch (_) { }
     if (videoEl.dataset.activeSrc) {
