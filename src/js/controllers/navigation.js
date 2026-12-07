@@ -885,6 +885,7 @@ function closeNowPlaying(opts = {}) {
       bar: document.getElementById('artistMobileStickyBar'),
       titleEl: document.getElementById('artistMobileStickyTitle'),
       desktopTitleEl: document.getElementById('artistTopBarTitle'),
+      desktopCenterEl: document.getElementById('artistTopBarCenter'),
       sourceTitleEl: document.getElementById('artistHeroTitle'),
       threshold: 250,
       landscapeThreshold: 200,
@@ -892,7 +893,7 @@ function closeNowPlaying(opts = {}) {
     }
   ];
 
-  configs.forEach(({ view, bar, titleEl, desktopTitleEl, sourceTitleEl, threshold, landscapeThreshold, enableLandscape }) => {
+  configs.forEach(({ view, bar, titleEl, desktopTitleEl, desktopCenterEl, sourceTitleEl, threshold, landscapeThreshold, enableLandscape }) => {
     if (!view || !bar || !titleEl) return;
     let rafPending = false;
 
@@ -927,9 +928,11 @@ function closeNowPlaying(opts = {}) {
       view.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
-    // Tap sticky bar or desktop sticky title to smoothly scroll back to top
+    // Tap sticky bar or desktop sticky title/logo to smoothly scroll back to top
     bar.addEventListener('click', scrollBackToTop);
-    if (desktopTitleEl) {
+    if (desktopCenterEl) {
+      desktopCenterEl.addEventListener('click', scrollBackToTop);
+    } else if (desktopTitleEl) {
       desktopTitleEl.addEventListener('click', scrollBackToTop);
     }
   });

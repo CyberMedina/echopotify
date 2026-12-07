@@ -1453,11 +1453,29 @@ body:not(.layout-mobile) #view-artist.is-scrolled .artist-top-bar::before {
   opacity: 1;
 }
 
-.artist-top-bar-title {
+.artist-top-bar-center {
   flex: 1;
   min-width: 0;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding: 0 18px;
+  opacity: 0;
+  transform: translate3d(0, 6px, 0);
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body:not(.layout-mobile) #view-artist.is-scrolled .artist-top-bar-center {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.artist-top-bar-title {
+  max-width: 100%;
+  text-align: center;
   font-size: 17px;
   font-weight: 800;
   letter-spacing: -0.02em;
@@ -1465,17 +1483,22 @@ body:not(.layout-mobile) #view-artist.is-scrolled .artist-top-bar::before {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  opacity: 0;
-  transform: translate3d(0, 6px, 0);
-  pointer-events: none;
-  transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-body:not(.layout-mobile) #view-artist.is-scrolled .artist-top-bar-title {
-  opacity: 1;
-  transform: translate3d(0, 0, 0);
-  pointer-events: auto;
-  cursor: pointer;
+.artist-sticky-logo {
+  display: block;
+  max-height: 30px;
+  max-width: 240px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  object-position: center center;
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.35));
+}
+
+.artist-sticky-logo.hidden,
+.artist-top-bar-title.has-artist-logo {
+  display: none !important;
 }
 
 .artist-nav-btn {

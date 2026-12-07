@@ -928,6 +928,33 @@ const MotionArtwork = (() => {
     if (isEnabled()) syncArtistVideoPlayback();
   }
 
+  function syncStickyArtistLogos(logoUrl, artistName) {
+    const pairs = [
+      {
+        logo: document.getElementById('artistTopBarLogo'),
+        title: document.getElementById('artistTopBarTitle')
+      },
+      {
+        logo: document.getElementById('artistMobileStickyLogo'),
+        title: document.getElementById('artistMobileStickyTitle')
+      }
+    ];
+    pairs.forEach(({ logo, title }) => {
+      if (!logo) return;
+      if (logoUrl) {
+        if (logo.src !== logoUrl) logo.src = logoUrl;
+        logo.alt = artistName || '';
+        logo.classList.remove('hidden');
+        logo.classList.add('is-loaded');
+        if (title) title.classList.add('has-artist-logo');
+      } else {
+        logo.classList.add('hidden');
+        logo.classList.remove('is-loaded');
+        if (title) title.classList.remove('has-artist-logo');
+      }
+    });
+  }
+
   async function syncArtistLogo(artistName) {
     // Trigger animated artist hero video in parallel with transparent PNG logo
     syncArtistHeroVideo(artistName);
@@ -956,6 +983,7 @@ const MotionArtwork = (() => {
       logoEl.classList.add('hidden');
       logoEl.classList.remove('is-loaded');
       titleEl.classList.remove('has-artist-logo');
+      syncStickyArtistLogos('', artistName);
       return;
     }
 
@@ -966,16 +994,19 @@ const MotionArtwork = (() => {
       if (logoEl.src === cachedLogo.logoUrl && logoEl.complete && logoEl.naturalWidth > 0) {
         if (skelEl) skelEl.classList.add('hidden');
         logoEl.classList.add('is-loaded');
+        syncStickyArtistLogos(cachedLogo.logoUrl, artistName);
         return;
       }
       if (skelEl) skelEl.classList.remove('hidden');
       logoEl.classList.remove('is-loaded');
+      syncStickyArtistLogos('', artistName);
     } else {
       // Unknown yet: show sleek skeleton pill while resolving logo so text never flashes then jumps
       if (skelEl) skelEl.classList.remove('hidden');
       logoEl.classList.add('hidden');
       logoEl.classList.remove('is-loaded');
       titleEl.classList.add('has-artist-logo');
+      syncStickyArtistLogos('', artistName);
     }
 
     const seq = ++artistLogoSeq;
@@ -997,6 +1028,7 @@ const MotionArtwork = (() => {
         logoEl.classList.add('hidden');
         logoEl.classList.remove('is-loaded');
         titleEl.classList.remove('has-artist-logo');
+        syncStickyArtistLogos('', artistName);
       }
       return;
     }
@@ -1009,6 +1041,7 @@ const MotionArtwork = (() => {
       logoEl.classList.remove('hidden');
       logoEl.classList.add('is-loaded');
       titleEl.classList.add('has-artist-logo');
+      syncStickyArtistLogos(data.logoUrl, artistName);
     };
     logoEl.onerror = () => {
       if (fallbackTimer) clearTimeout(fallbackTimer);
@@ -1017,6 +1050,7 @@ const MotionArtwork = (() => {
       logoEl.classList.add('hidden');
       logoEl.classList.remove('is-loaded');
       titleEl.classList.remove('has-artist-logo');
+      syncStickyArtistLogos('', artistName);
     };
     logoEl.src = data.logoUrl;
   }

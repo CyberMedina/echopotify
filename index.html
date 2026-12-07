@@ -6,7 +6,7 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-build" content="2026.12.06-106" />
+  <meta name="app-build" content="2026.12.06-107" />
   <meta name="theme-color" content="#121212" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -67,11 +67,11 @@
   <link rel="dns-prefetch" href="https://i.scdn.co" />
   <link rel="dns-prefetch" href="https://mosaic.scdn.co" />
   <link rel="stylesheet" href="src/css/base.css?v=7.6" />
-  <link rel="stylesheet" href="src/css/views.css?v=10.8" />
+  <link rel="stylesheet" href="src/css/views.css?v=10.9" />
   <link rel="stylesheet" href="src/css/now-playing.css?v=12.7" />
   <link rel="stylesheet" href="src/css/theme-modals.css?v=10.1" />
   <link rel="stylesheet" href="src/css/mobile-base.css?v=2.4" />
-  <link rel="stylesheet" href="src/css/mobile-views.css?v=3.9" />
+  <link rel="stylesheet" href="src/css/mobile-views.css?v=4.0" />
   <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=4.4" />
   <link rel="stylesheet" href="src/css/liquid-glass.css?v=2.6" />
   <script>
@@ -373,9 +373,10 @@
            ================================================================ -->
       <section class="screen-view" id="view-artist">
         <div class="mobile-sticky-detail-bar" id="artistMobileStickyBar" aria-hidden="true">
+          <img class="artist-sticky-logo hidden" id="artistMobileStickyLogo" alt="" decoding="async" />
           <span class="mobile-sticky-detail-title" id="artistMobileStickyTitle"></span>
         </div>
-        <!-- Top Nav Bar: Back Button, Sticky Title & Options -->
+        <!-- Top Nav Bar: Back Button, Sticky Logo/Title & Options -->
         <div class="artist-top-bar">
           <button class="artist-nav-btn" id="artistBackBtn" title="Atrás">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"
@@ -383,7 +384,10 @@
               <polyline points="15 18 9 12 15 6"></polyline>
             </svg>
           </button>
-          <span class="artist-top-bar-title" id="artistTopBarTitle"></span>
+          <div class="artist-top-bar-center" id="artistTopBarCenter">
+            <img class="artist-sticky-logo hidden" id="artistTopBarLogo" alt="" decoding="async" />
+            <span class="artist-top-bar-title" id="artistTopBarTitle"></span>
+          </div>
           <button class="artist-nav-btn" id="artistMoreBtn" title="Más opciones">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
               <circle cx="12" cy="5" r="2"></circle>
@@ -1487,7 +1491,7 @@
   <script src="src/js/services/radio.js?v=7.2"></script>
   <script src="src/js/services/homeFeed.js?v=1.5"></script>
   <script src="src/js/services/lyrics.js?v=8.2"></script>
-  <script src="src/js/services/motionArtwork.js?v=3.1"></script>
+  <script src="src/js/services/motionArtwork.js?v=3.2"></script>
   <script src="src/js/services/mediaSession.js?v=1.2"></script>
 
   <!-- UI Views & Renderers -->
@@ -1496,7 +1500,7 @@
   <script src="src/js/views/player.js?v=13.1"></script>
 
   <!-- Controllers & Bootstrap -->
-  <script src="src/js/controllers/navigation.js?v=9.7"></script>
+  <script src="src/js/controllers/navigation.js?v=9.8"></script>
   <script src="src/js/controllers/events.js?v=13.5"></script>
   <script src="src/js/main.js?v=10.4"></script>
 </body>

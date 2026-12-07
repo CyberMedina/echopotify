@@ -564,9 +564,23 @@ body.layout-mobile .mobile-sticky-detail-title {
 }
 
 body.layout-mobile #view-album.active.is-scrolled #albumMobileStickyTitle,
-body.layout-mobile #view-artist.active.is-scrolled #artistMobileStickyTitle {
+body.layout-mobile #view-artist.active.is-scrolled #artistMobileStickyTitle,
+body.layout-mobile #view-artist.active.is-scrolled #artistMobileStickyLogo {
   transform: translate3d(0, 0, 0);
   opacity: 1;
+}
+
+body.layout-mobile #artistMobileStickyLogo {
+  max-height: 26px;
+  max-width: 185px;
+  transform: translate3d(0, 6px, 0);
+  opacity: 0;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+}
+
+body.layout-mobile #artistMobileStickyTitle.has-artist-logo,
+body.layout-mobile #artistMobileStickyLogo.hidden {
+  display: none !important;
 }
 
 /* Compact Liquid Glass Timeline Pill aligned symmetrically opposite the Back button */
@@ -816,7 +830,7 @@ body.layout-mobile .artist-top-bar {
 }
 
 body.layout-mobile .artist-top-bar::before,
-body.layout-mobile .artist-top-bar-title {
+body.layout-mobile .artist-top-bar-center {
   display: none;
 }
 
