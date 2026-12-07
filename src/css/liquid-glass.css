@@ -1165,7 +1165,7 @@ body.layout-mobile:not(.theme-dark) .np-dock-btn.active {
 }
 
 /* 4I. Modals, Flyout Sheets & Login Glass Card */
-body:not(.layout-mobile) .devices-flyout-card {
+body:not(.layout-mobile) .devices-flyout-card:not(.editorial-flyout-card) {
   position: relative;
   isolation: isolate;
   background: var(--lg-tint-strong);
@@ -1173,6 +1173,10 @@ body:not(.layout-mobile) .devices-flyout-card {
   box-shadow: var(--lg-shadow);
   backdrop-filter: var(--lg-bf-card);
   -webkit-backdrop-filter: var(--lg-bf-card);
+}
+
+body:not(.layout-mobile) .editorial-flyout-card::before {
+  display: none;
 }
 
 .spotify-modal-card {

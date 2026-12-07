@@ -3496,19 +3496,6 @@ body.album-light-active .album-timeline-pill {
   flex-shrink: 0;
 }
 
-.editorial-sheet-body {
-  padding: 20px 24px 28px 24px;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.editorial-sheet-text {
-  font-size: 16px;
-  line-height: 1.68;
-  color: rgba(255, 255, 255, 0.88);
-  white-space: pre-line;
-}
-
 .mobile-sticky-detail-bar {
   display: none;
 }

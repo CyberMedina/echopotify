@@ -852,6 +852,17 @@ async function openEntityDetail(entityId) {
     } else if (entity.type === 'album') {
       const albData = await spotifyFetch(`/albums/${entity.spotifyId}`);
       if (albData) {
+        const releaseYear = albData.release_date ? String(albData.release_date).split('-')[0] : '';
+        const typeLabel = albData.album_type === 'single'
+          ? 'Sencillo'
+          : (albData.album_type === 'compilation' ? 'Recopilación' : 'Álbum');
+        entity.year = releaseYear;
+        entity.releaseDate = albData.release_date || '';
+        entity.meta = releaseYear ? `${typeLabel} • ${releaseYear}` : typeLabel;
+        if (state.activeScreen === 'album' && state.selectedEntityId === entity.id) {
+          const metaEl = document.getElementById('albumDetailMeta');
+          if (metaEl) metaEl.textContent = entity.meta;
+        }
         if (albData.external_ids && albData.external_ids.upc) {
           entity.upc = String(albData.external_ids.upc).trim();
           if (state.activeScreen === 'album' && state.selectedEntityId === entity.id && typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncAlbumDetail === 'function') {

@@ -417,11 +417,17 @@ function cleanEditorialText(raw) {
     .replace(/\\u003[cC]/g, '<')
     .replace(/\\u003[eE]/g, '>')
     .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:p|div)>/gi, '\n\n')
     .replace(/<[^>]+>/g, '')
     .replace(/&amp;/g, '&')
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
-    .replace(/\s+/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
   return cleaned.length >= 20 ? cleaned : null;
 }
@@ -668,7 +674,7 @@ export default {
     const cleanTarget = targetUrl.split('?')[0];
     const lang = sanitizeAppleLang(reqUrl.searchParams.get('lang'));
     const cacheKeyUrl = new URL(reqUrl.origin);
-    cacheKeyUrl.searchParams.set('v', '9');
+    cacheKeyUrl.searchParams.set('v', '10');
     cacheKeyUrl.searchParams.set('l', lang.toLowerCase());
     cacheKeyUrl.searchParams.set('u', cleanTarget);
     const cacheKey = new Request(cacheKeyUrl.toString(), { method: 'GET' });

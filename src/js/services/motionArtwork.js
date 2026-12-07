@@ -9,7 +9,7 @@
 
 const MotionArtwork = (() => {
   const WORKER_URL = 'https://spotiecho-artwork.medinajhonatan02.workers.dev';
-  const STORAGE_KEY = 'sp_motion_artwork_cache_v9';
+  const STORAGE_KEY = 'sp_motion_artwork_cache_v10';
   const LOGO_STORAGE_KEY = 'sp_artist_logo_cache_v1';
   const ARTIST_VIDEO_STORAGE_KEY = 'sp_artist_video_cache_v3';
   const HIT_TTL_MS = 7 * 24 * 60 * 60 * 1000;    // 7 days
