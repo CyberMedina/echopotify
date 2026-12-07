@@ -405,6 +405,12 @@ function isSafeAppleMusicUrl(raw) {
   }
 }
 
+function sanitizeAppleLang(raw) {
+  const val = String(raw || '').trim();
+  if (!val) return 'es-MX';
+  return /^[a-z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/.test(val) ? val : 'es-MX';
+}
+
 function cleanEditorialText(raw) {
   if (!raw) return null;
   const cleaned = String(raw)
@@ -423,6 +429,7 @@ function cleanEditorialText(raw) {
 function extractEditorialMetadata(html) {
   let audioBadges = null;
   let editorialNote = null;
+  let artistBio = null;
   let colors = null;
 
   const badgeMatch = html.match(/"audioBadges"\s*:\s*(\{[^}]+\})/);
@@ -448,6 +455,16 @@ function extractEditorialMetadata(html) {
     }
   }
 
+  const bioMatch = html.match(/"bio"\s*:\s*"((?:[^"\\]|\\.)+)"/);
+  if (bioMatch) {
+    try {
+      const decoded = JSON.parse(`"${bioMatch[1]}"`);
+      artistBio = cleanEditorialText(decoded);
+    } catch (_) {
+      artistBio = cleanEditorialText(bioMatch[1]);
+    }
+  }
+
   // Extract Apple Music's official hand-calibrated artwork color dictionary
   const colorBlockMatch = html.match(/"bgColor"\s*:\s*"([0-9a-fA-F]{6})"[^}]{0,260}/);
   if (colorBlockMatch) {
@@ -468,7 +485,7 @@ function extractEditorialMetadata(html) {
     }
   }
 
-  return { audioBadges, editorialNote, colors };
+  return { audioBadges, editorialNote, artistBio, colors };
 }
 
 async function extractDirectH264Mp4(masterM3u8Url) {
@@ -510,14 +527,23 @@ async function extractDirectH264Mp4(masterM3u8Url) {
   };
 }
 
-async function resolveFromAppleUrl(pageUrl) {
-  const pageRes = await fetch(pageUrl, { headers: BROWSER_HEADERS });
+async function resolveFromAppleUrl(pageUrl, lang = 'es-MX') {
+  const target = new URL(pageUrl);
+  if ((target.pathname.includes('/album/') || target.pathname.includes('/artist/')) && lang) {
+    target.searchParams.set('l', lang);
+  }
+  const baseLang = lang.split('-')[0].toLowerCase();
+  const headers = {
+    ...BROWSER_HEADERS,
+    'Accept-Language': `${lang},${baseLang};q=0.9,en-US;q=0.7,en;q=0.6`
+  };
+  const pageRes = await fetch(target.toString(), { headers });
   if (!pageRes.ok) {
     return { found: false, hasMotion: false, status: pageRes.status };
   }
 
   const html = await pageRes.text();
-  const { audioBadges, editorialNote, colors } = extractEditorialMetadata(html);
+  const { audioBadges, editorialNote, artistBio, colors } = extractEditorialMetadata(html);
   const m3u8Matches = [...new Set(html.match(/https:\/\/[^"'\s\\]+\.m3u8[^"'\s\\]*/g) || [])];
 
   let square = null;
@@ -546,6 +572,7 @@ async function resolveFromAppleUrl(pageUrl) {
     wideRes: wide ? `${wide.width}x${wide.height}` : null,
     audioBadges,
     editorialNote,
+    artistBio,
     colors
   };
 }
@@ -639,8 +666,10 @@ export default {
 
     // Route 2: Apple Music Album/Artist Motion Artwork + Metadata (7-day Edge cache)
     const cleanTarget = targetUrl.split('?')[0];
+    const lang = sanitizeAppleLang(reqUrl.searchParams.get('lang'));
     const cacheKeyUrl = new URL(reqUrl.origin);
-    cacheKeyUrl.searchParams.set('v', '7');
+    cacheKeyUrl.searchParams.set('v', '9');
+    cacheKeyUrl.searchParams.set('l', lang.toLowerCase());
     cacheKeyUrl.searchParams.set('u', cleanTarget);
     const cacheKey = new Request(cacheKeyUrl.toString(), { method: 'GET' });
 
@@ -653,12 +682,12 @@ export default {
     }
 
     try {
-      const data = await resolveFromAppleUrl(cleanTarget);
+      const data = await resolveFromAppleUrl(cleanTarget, lang);
       const response = new Response(JSON.stringify(data), {
         status: 200,
         headers: {
           ...corsHeaders,
-          'Cache-Control': (data.hasMotion || data.editorialNote) ? 'public, max-age=604800' : 'public, max-age=3600'
+          'Cache-Control': (data.hasMotion || data.editorialNote || data.artistBio) ? 'public, max-age=604800' : 'public, max-age=3600'
         }
       });
       if (data.found) {

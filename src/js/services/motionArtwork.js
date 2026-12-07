@@ -9,9 +9,9 @@
 
 const MotionArtwork = (() => {
   const WORKER_URL = 'https://spotiecho-artwork.medinajhonatan02.workers.dev';
-  const STORAGE_KEY = 'sp_motion_artwork_cache_v8';
+  const STORAGE_KEY = 'sp_motion_artwork_cache_v9';
   const LOGO_STORAGE_KEY = 'sp_artist_logo_cache_v1';
-  const ARTIST_VIDEO_STORAGE_KEY = 'sp_artist_video_cache_v2';
+  const ARTIST_VIDEO_STORAGE_KEY = 'sp_artist_video_cache_v3';
   const HIT_TTL_MS = 7 * 24 * 60 * 60 * 1000;    // 7 days
   const MISS_TTL_MS = 6 * 60 * 60 * 1000;        // 6 hours
   const LOGO_HIT_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
@@ -54,11 +54,18 @@ const MotionArtwork = (() => {
     return String(artistStr || '').split(',')[0].trim();
   }
 
+  function getEditorialLang() {
+    const raw = (typeof state !== 'undefined' && state && state.appLanguage)
+      ? String(state.appLanguage).trim()
+      : 'es-MX';
+    return /^[a-z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/.test(raw) ? raw : 'es-MX';
+  }
+
   function makeKey(artist, album) {
     const a = normalize(primaryArtist(artist));
     const b = normalize(album);
     if (!b) return '';
-    return `${a}::${b}`;
+    return `${getEditorialLang().toLowerCase()}::${a}::${b}`;
   }
 
   function loadCache(storageKey = STORAGE_KEY) {
@@ -268,8 +275,9 @@ const MotionArtwork = (() => {
           colors: null
         };
 
+        const lang = getEditorialLang();
         for (const appleUrl of candidateUrls) {
-          const res = await fetch(`${WORKER_URL}/?url=${encodeURIComponent(appleUrl)}`);
+          const res = await fetch(`${WORKER_URL}/?url=${encodeURIComponent(appleUrl)}&lang=${encodeURIComponent(lang)}`);
           if (!res.ok) continue;
           const json = await res.json();
           if (json && json.found) {
@@ -815,14 +823,24 @@ const MotionArtwork = (() => {
     }
   }
 
+  function renderArtistBioUI(data) {
+    const bio = (data && data.bio) ? String(data.bio).trim() : '';
+    if (!bio) return;
+    const bioEl = document.getElementById('artistBioText');
+    if (bioEl) bioEl.textContent = bio;
+  }
+
   async function fetchArtistVideoData(artistName) {
     const cleanName = primaryArtist(artistName);
-    const key = normalize(cleanName);
-    if (!key) return null;
+    const normName = normalize(cleanName);
+    if (!normName) return null;
+
+    const lang = getEditorialLang();
+    const key = `${lang.toLowerCase()}::${normName}`;
 
     const cached = artistVideoCacheMap[key];
     if (cached) {
-      const ttl = cached.hasMotion ? HIT_TTL_MS : MISS_TTL_MS;
+      const ttl = (cached.hasMotion || cached.bio) ? HIT_TTL_MS : MISS_TTL_MS;
       if (Date.now() - (cached.ts || 0) <= ttl) return cached;
       delete artistVideoCacheMap[key];
     }
@@ -835,18 +853,18 @@ const MotionArtwork = (() => {
         if (!aRes.ok) return null;
         const aJson = await aRes.json();
         const artists = Array.isArray(aJson.results) ? aJson.results : [];
-        const match = artists.find((x) => normalize(x.artistName) === key)
-          || artists.find((x) => normalize(x.artistName).includes(key) || key.includes(normalize(x.artistName)))
+        const match = artists.find((x) => normalize(x.artistName) === normName)
+          || artists.find((x) => normalize(x.artistName).includes(normName) || normName.includes(normalize(x.artistName)))
           || artists[0];
         if (!match || !match.artistLinkUrl) {
-          const miss = { ts: Date.now(), hasMotion: false, squareUrl: null, tallUrl: null, wideUrl: null };
+          const miss = { ts: Date.now(), hasMotion: false, squareUrl: null, tallUrl: null, wideUrl: null, bio: null };
           artistVideoCacheMap[key] = miss;
           saveCache(artistVideoCacheMap, ARTIST_VIDEO_STORAGE_KEY);
           return miss;
         }
 
         const cleanUrl = match.artistLinkUrl.split('?')[0];
-        const wRes = await fetch(`${WORKER_URL}/?url=${encodeURIComponent(cleanUrl)}`);
+        const wRes = await fetch(`${WORKER_URL}/?url=${encodeURIComponent(cleanUrl)}&lang=${encodeURIComponent(lang)}`);
         if (!wRes.ok) return null;
         const json = await wRes.json();
         const entry = {
@@ -854,7 +872,8 @@ const MotionArtwork = (() => {
           hasMotion: Boolean(json && json.hasMotion && (json.squareUrl || json.tallUrl || json.wideUrl)),
           squareUrl: (json && json.squareUrl) || null,
           tallUrl: (json && json.tallUrl) || null,
-          wideUrl: (json && json.wideUrl) || null
+          wideUrl: (json && json.wideUrl) || null,
+          bio: (json && json.artistBio) || null
         };
         artistVideoCacheMap[key] = entry;
         saveCache(artistVideoCacheMap, ARTIST_VIDEO_STORAGE_KEY);
@@ -872,38 +891,41 @@ const MotionArtwork = (() => {
 
   async function syncArtistHeroVideo(artistName) {
     const videoEl = document.getElementById('artistHeroVideo');
-    if (!videoEl) return;
 
-    if (!isEnabled() || !artistName) {
+    if (!artistName) {
       artistVideoCurrentKey = '';
       artistVideoCurrentData = null;
-      clearVideo(videoEl);
+      if (videoEl) clearVideo(videoEl);
       return;
     }
 
-    const key = normalize(primaryArtist(artistName));
-    if (!key) {
+    const normName = normalize(primaryArtist(artistName));
+    if (!normName) {
       artistVideoCurrentKey = '';
       artistVideoCurrentData = null;
-      clearVideo(videoEl);
+      if (videoEl) clearVideo(videoEl);
       return;
     }
+
+    const key = `${getEditorialLang().toLowerCase()}::${normName}`;
 
     if (key === artistVideoCurrentKey && artistVideoCurrentData) {
       syncArtistVideoPlayback();
+      renderArtistBioUI(artistVideoCurrentData);
       return;
     }
 
     artistVideoCurrentKey = key;
     artistVideoCurrentData = null;
-    clearVideo(videoEl);
+    if (videoEl) clearVideo(videoEl);
 
     const seq = ++artistVideoSeq;
     const data = await fetchArtistVideoData(artistName);
-    if (seq !== artistVideoSeq || key !== artistVideoCurrentKey || !isEnabled()) return;
+    if (seq !== artistVideoSeq || key !== artistVideoCurrentKey) return;
 
     artistVideoCurrentData = data;
-    syncArtistVideoPlayback();
+    renderArtistBioUI(data);
+    if (isEnabled()) syncArtistVideoPlayback();
   }
 
   async function syncArtistLogo(artistName) {

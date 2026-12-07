@@ -474,12 +474,9 @@ async function openArtistDetail(entityId, artistHint = null) {
   const resolvedArtistName = artist.name || artist.title || 'Artista';
   if (titleEl) titleEl.textContent = resolvedArtistName;
   if (topBarTitleEl) topBarTitleEl.textContent = resolvedArtistName;
-  if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncArtistLogo === 'function') {
-    MotionArtwork.syncArtistLogo(resolvedArtistName);
-  }
 
   const listenersEl = document.getElementById('artistHeroListeners');
-  if (listenersEl) listenersEl.textContent = artist.listeners || 'Oyentes mensuales en Spotify';
+  if (listenersEl) listenersEl.textContent = artist.listeners || 'Seguidores en Spotify';
 
   // Default tab: Inicio
   switchArtistTab('inicio');
@@ -499,12 +496,13 @@ async function openArtistDetail(entityId, artistHint = null) {
   const monthNumEl = document.getElementById('artistInfoMonthlyNum');
   if (monthNumEl) monthNumEl.textContent = artist.listenersFull || artist.listeners || '—';
 
-  const followersEl = document.getElementById('artistInfoFollowers');
-  if (followersEl) followersEl.textContent = artist.followers || 'Seguidores en Spotify';
-
   const bioEl = document.getElementById('artistBioText');
   if (bioEl) {
-    bioEl.textContent = artist.bio || `${artist.name || artist.title} en Spotify. Información y estadísticas en vivo.`;
+    bioEl.textContent = artist.bio || `Descubre lo mejor de ${artist.name || artist.title} en Spotify.`;
+  }
+
+  if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncArtistLogo === 'function') {
+    MotionArtwork.syncArtistLogo(resolvedArtistName);
   }
 
   const genresWrap = document.getElementById('artistGenresWrap');
@@ -619,23 +617,16 @@ async function openArtistDetail(entityId, artistHint = null) {
         if (profileRes.followers && typeof profileRes.followers.total === 'number') {
           const total = Math.max(0, Math.round(profileRes.followers.total));
           const compact = formatCompactArtistCount(total);
-          artist.listeners = `${compact} ${total === 1 ? 'oyente mensual' : 'oyentes mensuales'}`;
+          artist.listeners = `${compact} ${total === 1 ? 'seguidor' : 'seguidores'}`;
           artist.listenersFull = total.toLocaleString('es-MX');
-          artist.followers = total >= 1000
-            ? `Más de ${compact} seguidores en Spotify`
-            : `${compact} ${total === 1 ? 'seguidor' : 'seguidores'} en Spotify`;
           if (listenersEl) listenersEl.textContent = artist.listeners;
           if (monthNumEl) monthNumEl.textContent = artist.listenersFull;
-          if (followersEl) followersEl.textContent = artist.followers;
         }
         if (profileRes.genres && profileRes.genres.length > 0) {
           artist.genres = profileRes.genres;
           if (genresWrap) {
             genresWrap.innerHTML = artist.genres.map(g => `<span class="artist-genre-pill">${g}</span>`).join('');
           }
-        }
-        if (bioEl && !artist.bio) {
-          bioEl.textContent = `${artist.name || artist.title} cuenta con ${artist.listeners || 'millones de oyentes'} en Spotify.`;
         }
       }
 
