@@ -11,10 +11,11 @@
 
 const MotionArtwork = (() => {
   const WORKER_URL = 'https://spotiecho-artwork.medinajhonatan02.workers.dev';
-  const STORAGE_KEY = 'sp_motion_artwork_cache_v10';
+  const STORAGE_KEY = 'sp_motion_artwork_cache_v11';
   const ARTIST_STORAGE_KEY = 'sp_artist_enrich_cache_v4';
   const HIT_TTL_MS = 7 * 24 * 60 * 60 * 1000;    // 7 days for rich hits (motion, note, bio, logo, colors)
-  const MISS_TTL_MS = 6 * 60 * 60 * 1000;        // 6 hours for misses
+  const MISS_TTL_MS = 6 * 60 * 60 * 1000;        // 6 hours for found albums without motion/note
+  const NOT_FOUND_TTL_MS = 15 * 60 * 1000;       // 15 min for not-found misses (prevents sticky upstream glitches)
   const MAX_CACHE_ENTRIES = 140;
   const WORKER_TIMEOUT_MS = 9000;
 
@@ -132,7 +133,9 @@ const MotionArtwork = (() => {
   function getCachedAlbum(key) {
     if (!key || !cacheMap[key]) return null;
     const entry = cacheMap[key];
-    const ttl = isRichAlbumEntry(entry) ? HIT_TTL_MS : MISS_TTL_MS;
+    const ttl = isRichAlbumEntry(entry)
+      ? HIT_TTL_MS
+      : (entry.found ? MISS_TTL_MS : NOT_FOUND_TTL_MS);
     if (Date.now() - (entry.ts || 0) > ttl) {
       delete cacheMap[key];
       return null;

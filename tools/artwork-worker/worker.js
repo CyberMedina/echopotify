@@ -29,7 +29,7 @@
  */
 
 const WORKER_VERSION = 6;
-const CACHE_SCHEMA_VER = '10';
+const CACHE_SCHEMA_VER = '11';
 
 const ALLOWED_ORIGINS = [
   'https://cybermedina.github.io',
@@ -934,18 +934,109 @@ async function resolveFromAppleUrl(pageUrl, lang = 'es-MX', options = {}) {
 }
 
 // ---------------------------------------------------------------------------
-// SERVER-SIDE ITUNES LOOKUP & UNIFIED RESOLVERS (Album + Artist)
+// APPLE MUSIC NATIVE WEB SEARCH + ITUNES FALLBACK (Zero Cloudflare 429 blocks!)
 // ---------------------------------------------------------------------------
+async function searchAppleMusicWeb(term, kindWanted = 'album') {
+  const q = String(term || '').trim();
+  if (!q) return { ok: true, items: [], songFallbackItems: [] };
+
+  try {
+    const url = `https://music.apple.com/us/search?term=${encodeURIComponent(q)}`;
+    const res = await fetchWithTimeout(url, { headers: BROWSER_HEADERS }, 6000);
+    if (!res.ok) return { ok: false, items: [], songFallbackItems: [] };
+
+    const html = await res.text();
+    const scriptMatch = html.match(/<script[^>]+id="serialized-server-data"[^>]*>([\s\S]*?)<\/script>/i);
+    if (!scriptMatch) return { ok: false, items: [], songFallbackItems: [] };
+
+    const parsed = JSON.parse(scriptMatch[1]);
+    const pages = Array.isArray(parsed) ? parsed : (Array.isArray(parsed && parsed.data) ? parsed.data : [parsed]);
+    let sections = null;
+    for (const page of pages) {
+      if (page && page.data && Array.isArray(page.data.sections) && page.data.sections.length > 0) {
+        sections = page.data.sections;
+        break;
+      }
+    }
+    if (!sections) return { ok: true, items: [], songFallbackItems: [] };
+
+    const seenUrls = new Set();
+    const items = [];
+    const seenSongAlbumUrls = new Set();
+    const songFallbackItems = [];
+
+    const cleanSubtitleArtist = (rawSub) => {
+      const s = String(rawSub || '').trim();
+      // Top search subtitles look like "Album · Chappell Roan" or "Song · Chappell Roan"
+      const parts = s.split(/\s*[·•]\s*/);
+      return parts.length > 1 ? parts[parts.length - 1].trim() : s;
+    };
+
+    for (const sec of sections) {
+      if (!sec || !Array.isArray(sec.items)) continue;
+      for (const it of sec.items) {
+        if (!it || typeof it !== 'object') continue;
+        const cd = it.contentDescriptor || (it.segue && it.segue.destination && it.segue.destination.contentDescriptor);
+        if (!cd || !cd.url) continue;
+
+        const kind = String(cd.kind || '').toLowerCase();
+        const rawUrl = String(cd.url);
+        const cleanUrl = rawUrl.split('?')[0];
+        const title = String(it.title || (it.titleLinks && it.titleLinks[0] && it.titleLinks[0].title) || '').trim();
+        const rawSub = String(it.subtitle || (it.subtitleLinks && it.subtitleLinks[0] && it.subtitleLinks[0].title) || '').trim();
+        const artistName = cleanSubtitleArtist(rawSub);
+        const isExplicit = Boolean(it.showExplicitBadge || it.explicitBadge);
+
+        if (kindWanted === 'album' && kind === 'album' && cleanUrl.includes('/album/')) {
+          if (!seenUrls.has(cleanUrl)) {
+            seenUrls.add(cleanUrl);
+            items.push({
+              collectionName: title,
+              artistName,
+              collectionExplicitness: isExplicit ? 'explicit' : 'notExplicit',
+              collectionViewUrl: cleanUrl
+            });
+          }
+        } else if (kindWanted === 'album' && kind === 'song' && cleanUrl.includes('/album/')) {
+          // Single released as a track inside a full album (e.g. "HOT TO GO!" -> "The Rise and Fall of a Midwest Princess")
+          if (!seenSongAlbumUrls.has(cleanUrl)) {
+            seenSongAlbumUrls.add(cleanUrl);
+            songFallbackItems.push({
+              collectionName: title,
+              artistName,
+              collectionExplicitness: isExplicit ? 'explicit' : 'notExplicit',
+              collectionViewUrl: cleanUrl
+            });
+          }
+        } else if (kindWanted === 'artist' && kind === 'artist' && cleanUrl.includes('/artist/')) {
+          if (!seenUrls.has(cleanUrl)) {
+            seenUrls.add(cleanUrl);
+            items.push({
+              artistName: title,
+              artistLinkUrl: cleanUrl,
+              primaryGenreName: ''
+            });
+          }
+        }
+      }
+    }
+
+    return { ok: true, items, songFallbackItems };
+  } catch (_) {
+    return { ok: false, items: [], songFallbackItems: [] };
+  }
+}
+
 async function fetchItunesJson(url) {
   try {
     const res = await fetchWithTimeout(url, {
       headers: { 'User-Agent': BROWSER_HEADERS['User-Agent'], 'Accept': 'application/json' }
-    }, 4000);
-    if (!res.ok) return [];
+    }, 3200);
+    if (!res.ok) return { ok: false, results: [] };
     const json = await res.json();
-    return Array.isArray(json && json.results) ? json.results : [];
+    return { ok: true, results: Array.isArray(json && json.results) ? json.results : [] };
   } catch (_) {
-    return [];
+    return { ok: false, results: [] };
   }
 }
 
@@ -955,41 +1046,55 @@ async function lookupItunesByUpc(upc, storefront = 'us') {
 
   const toCollections = (arr) => arr.filter((x) => x && x.wrapperType === 'collection' && x.collectionViewUrl);
 
-  // Query US first (largest catalog & motion coverage); fallback to local storefront if different and empty
-  let hits = toCollections(await fetchItunesJson(`https://itunes.apple.com/lookup?upc=${encodeURIComponent(cleanUpc)}&country=us`));
-  if (hits.length === 0 && storefront && storefront !== 'us') {
-    hits = toCollections(await fetchItunesJson(`https://itunes.apple.com/lookup?upc=${encodeURIComponent(cleanUpc)}&country=${encodeURIComponent(storefront)}`));
+  const usRes = await fetchItunesJson(`https://itunes.apple.com/lookup?upc=${encodeURIComponent(cleanUpc)}&country=us`);
+  let hits = toCollections(usRes.results);
+  if (hits.length === 0 && usRes.ok && storefront && storefront !== 'us') {
+    const localRes = await fetchItunesJson(`https://itunes.apple.com/lookup?upc=${encodeURIComponent(cleanUpc)}&country=${encodeURIComponent(storefront)}`);
+    hits = toCollections(localRes.results);
   }
   return hits;
 }
 
 async function searchItunesAlbums(term, storefront = 'us', limit = 12) {
   const q = String(term || '').trim();
-  if (!q) return [];
-  const results = await fetchItunesJson(
+  if (!q) return { ok: true, results: [] };
+  const res = await fetchItunesJson(
     `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=album&country=${encodeURIComponent(storefront)}&limit=${limit}`
   );
-  return results.filter((x) => x && x.wrapperType === 'collection' && x.collectionViewUrl);
+  return {
+    ok: res.ok,
+    results: res.results.filter((x) => x && x.wrapperType === 'collection' && x.collectionViewUrl)
+  };
 }
 
-async function searchItunesArtist(artistName, storefront = 'us') {
+async function searchArtistBest(artistName, storefront = 'us') {
   const q = String(artistName || '').trim();
   const normArt = normalizeText(q);
-  if (!normArt) return null;
+  if (!normArt) return { ok: true, match: null };
 
-  let results = await fetchItunesJson(
-    `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=musicArtist&country=us&limit=6`
-  );
-  if (results.length === 0 && storefront && storefront !== 'us') {
-    results = await fetchItunesJson(
-      `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=musicArtist&country=${encodeURIComponent(storefront)}&limit=6`
-    );
+  // Primary: Apple Music native web search (immune to iTunes shared-IP 429s on Cloudflare Workers!)
+  const amSearch = await searchAppleMusicWeb(q, 'artist');
+  if (amSearch.items.length > 0) {
+    amSearch.items.sort((a, b) => scoreArtistCandidate(b, normArt) - scoreArtistCandidate(a, normArt));
+    const best = amSearch.items[0];
+    if (best && scoreArtistCandidate(best, normArt) > 0) {
+      return { ok: true, match: best };
+    }
   }
-  if (results.length === 0) return null;
 
-  results.sort((a, b) => scoreArtistCandidate(b, normArt) - scoreArtistCandidate(a, normArt));
-  const best = results[0];
-  return (best && scoreArtistCandidate(best, normArt) > 0) ? best : null;
+  // Secondary fallback: iTunes API
+  const itRes = await fetchItunesJson(
+    `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=musicArtist&country=${encodeURIComponent(storefront || 'us')}&limit=6`
+  );
+  if (itRes.results.length > 0) {
+    itRes.results.sort((a, b) => scoreArtistCandidate(b, normArt) - scoreArtistCandidate(a, normArt));
+    const best = itRes.results[0];
+    if (best && scoreArtistCandidate(best, normArt) > 0) {
+      return { ok: true, match: best };
+    }
+  }
+
+  return { ok: amSearch.ok || itRes.ok, match: null };
 }
 
 function mergeAlbumPayload(base, extra) {
@@ -1034,7 +1139,8 @@ async function resolveAlbumUnified({ artist, album, upc, lang }) {
     editorialNote: null,
     colors: null,
     appleUrl: null,
-    matchedBy: 'none'
+    matchedBy: 'none',
+    _cacheable: true
   };
 
   if (!normAlb && !upc) return emptyResult;
@@ -1042,6 +1148,7 @@ async function resolveAlbumUnified({ artist, album, upc, lang }) {
   const triedUrls = new Set();
   let merged = null;
   let matchedBy = 'none';
+  let anySearchSucceeded = false;
 
   const tryAppleUrl = async (url, sourceTag, checkOtherVersions = false) => {
     const clean = String(url || '').split('?')[0];
@@ -1057,7 +1164,7 @@ async function resolveAlbumUnified({ artist, album, upc, lang }) {
       merged = mergeAlbumPayload(merged, data);
       if (merged.hasMotion) return true;
 
-      // Free bonus: if this edition has no motion, check Apple's own "other-versions" (e.g. Explicit/Deluxe)
+      // Free bonus: if this edition has no motion (e.g. Clean), check Apple's own "other-versions" (Explicit/Deluxe)
       if (checkOtherVersions && otherVersions.length > 0) {
         const altUrl = otherVersions.find((u) => !triedUrls.has(u));
         if (altUrl) {
@@ -1080,50 +1187,59 @@ async function resolveAlbumUnified({ artist, album, upc, lang }) {
   if (upc) {
     const upcHits = await lookupItunesByUpc(upc, storefront);
     if (upcHits.length > 0) {
+      anySearchSucceeded = true;
       upcHits.sort((a, b) => scoreAlbumCandidate(b, normArt, normAlb, cleanAlbum) - scoreAlbumCandidate(a, normArt, normAlb, cleanAlbum));
       const gotMotion = await tryAppleUrl(upcHits[0].collectionViewUrl, 'upc', true);
       if (gotMotion || (merged && merged.found && merged.editorialNote)) {
-        // If UPC found the exact album AND we already checked its other-versions, return right away!
-        return { ok: true, version: WORKER_VERSION, ...merged, matchedBy };
+        return { ok: true, version: WORKER_VERSION, ...merged, matchedBy, _cacheable: true };
       }
     }
   }
 
-  // TIER 2: Direct iTunes Album Search (1 subrequest, covers ~90% of catalog)
-  const searchQuery = cleanArtist ? `${cleanArtist} ${cleanAlbum}` : cleanAlbum;
-  let candidates = await searchItunesAlbums(searchQuery, 'us', 12);
-  if (candidates.length === 0 && storefront !== 'us') {
-    candidates = await searchItunesAlbums(searchQuery, storefront, 12);
-  }
-
-  const filterAndRank = (list) => list
+  const filterAndRank = (list, allowSongFallback = false) => list
     .filter((item) => {
       const rArt = normalizeText(item.artistName);
       const rAlb = normalizeText(item.collectionName);
-      return artistsMatch(rArt, normArt) && titlesMatch(rAlb, normAlb);
+      const artOk = artistsMatch(rArt, normArt);
+      const albOk = titlesMatch(rAlb, normAlb);
+      // For cross-script searches (e.g. 宇多田ヒカル -> Hikaru Utada), allow strong exact album title match
+      if (!artOk && normAlb.length >= 4 && rAlb === normAlb) return true;
+      return artOk && (albOk || allowSongFallback);
     })
     .map((item) => ({ item, score: scoreAlbumCandidate(item, normArt, normAlb, cleanAlbum) }))
-    .filter((x) => x.score >= 8)
+    .filter((x) => x.score >= (allowSongFallback ? 4 : 6))
     .sort((a, b) => b.score - a.score);
 
-  let ranked = filterAndRank(candidates);
+  // TIER 2 (Primary): Apple Music Native Web Search (immune to iTunes 429s, returns explicit edition #1!)
+  const searchQuery = cleanArtist ? `${cleanArtist} ${cleanAlbum}` : cleanAlbum;
+  const amSearch = await searchAppleMusicWeb(searchQuery, 'album');
+  if (amSearch.ok) anySearchSucceeded = true;
+  let ranked = filterAndRank(amSearch.items);
 
-  // TIER 3: Fallback to Artist Discography lookup (only if Tier 2 had no strong match)
-  if (ranked.length === 0 && cleanArtist && normAlb) {
-    const artistObj = await searchItunesArtist(cleanArtist, storefront);
-    if (artistObj && artistObj.artistId) {
-      const disco = await fetchItunesJson(
-        `https://itunes.apple.com/lookup?id=${artistObj.artistId}&entity=album&country=us&limit=150`
-      );
-      const albumsOnly = disco.filter((x) => x && x.wrapperType === 'collection' && x.collectionViewUrl);
-      ranked = filterAndRank(albumsOnly);
+  // TIER 2B: If no album matched directly (e.g. single "HOT TO GO!" whose parent is a full album),
+  // match the song inside Apple Music search results and resolve its parent album!
+  if (ranked.length === 0 && amSearch.songFallbackItems.length > 0) {
+    const songMatches = amSearch.songFallbackItems
+      .filter((item) => artistsMatch(normalizeText(item.artistName), normArt) && titlesMatch(normalizeText(item.collectionName), normAlb))
+      .map((item) => ({ item, score: scoreAlbumCandidate(item, normArt, normAlb, cleanAlbum) }))
+      .sort((a, b) => b.score - a.score);
+    if (songMatches.length > 0) {
+      ranked = songMatches;
     }
   }
 
-  // TIER 4: Soundtrack / Compilation album-only fallback
+  // TIER 3 (Secondary): iTunes Search API fallback (only if Apple Music web search didn't find a match)
+  if (ranked.length === 0) {
+    const itSearch = await searchItunesAlbums(searchQuery, 'us', 12);
+    if (itSearch.ok) anySearchSucceeded = true;
+    ranked = filterAndRank(itSearch.results);
+  }
+
+  // TIER 4: Soundtrack / Compilation album-only fallback on Apple Music Web Search
   if (ranked.length === 0 && cleanAlbum && cleanArtist) {
-    const albOnly = await searchItunesAlbums(cleanAlbum, 'us', 10);
-    ranked = albOnly
+    const albOnly = await searchAppleMusicWeb(cleanAlbum, 'album');
+    if (albOnly.ok) anySearchSucceeded = true;
+    ranked = albOnly.items
       .filter((item) => titlesMatch(normalizeText(item.collectionName), normAlb))
       .map((item) => ({ item, score: scoreAlbumCandidate(item, normArt, normAlb, cleanAlbum) }))
       .filter((x) => x.score >= 6)
@@ -1132,16 +1248,19 @@ async function resolveAlbumUnified({ artist, album, upc, lang }) {
 
   // Try top 2 distinct candidate URLs (1st also inspects its free `other-versions` shelf)
   for (let i = 0; i < Math.min(2, ranked.length); i++) {
-    const gotMotion = await tryAppleUrl(ranked[i].item.collectionViewUrl, i === 0 ? 'search' : 'search-alt', i === 0);
+    const gotMotion = await tryAppleUrl(ranked[i].item.collectionViewUrl, i === 0 ? 'apple-search' : 'apple-search-alt', i === 0);
     if (gotMotion) break;
   }
 
-  if (!merged) return emptyResult;
+  if (!merged) {
+    return { ...emptyResult, _cacheable: anySearchSucceeded };
+  }
   return {
     ok: true,
     version: WORKER_VERSION,
     ...merged,
-    matchedBy
+    matchedBy,
+    _cacheable: true
   };
 }
 
@@ -1193,16 +1312,16 @@ async function resolveArtistUnified({ name, lang }) {
   // Run Apple Music Artist page enrichment AND TheAudioDB logo lookup IN PARALLEL!
   const [appleOutcome, logoOutcome] = await Promise.allSettled([
     (async () => {
-      const artistHit = await searchItunesArtist(cleanName, storefront);
-      if (!artistHit || !artistHit.artistLinkUrl) return null;
-      return await resolveFromAppleUrl(artistHit.artistLinkUrl, lang);
+      const searchRes = await searchArtistBest(cleanName, storefront);
+      if (!searchRes.match || !searchRes.match.artistLinkUrl) return { ok: searchRes.ok, data: null };
+      const data = await resolveFromAppleUrl(searchRes.match.artistLinkUrl, lang);
+      return { ok: true, data };
     })(),
     resolveArtistLogo(cleanName)
   ]);
 
-  const apple = (appleOutcome.status === 'fulfilled' && appleOutcome.value && appleOutcome.value.found)
-    ? appleOutcome.value
-    : null;
+  const appleWrap = (appleOutcome.status === 'fulfilled' && appleOutcome.value) ? appleOutcome.value : { ok: false, data: null };
+  const apple = (appleWrap.data && appleWrap.data.found) ? appleWrap.data : null;
   const logo = (logoOutcome.status === 'fulfilled' && logoOutcome.value)
     ? logoOutcome.value
     : { logoUrl: null, fanartUrl: null };
@@ -1222,7 +1341,8 @@ async function resolveArtistUnified({ name, lang }) {
     colors: apple ? apple.colors : null,
     logoUrl: logo.logoUrl || null,
     fanartUrl: logo.fanartUrl || null,
-    appleUrl: apple ? apple.appleUrl : null
+    appleUrl: apple ? apple.appleUrl : null,
+    _cacheable: Boolean(apple || logo.logoUrl || appleWrap.ok)
   };
 }
 
@@ -1294,17 +1414,21 @@ export default {
 
       try {
         const data = await resolveAlbumUnified({ artist, album, upc, lang });
+        const cacheable = data._cacheable !== false;
+        delete data._cacheable;
         const isRichHit = Boolean(data.hasMotion || data.editorialNote || data.colors || data.audioBadges);
-        const maxAge = isRichHit ? 604800 : 21600; // 7 days rich hit, 6h miss
+        const maxAge = isRichHit ? 604800 : 3600; // 7 days rich hit, 1h confirmed miss
         const response = new Response(JSON.stringify(data), {
           status: 200,
           headers: {
             ...corsHeaders,
-            'Cache-Control': `public, max-age=${maxAge}`,
-            'X-Worker-Cache': 'MISS'
+            'Cache-Control': cacheable ? `public, max-age=${maxAge}` : 'no-store',
+            'X-Worker-Cache': cacheable ? 'MISS' : 'BYPASS'
           }
         });
-        ctx.waitUntil(cache.put(cacheKey, response.clone()));
+        if (cacheable) {
+          ctx.waitUntil(cache.put(cacheKey, response.clone()));
+        }
         return response;
       } catch (err) {
         return new Response(
@@ -1337,17 +1461,21 @@ export default {
 
       try {
         const data = await resolveArtistUnified({ name, lang });
+        const cacheable = data._cacheable !== false;
+        delete data._cacheable;
         const isRichHit = Boolean(data.hasMotion || data.artistBio || data.logoUrl);
-        const maxAge = isRichHit ? 604800 : 21600; // 7 days hit, 6h miss
+        const maxAge = isRichHit ? 604800 : 3600; // 7 days hit, 1h confirmed miss
         const response = new Response(JSON.stringify(data), {
           status: 200,
           headers: {
             ...corsHeaders,
-            'Cache-Control': `public, max-age=${maxAge}`,
-            'X-Worker-Cache': 'MISS'
+            'Cache-Control': cacheable ? `public, max-age=${maxAge}` : 'no-store',
+            'X-Worker-Cache': cacheable ? 'MISS' : 'BYPASS'
           }
         });
-        ctx.waitUntil(cache.put(cacheKey, response.clone()));
+        if (cacheable) {
+          ctx.waitUntil(cache.put(cacheKey, response.clone()));
+        }
         return response;
       } catch (err) {
         return new Response(
