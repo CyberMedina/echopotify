@@ -3627,13 +3627,17 @@ if (transferPlaybackBtn) {
 })();
 
 // Viewport scaling & lifecycle are managed by src/js/core/viewport.js (Viewport)
-// cards-scroll-row horizontal mouse wheel scrolling for PC browser testing
+// Horizontal mouse wheel scrolling for horizontal shelves & artist albums rail
 document.addEventListener('wheel', (e) => {
   if (state.isNowPlayingOpen) return;
-  const row = e.target.closest('.cards-scroll-row');
-  if (row && e.deltaY !== 0 && !e.deltaX) {
-    e.preventDefault();
-    row.scrollLeft += e.deltaY;
+  const row = e.target.closest('.cards-scroll-row, .mixes-scroll-row, .artist-albums-rail');
+  if (row && row.scrollWidth > row.clientWidth && e.deltaY !== 0 && !e.deltaX) {
+    const atLeft = row.scrollLeft <= 0 && e.deltaY < 0;
+    const atRight = row.scrollLeft + row.clientWidth >= row.scrollWidth - 1 && e.deltaY > 0;
+    if (!atLeft && !atRight) {
+      e.preventDefault();
+      row.scrollLeft += e.deltaY;
+    }
   }
 }, { passive: false });
 

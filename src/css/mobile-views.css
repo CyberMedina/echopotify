@@ -815,6 +815,7 @@ body.layout-mobile .artist-top-bar {
   pointer-events: none;
 }
 
+body.layout-mobile .artist-top-bar::before,
 body.layout-mobile .artist-top-bar-title {
   display: none;
 }

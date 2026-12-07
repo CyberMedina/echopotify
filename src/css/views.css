@@ -1428,10 +1428,23 @@ body.artist-view-active .mini-ctrl-btn {
   padding: 0 48px;
   margin: -18px -48px 12px -48px;
   background: transparent;
-  border-bottom: 1px solid transparent;
   z-index: 25;
   pointer-events: none;
-  transition: background 0.22s ease, border-color 0.22s ease, backdrop-filter 0.22s ease;
+}
+
+.artist-top-bar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgba(14, 16, 20, 0.82);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+  transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 #view-artist.has-wide-motion .artist-top-bar {
@@ -1443,12 +1456,8 @@ body.artist-view-active .mini-ctrl-btn {
   pointer-events: none;
 }
 
-body:not(.layout-mobile) #view-artist.is-scrolled .artist-top-bar {
-  pointer-events: auto;
-  background: rgba(16, 18, 22, 0.80);
-  border-bottom-color: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
+body:not(.layout-mobile) #view-artist.is-scrolled .artist-top-bar::before {
+  opacity: 1;
 }
 
 .artist-top-bar-title {
@@ -1579,8 +1588,24 @@ body.phone-landscape #view-artist.has-wide-motion .artist-hero-row {
   height: 100%;
   border-radius: 0;
   box-shadow: none;
-  -webkit-mask-image: none;
-  mask-image: none;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000000 0%,
+    #000000 56%,
+    rgba(0, 0, 0, 0.72) 74%,
+    rgba(0, 0, 0, 0.22) 90%,
+    transparent 99%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000000 0%,
+    #000000 56%,
+    rgba(0, 0, 0, 0.72) 74%,
+    rgba(0, 0, 0, 0.22) 90%,
+    transparent 99%,
+    transparent 100%
+  );
 }
 
 #view-artist.has-wide-motion .artist-hero-media::before {
@@ -1592,11 +1617,10 @@ body.phone-landscape #view-artist.has-wide-motion .artist-hero-row {
   background:
     linear-gradient(
       to bottom,
-      rgba(16, 17, 21, 0.28) 0%,
+      rgba(12, 14, 18, 0.28) 0%,
       transparent 28%,
-      rgba(18, 19, 24, 0.36) 60%,
-      rgba(20, 21, 25, 0.84) 86%,
-      #141519 100%
+      rgba(12, 14, 18, 0.24) 62%,
+      rgba(12, 14, 18, 0.56) 100%
     );
 }
 
@@ -1974,12 +1998,14 @@ body.phone-landscape #view-artist.has-wide-motion .artist-hero-row {
   top: 84px;
   align-self: start;
   min-width: 0;
-  overflow: hidden;
+  overflow: visible;
   display: flex;
   flex-direction: column;
+  will-change: transform;
 }
 
 .artist-albums-rail {
+  width: 100%;
   display: flex;
   gap: 16px;
   overflow-x: auto;
@@ -1987,6 +2013,9 @@ body.phone-landscape #view-artist.has-wide-motion .artist-hero-row {
   scroll-snap-type: x proximity;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
+  padding-top: 4px;
   padding-bottom: 24px;
 }
 
