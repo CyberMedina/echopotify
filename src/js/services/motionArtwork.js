@@ -11,11 +11,11 @@
 
 const MotionArtwork = (() => {
   const WORKER_URL = 'https://spotiecho-artwork.medinajhonatan02.workers.dev';
-  const STORAGE_KEY = 'sp_motion_artwork_cache_v11';
+  const STORAGE_KEY = 'sp_motion_artwork_cache_v12';
   const ARTIST_STORAGE_KEY = 'sp_artist_enrich_cache_v4';
   const HIT_TTL_MS = 7 * 24 * 60 * 60 * 1000;    // 7 days for rich hits (motion, note, bio, logo, colors)
   const MISS_TTL_MS = 6 * 60 * 60 * 1000;        // 6 hours for found albums without motion/note
-  const NOT_FOUND_TTL_MS = 15 * 60 * 1000;       // 15 min for not-found misses (prevents sticky upstream glitches)
+  const NOT_FOUND_TTL_MS = 2 * 60 * 1000;        // 2 min for not-found misses (recovers fast after transient errors)
   const MAX_CACHE_ENTRIES = 140;
   const WORKER_TIMEOUT_MS = 9000;
 
@@ -566,13 +566,13 @@ const MotionArtwork = (() => {
     videoEl.oncanplay = onReady;
     videoEl.onplaying = onReady;
     videoEl.onerror = () => {
-      const errCode = videoEl.error ? videoEl.error.code : '?';
+      const errCode = videoEl.error ? videoEl.error.code : 0;
       const errMsg = videoEl.error ? (videoEl.error.message || '') : '';
       motionLog(`${videoEl.id} VIDEO ERROR code=${errCode} ${errMsg}`);
       if (videoEl.dataset.activeSrc === mp4Url) {
         clearVideo(videoEl);
-        // Self-heal broken/expired video URL in cache instead of staying broken for 7 days
-        if (cacheRef && cacheRef.scope && cacheRef.key) {
+        // Never invalidate cache on MEDIA_ERR_ABORTED (code 1) from rapid track switches
+        if (errCode && errCode !== 1 && cacheRef && cacheRef.scope && cacheRef.key) {
           invalidateBrokenMotion(cacheRef.scope, cacheRef.key);
         }
       }
@@ -1177,6 +1177,25 @@ const MotionArtwork = (() => {
     }
   });
 
+  function clearCache() {
+    cacheMap = {};
+    artistCacheMap = {};
+    npCurrentKey = '';
+    npCurrentData = null;
+    albumCurrentKey = '';
+    albumCurrentData = null;
+    artistVideoCurrentKey = '';
+    artistVideoCurrentData = null;
+    try {
+      if (typeof safeStorage !== 'undefined') {
+        safeStorage.removeItem(STORAGE_KEY);
+        safeStorage.removeItem(ARTIST_STORAGE_KEY);
+      }
+    } catch (_) { }
+    motionLog('Cache cleared manually');
+    refreshAll();
+  }
+
   return {
     syncNowPlaying,
     syncNowPlayingPlayback,
@@ -1188,6 +1207,7 @@ const MotionArtwork = (() => {
     syncArtistHeroVideo,
     syncArtistVideoPlayback,
     pauseAll,
-    refreshAll
+    refreshAll,
+    clearCache
   };
 })();
