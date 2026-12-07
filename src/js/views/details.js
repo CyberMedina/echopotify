@@ -783,8 +783,19 @@ async function openEntityDetail(entityId) {
     albumViewEl.scrollTop = 0;
     requestAnimationFrame(() => { albumViewEl.scrollTop = 0; });
   }
-  if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncAlbumDetail === 'function') {
-    MotionArtwork.syncAlbumDetail(entity);
+  const willFetchAlbumDetails = Boolean(!entity.tracks && entity.spotifyId && entity.type === 'album');
+  const hasCachedMotion = Boolean(
+    typeof MotionArtwork !== 'undefined' &&
+    typeof MotionArtwork.hasFreshAlbumCache === 'function' &&
+    MotionArtwork.hasFreshAlbumCache(entity)
+  );
+  const deferAlbumMotionForUpc = willFetchAlbumDetails && !entity.upc && !hasCachedMotion;
+  if (typeof MotionArtwork !== 'undefined') {
+    if (deferAlbumMotionForUpc && typeof MotionArtwork.resetAlbumDetail === 'function') {
+      MotionArtwork.resetAlbumDetail();
+    } else if (typeof MotionArtwork.syncAlbumDetail === 'function') {
+      MotionArtwork.syncAlbumDetail(entity);
+    }
   }
 
   // Fetch tracks on demand if not yet loaded
@@ -865,9 +876,6 @@ async function openEntityDetail(entityId) {
         }
         if (albData.external_ids && albData.external_ids.upc) {
           entity.upc = String(albData.external_ids.upc).trim();
-          if (state.activeScreen === 'album' && state.selectedEntityId === entity.id && typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncAlbumDetail === 'function') {
-            MotionArtwork.syncAlbumDetail(entity);
-          }
         }
         if (Array.isArray(albData.artists) && albData.artists.length > 0) {
           entity.artists = albData.artists.map(a => {
@@ -882,6 +890,11 @@ async function openEntityDetail(entityId) {
           entity.artistId = entity.artists[0].id;
           entity.artist = entity.artists.map(a => a.name).join(', ');
           renderAlbumDetailArtist(entity);
+        }
+        if (state.activeScreen === 'album' && state.selectedEntityId === entity.id &&
+            (deferAlbumMotionForUpc || entity.upc) &&
+            typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncAlbumDetail === 'function') {
+          MotionArtwork.syncAlbumDetail(entity);
         }
         if (albData.tracks && Array.isArray(albData.tracks.items)) {
           entity.tracks = albData.tracks.items.map((t, idx) => ({
@@ -898,6 +911,9 @@ async function openEntityDetail(entityId) {
             popular: false
           }));
         }
+      } else if (deferAlbumMotionForUpc && state.activeScreen === 'album' && state.selectedEntityId === entity.id &&
+                 typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncAlbumDetail === 'function') {
+        MotionArtwork.syncAlbumDetail(entity);
       }
     } else if (entity.type === 'artist') {
       const topData = await spotifyFetch(`/artists/${entity.spotifyId}/top-tracks?market=from_token`);

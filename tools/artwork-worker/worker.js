@@ -1,26 +1,35 @@
 /**
  * SpotiEcho — Apple Music Motion Artwork, Editorial Metadata, Artist Logo & Lyrics Translation Worker
- * Cloudflare Worker v5
+ * Cloudflare Worker v6
  *
  * Endpoints:
- *   1. GET /?url=https://music.apple.com/us/album/...
- *      Returns direct H.264 .mp4 URLs (3:4 tall & 1:1 square), audioBadges (Dolby Atmos / Lossless)
- *      and Apple Music editorialNote (7-day Edge cache).
- *   2. GET /?artistLogo=<Artist Name>
- *      Returns transparent PNG artist logo & fanart from TheAudioDB (30-day Edge cache).
- *   3. POST /translate
+ *   1. GET /?resolve=album&artist=...&album=...[&upc=...][&lang=es-MX]
+ *      Unified single-request album enrichment: UPC fast-path -> iTunes search/discography ->
+ *      structured Apple Music `serialized-server-data` parser + parallel SDR H.264 .mp4 extraction
+ *      + automatic `other-versions` fallback for motion artwork (7-day Edge cache).
+ *   2. GET /?resolve=artist&name=...[&lang=es-MX]
+ *      Unified single-request artist enrichment: runs Apple Music artist hero video/bio/colors
+ *      AND TheAudioDB transparent PNG logo in parallel (7-day Edge cache).
+ *   3. GET /?url=https://music.apple.com/us/album/...[&lang=es-MX]
+ *      Direct Apple Music album/artist URL resolver (backwards-compatible, 7-day Edge cache).
+ *   4. GET /?artistLogo=<Artist Name>
+ *      Direct transparent PNG artist logo & fanart from TheAudioDB (30-day Edge cache).
+ *   5. POST /translate
  *      Translates synced lyrics to target language (default: es) using Gemini Flash-Lite
  *      with strict origin guard, per-IP rate limiting, daily cap, line deduplication & 30-day cache.
  *
  * Required Cloudflare Secret for /translate:
  *   - GEMINI_API_KEY: Google AI Studio API key
  * Optional Cloudflare Environment Variables:
- *   - GEMINI_MODEL: defaults to "gemini-3.1-flash-lite" (best cost/quality; can also set "gemini-3.5-flash-lite")
+ *   - GEMINI_MODEL: defaults to "gemini-3.1-flash-lite"
  *   - DAILY_TRANSLATE_LIMIT: defaults to "150" fresh Gemini calls/day per edge isolate
  *   - TRANSLATE_APP_TOKEN: optional shared secret header X-SpotiEcho-Token
  * Optional KV Binding:
  *   - LYRICS_CACHE: persistent global KV namespace for 90-day cached translations
  */
+
+const WORKER_VERSION = 6;
+const CACHE_SCHEMA_VER = '10';
 
 const ALLOWED_ORIGINS = [
   'https://cybermedina.github.io',
@@ -30,6 +39,7 @@ const ALLOWED_ORIGINS = [
 
 const BROWSER_HEADERS = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
+  'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
   'Accept-Language': 'es-MX,es;q=0.9,en-US;q=0.8,en;q=0.7'
 };
 
@@ -48,6 +58,16 @@ function buildCorsHeaders(allowedOrigin) {
     'Vary': 'Origin',
     'Content-Type': 'application/json; charset=utf-8'
   };
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 5500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -178,7 +198,6 @@ async function translateLinesWithGemini({ uniqueLines, title, artist, targetLang
     }
   };
 
-  // Minimize thinking tokens to keep latency & output token cost ultra-low
   if (model.includes('3.')) {
     body.generationConfig.thinkingConfig = { thinkingLevel: 'minimal' };
   } else if (model.includes('2.5')) {
@@ -237,7 +256,6 @@ async function translateLinesWithGemini({ uniqueLines, title, artist, targetLang
 }
 
 async function handleTranslateRequest(request, env, ctx, corsHeaders, allowedOrigin) {
-  // Strict Origin guard on POST /translate (block empty-Origin bots / raw curl)
   const rawOrigin = request.headers.get('Origin') || '';
   if (!rawOrigin || !ALLOWED_ORIGINS.some((prefix) => rawOrigin === prefix || rawOrigin.startsWith(`${prefix}:`))) {
     return new Response(JSON.stringify({ ok: false, error: 'Forbidden origin for /translate' }), {
@@ -246,7 +264,6 @@ async function handleTranslateRequest(request, env, ctx, corsHeaders, allowedOri
     });
   }
 
-  // Optional shared token check if configured in Cloudflare environment
   const requiredToken = (env && env.TRANSLATE_APP_TOKEN) ? String(env.TRANSLATE_APP_TOKEN).trim() : '';
   if (requiredToken) {
     const providedToken = (request.headers.get('X-SpotiEcho-Token') || '').trim();
@@ -296,7 +313,6 @@ async function handleTranslateRequest(request, env, ctx, corsHeaders, allowedOri
     });
   }
 
-  // Build deterministic cache key from normalized track + targetLang + exact lines hash
   const linesHash = await sha256Hex(`${targetLang}::${sanitizedLines.join('\n')}`);
   const cacheUrl = new URL(request.url);
   cacheUrl.pathname = '/__cache/translate';
@@ -304,7 +320,6 @@ async function handleTranslateRequest(request, env, ctx, corsHeaders, allowedOri
   const edgeCacheKey = new Request(cacheUrl.toString(), { method: 'GET' });
   const kvKey = `tr:v1:${targetLang}:${linesHash}`;
 
-  // 1. Check Cloudflare Edge Cache (0ms, $0)
   const cache = caches.default;
   const edgeHit = await cache.match(edgeCacheKey);
   if (edgeHit) {
@@ -315,7 +330,6 @@ async function handleTranslateRequest(request, env, ctx, corsHeaders, allowedOri
     return new Response(edgeHit.body, { status: edgeHit.status, headers });
   }
 
-  // 2. Check optional persistent KV cache if bound ($0 Gemini call)
   if (env && env.LYRICS_CACHE && typeof env.LYRICS_CACHE.get === 'function') {
     try {
       const kvRaw = await env.LYRICS_CACHE.get(kvKey);
@@ -334,7 +348,6 @@ async function handleTranslateRequest(request, env, ctx, corsHeaders, allowedOri
     } catch (_) { }
   }
 
-  // 3. Apply anti-abuse rate limits ONLY for uncached fresh Gemini calls
   const clientIp = request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown';
   const rateCheck = checkAndIncrementRateLimits(clientIp, env || {});
   if (!rateCheck.allowed) {
@@ -344,7 +357,6 @@ async function handleTranslateRequest(request, env, ctx, corsHeaders, allowedOri
     });
   }
 
-  // 4. Deduplicate repeated chorus/verse lines to save ~45% tokens!
   const { uniqueLines, lineMapping } = deduplicateLyricLines(sanitizedLines);
   if (uniqueLines.length === 0) {
     return new Response(JSON.stringify({ ok: true, sameLanguage: true, sourceLang: targetLang, translations: [] }), {
@@ -396,6 +408,39 @@ async function handleTranslateRequest(request, env, ctx, corsHeaders, allowedOri
   }
 }
 
+// ---------------------------------------------------------------------------
+// NORMALIZATION & MATCHING HELPERS (Unicode-safe for Latin, CJK, Cyrillic, etc.)
+// ---------------------------------------------------------------------------
+function normalizeText(str) {
+  return String(str || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\([^)]*(deluxe|edition|remaster|expanded|anniversary|version|bonus|explicit|super|special|complete|standard|tour|clean|edited)[^)]*\)/gi, '')
+    .replace(/\[[^\]]*(deluxe|edition|remaster|expanded|anniversary|version|bonus|explicit|super|special|complete|standard|tour|clean|edited)[^\]]*\]/gi, '')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function normalizeCacheToken(str) {
+  return normalizeText(str).slice(0, 120);
+}
+
+function sanitizeAppleLang(raw) {
+  const val = String(raw || '').trim();
+  if (!val) return 'es-MX';
+  return /^[a-z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/.test(val) ? val : 'es-MX';
+}
+
+function langToStorefront(lang) {
+  const parts = String(lang || '').split('-');
+  if (parts.length >= 2 && /^[a-zA-Z]{2}$/.test(parts[1])) {
+    return parts[1].toLowerCase();
+  }
+  return 'us';
+}
+
 function isSafeAppleMusicUrl(raw) {
   try {
     const u = new URL(raw);
@@ -405,34 +450,309 @@ function isSafeAppleMusicUrl(raw) {
   }
 }
 
-function sanitizeAppleLang(raw) {
-  const val = String(raw || '').trim();
-  if (!val) return 'es-MX';
-  return /^[a-z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/.test(val) ? val : 'es-MX';
+function hasWordBoundaryMatch(haystack, needle) {
+  if (!haystack || !needle) return false;
+  if (haystack === needle) return true;
+  if (needle.length < 3 || haystack.length < 3) return false;
+  // Require token boundary alignment so "x" never matches "remixed" and "red" never matches "hundred"
+  const hWords = haystack.split(' ');
+  const nWords = needle.split(' ');
+  if (nWords.length === 1 && nWords[0].length <= 3) {
+    return hWords.includes(nWords[0]);
+  }
+  const paddedH = ` ${haystack} `;
+  const paddedN = ` ${needle} `;
+  return paddedH.includes(paddedN);
 }
 
-function cleanEditorialText(raw) {
-  if (!raw) return null;
-  const cleaned = String(raw)
-    .replace(/\\u003[cC]/g, '<')
-    .replace(/\\u003[eE]/g, '>')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(?:p|div)>/gi, '\n\n')
-    .replace(/<[^>]+>/g, '')
+function tokenOverlapRatio(a, b) {
+  const setA = new Set(a.split(' ').filter(Boolean));
+  const setB = new Set(b.split(' ').filter(Boolean));
+  if (setA.size === 0 || setB.size === 0) return 0;
+  let common = 0;
+  for (const t of setA) {
+    if (setB.has(t)) common += 1;
+  }
+  return common / Math.max(setA.size, setB.size);
+}
+
+function titlesMatch(candidateNorm, targetNorm) {
+  if (!targetNorm) return true;
+  if (!candidateNorm) return false;
+  if (candidateNorm === targetNorm) return true;
+  if (hasWordBoundaryMatch(candidateNorm, targetNorm) || hasWordBoundaryMatch(targetNorm, candidateNorm)) return true;
+  if (targetNorm.length >= 4 && candidateNorm.length >= 4 && tokenOverlapRatio(candidateNorm, targetNorm) >= 0.65) return true;
+  return false;
+}
+
+function artistsMatch(candidateNorm, targetNorm) {
+  if (!targetNorm) return true;
+  if (!candidateNorm) return false;
+  if (candidateNorm === targetNorm) return true;
+  if (hasWordBoundaryMatch(candidateNorm, targetNorm) || hasWordBoundaryMatch(targetNorm, candidateNorm)) return true;
+  return false;
+}
+
+function scoreAlbumCandidate(item, normArt, normAlb, rawAlbRequested = '') {
+  let score = 0;
+  const rawAlb = String(item.collectionName || '').toLowerCase();
+  const rAlb = normalizeText(item.collectionName);
+  const rArt = normalizeText(item.artistName);
+  const reqLower = String(rawAlbRequested || '').toLowerCase();
+
+  if (normAlb && rAlb === normAlb) score += 14;
+  else if (normAlb && (hasWordBoundaryMatch(rAlb, normAlb) || hasWordBoundaryMatch(normAlb, rAlb))) score += 8;
+  else if (normAlb) {
+    const overlap = tokenOverlapRatio(rAlb, normAlb);
+    if (overlap >= 0.65) score += Math.round(overlap * 8);
+    else score -= 10;
+  }
+
+  if (normArt && rArt === normArt) score += 10;
+  else if (normArt && (hasWordBoundaryMatch(rArt, normArt) || hasWordBoundaryMatch(normArt, rArt))) score += 5;
+  else if (normArt && rArt === 'various artists') score -= 1;
+  else if (normArt) score -= 8;
+
+  // Apple attaches animated motion artwork primarily to the main explicit edition
+  if (item.collectionExplicitness === 'explicit') score += 4;
+  else if (item.collectionExplicitness === 'cleaned') score -= 2;
+
+  // Penalize derivative editions unless explicitly requested
+  if (/\b(remix|rework|instrumental|karaoke|lofi|piano|violin|tribute|commentary|sped up|slowed)\b/i.test(rawAlb) &&
+      !/\b(remix|rework|instrumental|karaoke|lofi|piano|violin|tribute|commentary|sped up|slowed)\b/i.test(reqLower)) {
+    score -= 10;
+  }
+
+  // Slight bonus if exact deluxe/spilled/expanded keyword matches user request
+  if (/\b(deluxe|expanded|complete|spilled)\b/i.test(reqLower) && /\b(deluxe|expanded|complete|spilled)\b/i.test(rawAlb)) {
+    score += 2;
+  }
+
+  return score;
+}
+
+function scoreArtistCandidate(item, normArt) {
+  let score = 0;
+  const rArt = normalizeText(item.artistName);
+  if (!rArt) return -100;
+  if (rArt === normArt) score += 20;
+  else if (hasWordBoundaryMatch(rArt, normArt) || hasWordBoundaryMatch(normArt, rArt)) score += 8;
+  else score -= 10;
+
+  if (item.primaryGenreName && item.primaryGenreName !== 'Spoken Word') score += 2;
+  if (item.artistLinkUrl && item.artistLinkUrl.includes('music.apple.com')) score += 2;
+  return score;
+}
+
+// ---------------------------------------------------------------------------
+// APPLE MUSIC SSR PARSER (`serialized-server-data`) + PARALLEL H.264 EXTRACTOR
+// ---------------------------------------------------------------------------
+function decodeHtmlEntities(str) {
+  return String(str || '')
     .replace(/&amp;/g, '&')
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
     .replace(/&nbsp;/g, ' ')
-    .replace(/\r\n?/g, '\n')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
+      try { return String.fromCodePoint(parseInt(hex, 16)); } catch (_) { return ''; }
+    })
+    .replace(/&#(\d+);/g, (_, dec) => {
+      try { return String.fromCodePoint(parseInt(dec, 10)); } catch (_) { return ''; }
+    });
+}
+
+function cleanEditorialText(raw) {
+  if (!raw) return null;
+  const withBreaks = String(raw)
+    .replace(/\\u003[cC]/g, '<')
+    .replace(/\\u003[eE]/g, '>')
+    .replace(/<\/p>\s*<p[^>]*>/gi, '\n\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, '');
+
+  const decoded = decodeHtmlEntities(withBreaks);
+  const cleaned = decoded
+    .replace(/\r\n/g, '\n')
     .split('\n')
-    .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+    .map((line) => line.replace(/[ \t\u00a0]+/g, ' ').trim())
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+
   return cleaned.length >= 20 ? cleaned : null;
 }
 
-function extractEditorialMetadata(html) {
+function extractColorDict(artworkObj) {
+  const dict = (artworkObj && artworkObj.dictionary && typeof artworkObj.dictionary === 'object')
+    ? artworkObj.dictionary
+    : artworkObj;
+  if (!dict || typeof dict !== 'object') return null;
+  const normHex = (v) => (typeof v === 'string' && /^[0-9a-fA-F]{6}$/.test(v.trim())) ? `#${v.trim().toLowerCase()}` : null;
+  const bgColor = normHex(dict.bgColor);
+  if (!bgColor) return null;
+  return {
+    bgColor,
+    textColor1: normHex(dict.textColor1),
+    textColor2: normHex(dict.textColor2),
+    textColor3: normHex(dict.textColor3),
+    textColor4: normHex(dict.textColor4)
+  };
+}
+
+function extractAudioBadges(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const badges = {
+    dolbyAtmos: Boolean(raw.dolbyAtmos),
+    lossless: Boolean(raw.lossless),
+    hiResLossless: Boolean(raw.hiResLossless),
+    digitalMaster: Boolean(raw.digitalMaster)
+  };
+  return (badges.dolbyAtmos || badges.lossless || badges.hiResLossless || badges.digitalMaster) ? badges : null;
+}
+
+function collectHeaderVideoM3u8s(header) {
+  // Strictly inspect ONLY this album/artist header's video artwork slots -> zero leakage from related shelves!
+  const slots = { tall: null, square: null, wide: null };
+
+  const assignSlot = (preferredSlot, url) => {
+    if (typeof url !== 'string' || !url.startsWith('https://') || !url.includes('.m3u8')) return;
+    if (!slots[preferredSlot]) slots[preferredSlot] = url;
+  };
+
+  const inspectVideoContainer = (container, defaultSlot) => {
+    if (!container || typeof container !== 'object') return;
+    const dict = (container.dictionary && typeof container.dictionary === 'object') ? container.dictionary : container;
+    if (typeof dict.video === 'string') {
+      assignSlot(defaultSlot, dict.video);
+      return;
+    }
+
+    // Prioritize primary key names first (e.g. motionArtistWide16x9 before motionArtistFullscreen16x9)
+    const entries = Object.entries(dict);
+    entries.sort(([ka], [kb]) => {
+      const rank = (k) => {
+        const l = k.toLowerCase();
+        if (l.includes('detail') || l.includes('wide16x9') || l.includes('square1x1')) return 0;
+        return 1;
+      };
+      return rank(ka) - rank(kb);
+    });
+
+    for (const [key, val] of entries) {
+      if (!val || typeof val !== 'object' || typeof val.video !== 'string') continue;
+      const kl = key.toLowerCase();
+      let slot = defaultSlot;
+      if (kl.includes('tall') || kl.includes('3x4') || kl.includes('portrait')) slot = 'tall';
+      else if (kl.includes('wide') || kl.includes('16x9') || kl.includes('fullscreen')) slot = 'wide';
+      else if (kl.includes('square') || kl.includes('1x1')) slot = 'square';
+      assignSlot(slot, val.video);
+    }
+  };
+
+  inspectVideoContainer(header.tallVideoArtwork, 'tall');
+  inspectVideoContainer(header.videoArtwork, 'square');
+  inspectVideoContainer(header.wideVideoArtwork, 'wide');
+  inspectVideoContainer(header.editorialVideo, 'square');
+
+  // Return unique list of { slot, url } (at most 3!)
+  const seen = new Set();
+  const list = [];
+  for (const slot of ['tall', 'square', 'wide']) {
+    const u = slots[slot];
+    if (u && !seen.has(u)) {
+      seen.add(u);
+      list.push({ slot, url: u });
+    }
+  }
+  return list;
+}
+
+function extractOtherVersionUrls(sections, currentCleanUrl) {
+  if (!Array.isArray(sections)) return [];
+  const otherSec = sections.find((s) => s && String(s.id || '').includes('other-versions'));
+  if (!otherSec || !Array.isArray(otherSec.items)) return [];
+
+  const urls = [];
+  for (const item of otherSec.items) {
+    const rawUrl = (item && item.contentDescriptor && item.contentDescriptor.url)
+      || (item && item.segue && item.segue.destination && item.segue.destination.contentDescriptor && item.segue.destination.contentDescriptor.url);
+    if (!rawUrl || !isSafeAppleMusicUrl(rawUrl)) continue;
+    const clean = rawUrl.split('?')[0];
+    if (clean === currentCleanUrl) continue;
+
+    const title = (item && Array.isArray(item.titleLinks) && item.titleLinks[0] && item.titleLinks[0].title)
+      ? String(item.titleLinks[0].title).toLowerCase()
+      : '';
+    // Skip instrumental/karaoke/commentary alternates
+    if (/\b(instrumental|karaoke|commentary)\b/i.test(title)) continue;
+
+    const isExplicit = Boolean(item && (item.showExplicitBadge || item.explicitBadge));
+    urls.push({ url: clean, isExplicit });
+  }
+
+  urls.sort((a, b) => Number(b.isExplicit) - Number(a.isExplicit));
+  return urls.map((x) => x.url).slice(0, 2);
+}
+
+function parseAppleMusicSSR(html, pageType, cleanPageUrl) {
+  const scriptMatch = html.match(/<script[^>]+id="serialized-server-data"[^>]*>([\s\S]*?)<\/script>/i);
+  if (scriptMatch) {
+    try {
+      const parsed = JSON.parse(scriptMatch[1]);
+      const pages = Array.isArray(parsed)
+        ? parsed
+        : (Array.isArray(parsed && parsed.data) ? parsed.data : [parsed]);
+
+      let sections = null;
+      for (const page of pages) {
+        if (page && page.data && Array.isArray(page.data.sections) && page.data.sections.length > 0) {
+          sections = page.data.sections;
+          break;
+        }
+      }
+
+      if (sections) {
+        const headerSection = sections.find((s) => {
+          if (!s || !Array.isArray(s.items) || !s.items[0]) return false;
+          const kind = String(s.itemKind || '').toLowerCase();
+          const id = String(s.id || '').toLowerCase();
+          if (pageType === 'artist') {
+            return kind.includes('artistdetailheader') || id.includes('artistdetailheader');
+          }
+          return kind.includes('containerdetailheader') || id.includes('album-detail-header');
+        }) || sections[0];
+
+        const header = headerSection && Array.isArray(headerSection.items) ? headerSection.items[0] : null;
+        if (header && typeof header === 'object') {
+          const videoSlots = collectHeaderVideoM3u8s(header);
+          const audioBadges = extractAudioBadges(header.audioBadges);
+          const rawNote = (header.modalPresentationDescriptor && header.modalPresentationDescriptor.paragraphText)
+            || (header.editorialNotes && (header.editorialNotes.standard || header.editorialNotes.short))
+            || null;
+          const editorialNote = cleanEditorialText(rawNote);
+          const artistBio = cleanEditorialText(header.bio || null);
+          const colors = extractColorDict(header.artwork) || extractColorDict(header.tallArtwork);
+          const otherVersionUrls = pageType === 'album' ? extractOtherVersionUrls(sections, cleanPageUrl) : [];
+
+          return {
+            parsedStructured: true,
+            videoSlots,
+            audioBadges,
+            editorialNote,
+            artistBio,
+            colors,
+            otherVersionUrls
+          };
+        }
+      }
+    } catch (_) {
+      // Fall through to safe regex fallback below if Apple changes SSR wrapper
+    }
+  }
+
+  // Safe regex fallback (only used if serialized-server-data is absent or malformed)
   let audioBadges = null;
   let editorialNote = null;
   let artistBio = null;
@@ -440,62 +760,71 @@ function extractEditorialMetadata(html) {
 
   const badgeMatch = html.match(/"audioBadges"\s*:\s*(\{[^}]+\})/);
   if (badgeMatch) {
-    try {
-      const parsed = JSON.parse(badgeMatch[1]);
-      audioBadges = {
-        dolbyAtmos: Boolean(parsed.dolbyAtmos),
-        lossless: Boolean(parsed.lossless),
-        hiResLossless: Boolean(parsed.hiResLossless),
-        digitalMaster: Boolean(parsed.digitalMaster)
-      };
-    } catch (_) {}
+    try { audioBadges = extractAudioBadges(JSON.parse(badgeMatch[1])); } catch (_) { }
   }
 
   const noteMatch = html.match(/"paragraphText"\s*:\s*"((?:[^"\\]|\\.)+)"/);
   if (noteMatch) {
-    try {
-      const decoded = JSON.parse(`"${noteMatch[1]}"`);
-      editorialNote = cleanEditorialText(decoded);
-    } catch (_) {
-      editorialNote = cleanEditorialText(noteMatch[1]);
-    }
+    try { editorialNote = cleanEditorialText(JSON.parse(`"${noteMatch[1]}"`)); }
+    catch (_) { editorialNote = cleanEditorialText(noteMatch[1]); }
   }
 
   const bioMatch = html.match(/"bio"\s*:\s*"((?:[^"\\]|\\.)+)"/);
   if (bioMatch) {
-    try {
-      const decoded = JSON.parse(`"${bioMatch[1]}"`);
-      artistBio = cleanEditorialText(decoded);
-    } catch (_) {
-      artistBio = cleanEditorialText(bioMatch[1]);
-    }
+    try { artistBio = cleanEditorialText(JSON.parse(`"${bioMatch[1]}"`)); }
+    catch (_) { artistBio = cleanEditorialText(bioMatch[1]); }
   }
 
-  // Extract Apple Music's official hand-calibrated artwork color dictionary
-  const colorBlockMatch = html.match(/"bgColor"\s*:\s*"([0-9a-fA-F]{6})"[^}]{0,260}/);
-  if (colorBlockMatch) {
-    const block = colorBlockMatch[0];
-    const pickHex = (key) => {
-      const m = block.match(new RegExp(`"${key}"\\s*:\\s*"([0-9a-fA-F]{6})"`));
-      return m ? `#${m[1].toLowerCase()}` : null;
-    };
-    const bgColor = pickHex('bgColor');
-    if (bgColor) {
-      colors = {
-        bgColor,
-        textColor1: pickHex('textColor1'),
-        textColor2: pickHex('textColor2'),
-        textColor3: pickHex('textColor3'),
-        textColor4: pickHex('textColor4')
-      };
-    }
+  const colorObjMatch = html.match(/\{[^{}]*"bgColor"\s*:\s*"[0-9a-fA-F]{6}"[^{}]*\}/);
+  if (colorObjMatch) {
+    try { colors = extractColorDict(JSON.parse(colorObjMatch[0])); } catch (_) { }
   }
 
-  return { audioBadges, editorialNote, artistBio, colors };
+  // Cap regex fallback to motion-specific m3u8 URLs (max 3)
+  const rawM3u8 = [...new Set(html.match(/https:\/\/mvod\.itunes\.apple\.com\/[^"'\s\\]+\.m3u8[^"'\s\\]*/g) || [])].slice(0, 3);
+  const videoSlots = rawM3u8.map((url) => ({ slot: 'auto', url }));
+
+  return {
+    parsedStructured: false,
+    videoSlots,
+    audioBadges,
+    editorialNote,
+    artistBio,
+    colors,
+    otherVersionUrls: []
+  };
+}
+
+function chooseOptimalVariant(variants) {
+  if (!variants || variants.length === 0) return null;
+
+  // Prefer SDR so colors never wash out on non-HDR screens/WebViews
+  const sdr = variants.filter((v) => v.isSdr);
+  const pool = sdr.length > 0 ? sdr : variants;
+
+  // Keep resolutions within Echo Show / Mobile / Desktop sweet spot (<= 1280x1440)
+  const capped = pool.filter((v) => v.w <= 1280 && v.h <= 1440);
+  const candidates = capped.length > 0 ? capped : pool;
+
+  // Find highest available resolution in the capped pool (typically 1080x1080, 1080x1440, or 1280x720)
+  const maxPixels = Math.max(...candidates.map((v) => v.w * v.h));
+  const topRes = candidates.filter((v) => v.w * v.h === maxPixels);
+
+  if (topRes.length === 1) return topRes[0];
+
+  // Among identical resolutions (Apple provides 3.9 Mbps up to 9.6 Mbps for 1080x1080),
+  // pick the crispest low-latency sweet spot (~3.5-4.5 Mbps) instead of bloated 9+ Mbps loops
+  const TARGET_BPS = 4000000;
+  topRes.sort((a, b) => {
+    const diffA = Math.abs((a.bw || TARGET_BPS) - TARGET_BPS);
+    const diffB = Math.abs((b.bw || TARGET_BPS) - TARGET_BPS);
+    return diffA - diffB;
+  });
+  return topRes[0];
 }
 
 async function extractDirectH264Mp4(masterM3u8Url) {
-  const mRes = await fetch(masterM3u8Url);
+  const mRes = await fetchWithTimeout(masterM3u8Url, {}, 4000);
   if (!mRes.ok) return null;
   const text = await mRes.text();
   const lines = text.split(/\r?\n/);
@@ -503,24 +832,28 @@ async function extractDirectH264Mp4(masterM3u8Url) {
   const variants = [];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (line.startsWith('#EXT-X-STREAM-INF:') && line.includes('avc1')) {
-      const resMatch = line.match(/RESOLUTION=(\d+)x(\d+)/);
-      const nextUrl = (lines[i + 1] || '').trim();
-      if (resMatch && nextUrl.startsWith('http')) {
-        variants.push({
-          w: parseInt(resMatch[1], 10),
-          h: parseInt(resMatch[2], 10),
-          url: nextUrl
-        });
-      }
-    }
+    if (!line.startsWith('#EXT-X-STREAM-INF:') || !line.includes('avc1')) continue;
+    const resMatch = line.match(/RESOLUTION=(\d+)x(\d+)/);
+    const nextUrl = (lines[i + 1] || '').trim();
+    if (!resMatch || !nextUrl.startsWith('http')) continue;
+
+    const avgBwMatch = line.match(/AVERAGE-BANDWIDTH=(\d+)/);
+    const bwMatch = line.match(/(?:^|,)BANDWIDTH=(\d+)/);
+    const isSdr = !line.includes('VIDEO-RANGE=') || line.includes('VIDEO-RANGE=SDR');
+
+    variants.push({
+      w: parseInt(resMatch[1], 10),
+      h: parseInt(resMatch[2], 10),
+      bw: parseInt((avgBwMatch && avgBwMatch[1]) || (bwMatch && bwMatch[1]) || '0', 10),
+      isSdr,
+      url: nextUrl
+    });
   }
-  if (variants.length === 0) return null;
 
-  variants.sort((a, b) => b.w - a.w);
-  const chosen = variants.find((v) => v.w <= 1280 && v.h <= 1440) || variants[variants.length - 1];
+  const chosen = chooseOptimalVariant(variants);
+  if (!chosen) return null;
 
-  const subRes = await fetch(chosen.url);
+  const subRes = await fetchWithTimeout(chosen.url, {}, 4000);
   if (!subRes.ok) return null;
   const subText = await subRes.text();
   const mapMatch = subText.match(/#EXT-X-MAP:URI="([^"]+\.mp4)"/);
@@ -533,41 +866,51 @@ async function extractDirectH264Mp4(masterM3u8Url) {
   };
 }
 
-async function resolveFromAppleUrl(pageUrl, lang = 'es-MX') {
-  const target = new URL(pageUrl);
-  if ((target.pathname.includes('/album/') || target.pathname.includes('/artist/')) && lang) {
+async function resolveFromAppleUrl(pageUrl, lang = 'es-MX', options = {}) {
+  const cleanUrl = String(pageUrl || '').split('?')[0];
+  const target = new URL(cleanUrl);
+  const pageType = target.pathname.includes('/artist/') ? 'artist' : 'album';
+  if (lang) {
     target.searchParams.set('l', lang);
   }
+
   const baseLang = lang.split('-')[0].toLowerCase();
   const headers = {
     ...BROWSER_HEADERS,
     'Accept-Language': `${lang},${baseLang};q=0.9,en-US;q=0.7,en;q=0.6`
   };
-  const pageRes = await fetch(target.toString(), { headers });
+
+  const pageRes = await fetchWithTimeout(target.toString(), { headers }, 6500);
   if (!pageRes.ok) {
-    return { found: false, hasMotion: false, status: pageRes.status };
+    return { found: false, hasMotion: false, status: pageRes.status, appleUrl: cleanUrl };
   }
 
   const html = await pageRes.text();
-  const { audioBadges, editorialNote, artistBio, colors } = extractEditorialMetadata(html);
-  const m3u8Matches = [...new Set(html.match(/https:\/\/[^"'\s\\]+\.m3u8[^"'\s\\]*/g) || [])];
+  const parsed = parseAppleMusicSSR(html, pageType, cleanUrl);
 
   let square = null;
   let tall = null;
   let wide = null;
 
-  for (const masterUrl of m3u8Matches.slice(0, 10)) {
-    try {
-      const info = await extractDirectH264Mp4(masterUrl);
-      if (!info) continue;
+  // Resolve all header motion streams in PARALLEL (typically 1-2 streams -> ~180ms total!)
+  if (parsed.videoSlots.length > 0) {
+    const results = await Promise.allSettled(
+      parsed.videoSlots.map(async (item) => {
+        const info = await extractDirectH264Mp4(item.url);
+        return info ? { slot: item.slot, info } : null;
+      })
+    );
+
+    for (const r of results) {
+      if (r.status !== 'fulfilled' || !r.value) continue;
+      const { info } = r.value;
       if (info.height > info.width && !tall) tall = info;
       else if (info.width === info.height && !square) square = info;
       else if (info.width > info.height && !wide) wide = info;
-      if (tall && square && wide) break;
-    } catch (_) {}
+    }
   }
 
-  return {
+  const result = {
     found: true,
     hasMotion: Boolean(tall || square || wide),
     tallUrl: tall ? tall.mp4Url : null,
@@ -576,27 +919,322 @@ async function resolveFromAppleUrl(pageUrl, lang = 'es-MX') {
     squareRes: square ? `${square.width}x${square.height}` : null,
     wideUrl: wide ? wide.mp4Url : null,
     wideRes: wide ? `${wide.width}x${wide.height}` : null,
-    audioBadges,
-    editorialNote,
-    artistBio,
-    colors
+    audioBadges: parsed.audioBadges,
+    editorialNote: parsed.editorialNote,
+    artistBio: parsed.artistBio,
+    colors: parsed.colors,
+    appleUrl: cleanUrl
+  };
+
+  if (options.includeOtherVersions) {
+    result._otherVersionUrls = parsed.otherVersionUrls;
+  }
+
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// SERVER-SIDE ITUNES LOOKUP & UNIFIED RESOLVERS (Album + Artist)
+// ---------------------------------------------------------------------------
+async function fetchItunesJson(url) {
+  try {
+    const res = await fetchWithTimeout(url, {
+      headers: { 'User-Agent': BROWSER_HEADERS['User-Agent'], 'Accept': 'application/json' }
+    }, 4000);
+    if (!res.ok) return [];
+    const json = await res.json();
+    return Array.isArray(json && json.results) ? json.results : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+async function lookupItunesByUpc(upc, storefront = 'us') {
+  const cleanUpc = String(upc || '').replace(/[^0-9]/g, '').trim();
+  if (!cleanUpc) return [];
+
+  const toCollections = (arr) => arr.filter((x) => x && x.wrapperType === 'collection' && x.collectionViewUrl);
+
+  // Query US first (largest catalog & motion coverage); fallback to local storefront if different and empty
+  let hits = toCollections(await fetchItunesJson(`https://itunes.apple.com/lookup?upc=${encodeURIComponent(cleanUpc)}&country=us`));
+  if (hits.length === 0 && storefront && storefront !== 'us') {
+    hits = toCollections(await fetchItunesJson(`https://itunes.apple.com/lookup?upc=${encodeURIComponent(cleanUpc)}&country=${encodeURIComponent(storefront)}`));
+  }
+  return hits;
+}
+
+async function searchItunesAlbums(term, storefront = 'us', limit = 12) {
+  const q = String(term || '').trim();
+  if (!q) return [];
+  const results = await fetchItunesJson(
+    `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=album&country=${encodeURIComponent(storefront)}&limit=${limit}`
+  );
+  return results.filter((x) => x && x.wrapperType === 'collection' && x.collectionViewUrl);
+}
+
+async function searchItunesArtist(artistName, storefront = 'us') {
+  const q = String(artistName || '').trim();
+  const normArt = normalizeText(q);
+  if (!normArt) return null;
+
+  let results = await fetchItunesJson(
+    `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=musicArtist&country=us&limit=6`
+  );
+  if (results.length === 0 && storefront && storefront !== 'us') {
+    results = await fetchItunesJson(
+      `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=musicArtist&country=${encodeURIComponent(storefront)}&limit=6`
+    );
+  }
+  if (results.length === 0) return null;
+
+  results.sort((a, b) => scoreArtistCandidate(b, normArt) - scoreArtistCandidate(a, normArt));
+  const best = results[0];
+  return (best && scoreArtistCandidate(best, normArt) > 0) ? best : null;
+}
+
+function mergeAlbumPayload(base, extra) {
+  if (!extra || !extra.found) return base;
+  if (!base) return { ...extra };
+  return {
+    found: true,
+    hasMotion: Boolean(base.hasMotion || extra.hasMotion),
+    tallUrl: base.tallUrl || extra.tallUrl || null,
+    tallRes: base.tallRes || extra.tallRes || null,
+    squareUrl: base.squareUrl || extra.squareUrl || null,
+    squareRes: base.squareRes || extra.squareRes || null,
+    wideUrl: base.wideUrl || extra.wideUrl || null,
+    wideRes: base.wideRes || extra.wideRes || null,
+    audioBadges: base.audioBadges || extra.audioBadges || null,
+    editorialNote: base.editorialNote || extra.editorialNote || null,
+    artistBio: null,
+    colors: base.colors || extra.colors || null,
+    appleUrl: extra.hasMotion ? (extra.appleUrl || base.appleUrl) : (base.appleUrl || extra.appleUrl)
+  };
+}
+
+async function resolveAlbumUnified({ artist, album, upc, lang }) {
+  const cleanArtist = String(artist || '').trim();
+  const cleanAlbum = String(album || '').trim();
+  const normArt = normalizeText(cleanArtist);
+  const normAlb = normalizeText(cleanAlbum);
+  const storefront = langToStorefront(lang);
+
+  const emptyResult = {
+    ok: true,
+    version: WORKER_VERSION,
+    found: false,
+    hasMotion: false,
+    tallUrl: null,
+    tallRes: null,
+    squareUrl: null,
+    squareRes: null,
+    wideUrl: null,
+    wideRes: null,
+    audioBadges: null,
+    editorialNote: null,
+    colors: null,
+    appleUrl: null,
+    matchedBy: 'none'
+  };
+
+  if (!normAlb && !upc) return emptyResult;
+
+  const triedUrls = new Set();
+  let merged = null;
+  let matchedBy = 'none';
+
+  const tryAppleUrl = async (url, sourceTag, checkOtherVersions = false) => {
+    const clean = String(url || '').split('?')[0];
+    if (!clean || triedUrls.has(clean) || !isSafeAppleMusicUrl(clean)) return false;
+    triedUrls.add(clean);
+
+    const data = await resolveFromAppleUrl(clean, lang, { includeOtherVersions: checkOtherVersions });
+    const otherVersions = data._otherVersionUrls || [];
+    delete data._otherVersionUrls;
+
+    if (data.found) {
+      if (!merged) matchedBy = sourceTag;
+      merged = mergeAlbumPayload(merged, data);
+      if (merged.hasMotion) return true;
+
+      // Free bonus: if this edition has no motion, check Apple's own "other-versions" (e.g. Explicit/Deluxe)
+      if (checkOtherVersions && otherVersions.length > 0) {
+        const altUrl = otherVersions.find((u) => !triedUrls.has(u));
+        if (altUrl) {
+          triedUrls.add(altUrl);
+          const altData = await resolveFromAppleUrl(altUrl, lang);
+          if (altData.found) {
+            merged = mergeAlbumPayload(merged, altData);
+            if (merged.hasMotion) {
+              matchedBy = `${sourceTag}+other-version`;
+              return true;
+            }
+          }
+        }
+      }
+    }
+    return false;
+  };
+
+  // TIER 1: Exact deterministic UPC barcode fast-path (short-circuits immediately on motion hit!)
+  if (upc) {
+    const upcHits = await lookupItunesByUpc(upc, storefront);
+    if (upcHits.length > 0) {
+      upcHits.sort((a, b) => scoreAlbumCandidate(b, normArt, normAlb, cleanAlbum) - scoreAlbumCandidate(a, normArt, normAlb, cleanAlbum));
+      const gotMotion = await tryAppleUrl(upcHits[0].collectionViewUrl, 'upc', true);
+      if (gotMotion || (merged && merged.found && merged.editorialNote)) {
+        // If UPC found the exact album AND we already checked its other-versions, return right away!
+        return { ok: true, version: WORKER_VERSION, ...merged, matchedBy };
+      }
+    }
+  }
+
+  // TIER 2: Direct iTunes Album Search (1 subrequest, covers ~90% of catalog)
+  const searchQuery = cleanArtist ? `${cleanArtist} ${cleanAlbum}` : cleanAlbum;
+  let candidates = await searchItunesAlbums(searchQuery, 'us', 12);
+  if (candidates.length === 0 && storefront !== 'us') {
+    candidates = await searchItunesAlbums(searchQuery, storefront, 12);
+  }
+
+  const filterAndRank = (list) => list
+    .filter((item) => {
+      const rArt = normalizeText(item.artistName);
+      const rAlb = normalizeText(item.collectionName);
+      return artistsMatch(rArt, normArt) && titlesMatch(rAlb, normAlb);
+    })
+    .map((item) => ({ item, score: scoreAlbumCandidate(item, normArt, normAlb, cleanAlbum) }))
+    .filter((x) => x.score >= 8)
+    .sort((a, b) => b.score - a.score);
+
+  let ranked = filterAndRank(candidates);
+
+  // TIER 3: Fallback to Artist Discography lookup (only if Tier 2 had no strong match)
+  if (ranked.length === 0 && cleanArtist && normAlb) {
+    const artistObj = await searchItunesArtist(cleanArtist, storefront);
+    if (artistObj && artistObj.artistId) {
+      const disco = await fetchItunesJson(
+        `https://itunes.apple.com/lookup?id=${artistObj.artistId}&entity=album&country=us&limit=150`
+      );
+      const albumsOnly = disco.filter((x) => x && x.wrapperType === 'collection' && x.collectionViewUrl);
+      ranked = filterAndRank(albumsOnly);
+    }
+  }
+
+  // TIER 4: Soundtrack / Compilation album-only fallback
+  if (ranked.length === 0 && cleanAlbum && cleanArtist) {
+    const albOnly = await searchItunesAlbums(cleanAlbum, 'us', 10);
+    ranked = albOnly
+      .filter((item) => titlesMatch(normalizeText(item.collectionName), normAlb))
+      .map((item) => ({ item, score: scoreAlbumCandidate(item, normArt, normAlb, cleanAlbum) }))
+      .filter((x) => x.score >= 6)
+      .sort((a, b) => b.score - a.score);
+  }
+
+  // Try top 2 distinct candidate URLs (1st also inspects its free `other-versions` shelf)
+  for (let i = 0; i < Math.min(2, ranked.length); i++) {
+    const gotMotion = await tryAppleUrl(ranked[i].item.collectionViewUrl, i === 0 ? 'search' : 'search-alt', i === 0);
+    if (gotMotion) break;
+  }
+
+  if (!merged) return emptyResult;
+  return {
+    ok: true,
+    version: WORKER_VERSION,
+    ...merged,
+    matchedBy
   };
 }
 
 async function resolveArtistLogo(artistName) {
   const q = String(artistName || '').trim();
-  if (!q) return { found: false, logoUrl: null };
-  const res = await fetch(`https://www.theaudiodb.com/api/v1/json/123/search.php?s=${encodeURIComponent(q)}`);
-  if (!res.ok) return { found: false, logoUrl: null };
-  const json = await res.json();
-  const hit = Array.isArray(json.artists) && json.artists[0] ? json.artists[0] : null;
-  if (!hit) return { found: false, logoUrl: null };
+  if (!q) return { found: false, logoUrl: null, fanartUrl: null };
+  try {
+    const res = await fetchWithTimeout(
+      `https://www.theaudiodb.com/api/v1/json/123/search.php?s=${encodeURIComponent(q)}`,
+      {},
+      3500
+    );
+    if (!res.ok) return { found: false, logoUrl: null, fanartUrl: null };
+    const json = await res.json();
+    const hit = Array.isArray(json && json.artists) && json.artists[0] ? json.artists[0] : null;
+    if (!hit) return { found: false, logoUrl: null, fanartUrl: null };
+    return {
+      found: Boolean(hit.strArtistLogo),
+      artist: hit.strArtist || q,
+      logoUrl: hit.strArtistLogo || null,
+      fanartUrl: hit.strArtistFanart || null
+    };
+  } catch (_) {
+    return { found: false, logoUrl: null, fanartUrl: null };
+  }
+}
+
+async function resolveArtistUnified({ name, lang }) {
+  const cleanName = String(name || '').trim();
+  const storefront = langToStorefront(lang);
+
+  if (!cleanName) {
+    return {
+      ok: true,
+      version: WORKER_VERSION,
+      found: false,
+      hasMotion: false,
+      tallUrl: null,
+      squareUrl: null,
+      wideUrl: null,
+      artistBio: null,
+      colors: null,
+      logoUrl: null,
+      fanartUrl: null,
+      appleUrl: null
+    };
+  }
+
+  // Run Apple Music Artist page enrichment AND TheAudioDB logo lookup IN PARALLEL!
+  const [appleOutcome, logoOutcome] = await Promise.allSettled([
+    (async () => {
+      const artistHit = await searchItunesArtist(cleanName, storefront);
+      if (!artistHit || !artistHit.artistLinkUrl) return null;
+      return await resolveFromAppleUrl(artistHit.artistLinkUrl, lang);
+    })(),
+    resolveArtistLogo(cleanName)
+  ]);
+
+  const apple = (appleOutcome.status === 'fulfilled' && appleOutcome.value && appleOutcome.value.found)
+    ? appleOutcome.value
+    : null;
+  const logo = (logoOutcome.status === 'fulfilled' && logoOutcome.value)
+    ? logoOutcome.value
+    : { logoUrl: null, fanartUrl: null };
+
   return {
-    found: Boolean(hit.strArtistLogo),
-    artist: hit.strArtist || q,
-    logoUrl: hit.strArtistLogo || null,
-    fanartUrl: hit.strArtistFanart || null
+    ok: true,
+    version: WORKER_VERSION,
+    found: Boolean(apple || logo.logoUrl),
+    hasMotion: Boolean(apple && apple.hasMotion),
+    tallUrl: apple ? apple.tallUrl : null,
+    tallRes: apple ? apple.tallRes : null,
+    squareUrl: apple ? apple.squareUrl : null,
+    squareRes: apple ? apple.squareRes : null,
+    wideUrl: apple ? apple.wideUrl : null,
+    wideRes: apple ? apple.wideRes : null,
+    artistBio: apple ? apple.artistBio : null,
+    colors: apple ? apple.colors : null,
+    logoUrl: logo.logoUrl || null,
+    fanartUrl: logo.fanartUrl || null,
+    appleUrl: apple ? apple.appleUrl : null
   };
+}
+
+// ---------------------------------------------------------------------------
+// CLOUDFLARE WORKER ENTRYPOINT
+// ---------------------------------------------------------------------------
+function respondWithCached(cached, allowedOrigin, cacheHeaderVal) {
+  const headers = new Headers(cached.headers);
+  headers.set('Access-Control-Allow-Origin', allowedOrigin);
+  headers.set('Vary', 'Origin');
+  if (cacheHeaderVal) headers.set('X-Worker-Cache', cacheHeaderVal);
+  return new Response(cached.body, { status: cached.status, headers });
 }
 
 export default {
@@ -622,43 +1260,140 @@ export default {
       return handleTranslateRequest(request, env, ctx, corsHeaders, allowedOrigin);
     }
 
-    const artistLogoParam = (reqUrl.searchParams.get('artistLogo') || '').trim();
-    const targetUrl = (reqUrl.searchParams.get('url') || '').trim();
     const cache = caches.default;
+    const resolveMode = (reqUrl.searchParams.get('resolve') || '').trim().toLowerCase();
+    const lang = sanitizeAppleLang(reqUrl.searchParams.get('lang'));
 
-    // Route 1: Transparent Artist Logo (TheAudioDB, 30-day Edge cache)
-    if (artistLogoParam) {
-      const normArtist = artistLogoParam.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, '').trim();
+    // Route 1A: Unified Single-Request Album Resolver (GET /?resolve=album&artist=...&album=...&upc=...&lang=...)
+    if (resolveMode === 'album') {
+      const artist = (reqUrl.searchParams.get('artist') || '').trim().slice(0, 140);
+      const album = (reqUrl.searchParams.get('album') || '').trim().slice(0, 160);
+      const upc = (reqUrl.searchParams.get('upc') || '').replace(/[^0-9]/g, '').slice(0, 20);
+
+      if (!album && !upc) {
+        return new Response(JSON.stringify({ ok: false, error: 'Missing album or upc parameter' }), {
+          status: 400,
+          headers: corsHeaders
+        });
+      }
+
       const cacheKeyUrl = new URL(reqUrl.origin);
-      cacheKeyUrl.searchParams.set('v', '4');
-      cacheKeyUrl.searchParams.set('artistLogo', normArtist);
+      cacheKeyUrl.pathname = '/__cache/resolve-album';
+      cacheKeyUrl.searchParams.set('v', CACHE_SCHEMA_VER);
+      cacheKeyUrl.searchParams.set('l', lang.toLowerCase());
+      if (upc) {
+        cacheKeyUrl.searchParams.set('upc', upc);
+      } else {
+        cacheKeyUrl.searchParams.set('a', normalizeCacheToken(artist));
+        cacheKeyUrl.searchParams.set('b', normalizeCacheToken(album));
+      }
       const cacheKey = new Request(cacheKeyUrl.toString(), { method: 'GET' });
 
       const cached = await cache.match(cacheKey);
-      if (cached) {
-        const headers = new Headers(cached.headers);
-        headers.set('Access-Control-Allow-Origin', allowedOrigin);
-        headers.set('Vary', 'Origin');
-        return new Response(cached.body, { status: cached.status, headers });
-      }
+      if (cached) return respondWithCached(cached, allowedOrigin, 'EDGE-HIT');
 
       try {
-        const data = await resolveArtistLogo(artistLogoParam);
-        const maxAge = data.logoUrl ? 2592000 : 86400; // 30 days hit, 1 day miss
+        const data = await resolveAlbumUnified({ artist, album, upc, lang });
+        const isRichHit = Boolean(data.hasMotion || data.editorialNote || data.colors || data.audioBadges);
+        const maxAge = isRichHit ? 604800 : 21600; // 7 days rich hit, 6h miss
         const response = new Response(JSON.stringify(data), {
           status: 200,
-          headers: { ...corsHeaders, 'Cache-Control': `public, max-age=${maxAge}` }
+          headers: {
+            ...corsHeaders,
+            'Cache-Control': `public, max-age=${maxAge}`,
+            'X-Worker-Cache': 'MISS'
+          }
         });
         ctx.waitUntil(cache.put(cacheKey, response.clone()));
         return response;
       } catch (err) {
-        return new Response(JSON.stringify({ found: false, logoUrl: null }), { status: 200, headers: corsHeaders });
+        return new Response(
+          JSON.stringify({ ok: false, version: WORKER_VERSION, found: false, hasMotion: false, error: String((err && err.message) || err) }),
+          { status: 200, headers: corsHeaders }
+        );
       }
     }
 
+    // Route 1B: Unified Single-Request Artist Resolver (GET /?resolve=artist&name=...&lang=...)
+    if (resolveMode === 'artist') {
+      const name = (reqUrl.searchParams.get('name') || reqUrl.searchParams.get('artist') || '').trim().slice(0, 140);
+      const normName = normalizeCacheToken(name);
+      if (!normName) {
+        return new Response(JSON.stringify({ ok: false, error: 'Missing name parameter' }), {
+          status: 400,
+          headers: corsHeaders
+        });
+      }
+
+      const cacheKeyUrl = new URL(reqUrl.origin);
+      cacheKeyUrl.pathname = '/__cache/resolve-artist';
+      cacheKeyUrl.searchParams.set('v', CACHE_SCHEMA_VER);
+      cacheKeyUrl.searchParams.set('l', lang.toLowerCase());
+      cacheKeyUrl.searchParams.set('n', normName);
+      const cacheKey = new Request(cacheKeyUrl.toString(), { method: 'GET' });
+
+      const cached = await cache.match(cacheKey);
+      if (cached) return respondWithCached(cached, allowedOrigin, 'EDGE-HIT');
+
+      try {
+        const data = await resolveArtistUnified({ name, lang });
+        const isRichHit = Boolean(data.hasMotion || data.artistBio || data.logoUrl);
+        const maxAge = isRichHit ? 604800 : 21600; // 7 days hit, 6h miss
+        const response = new Response(JSON.stringify(data), {
+          status: 200,
+          headers: {
+            ...corsHeaders,
+            'Cache-Control': `public, max-age=${maxAge}`,
+            'X-Worker-Cache': 'MISS'
+          }
+        });
+        ctx.waitUntil(cache.put(cacheKey, response.clone()));
+        return response;
+      } catch (err) {
+        return new Response(
+          JSON.stringify({ ok: false, version: WORKER_VERSION, found: false, hasMotion: false, logoUrl: null, error: String((err && err.message) || err) }),
+          { status: 200, headers: corsHeaders }
+        );
+      }
+    }
+
+    // Route 2: Direct Transparent Artist Logo (TheAudioDB, 30-day Edge cache — backwards-compatible)
+    const artistLogoParam = (reqUrl.searchParams.get('artistLogo') || '').trim();
+    if (artistLogoParam) {
+      const normArtist = normalizeCacheToken(artistLogoParam);
+      const cacheKeyUrl = new URL(reqUrl.origin);
+      cacheKeyUrl.searchParams.set('v', '5');
+      cacheKeyUrl.searchParams.set('artistLogo', normArtist);
+      const cacheKey = new Request(cacheKeyUrl.toString(), { method: 'GET' });
+
+      const cached = await cache.match(cacheKey);
+      if (cached) return respondWithCached(cached, allowedOrigin, 'EDGE-HIT');
+
+      const data = await resolveArtistLogo(artistLogoParam);
+      const maxAge = data.logoUrl ? 2592000 : 86400; // 30 days hit, 1 day miss
+      const response = new Response(JSON.stringify(data), {
+        status: 200,
+        headers: { ...corsHeaders, 'Cache-Control': `public, max-age=${maxAge}`, 'X-Worker-Cache': 'MISS' }
+      });
+      ctx.waitUntil(cache.put(cacheKey, response.clone()));
+      return response;
+    }
+
+    // Route 3: Direct Apple Music Album/Artist URL (backwards-compatible, upgraded with v6 parser)
+    const targetUrl = (reqUrl.searchParams.get('url') || '').trim();
     if (!targetUrl) {
       return new Response(
-        JSON.stringify({ ok: true, version: 5, endpoints: ['/?url=https://music.apple.com/...', '/?artistLogo=Olivia+Rodrigo', 'POST /translate'] }),
+        JSON.stringify({
+          ok: true,
+          version: WORKER_VERSION,
+          endpoints: [
+            '/?resolve=album&artist=Olivia+Rodrigo&album=GUTS&lang=es-MX',
+            '/?resolve=artist&name=Olivia+Rodrigo&lang=es-MX',
+            '/?url=https://music.apple.com/...&lang=es-MX',
+            '/?artistLogo=Olivia+Rodrigo',
+            'POST /translate'
+          ]
+        }),
         { status: 200, headers: corsHeaders }
       );
     }
@@ -670,30 +1405,24 @@ export default {
       );
     }
 
-    // Route 2: Apple Music Album/Artist Motion Artwork + Metadata (7-day Edge cache)
     const cleanTarget = targetUrl.split('?')[0];
-    const lang = sanitizeAppleLang(reqUrl.searchParams.get('lang'));
     const cacheKeyUrl = new URL(reqUrl.origin);
-    cacheKeyUrl.searchParams.set('v', '10');
+    cacheKeyUrl.searchParams.set('v', CACHE_SCHEMA_VER);
     cacheKeyUrl.searchParams.set('l', lang.toLowerCase());
     cacheKeyUrl.searchParams.set('u', cleanTarget);
     const cacheKey = new Request(cacheKeyUrl.toString(), { method: 'GET' });
 
     const cached = await cache.match(cacheKey);
-    if (cached) {
-      const headers = new Headers(cached.headers);
-      headers.set('Access-Control-Allow-Origin', allowedOrigin);
-      headers.set('Vary', 'Origin');
-      return new Response(cached.body, { status: cached.status, headers });
-    }
+    if (cached) return respondWithCached(cached, allowedOrigin, 'EDGE-HIT');
 
     try {
       const data = await resolveFromAppleUrl(cleanTarget, lang);
-      const response = new Response(JSON.stringify(data), {
+      const response = new Response(JSON.stringify({ version: WORKER_VERSION, ...data }), {
         status: 200,
         headers: {
           ...corsHeaders,
-          'Cache-Control': (data.hasMotion || data.editorialNote || data.artistBio) ? 'public, max-age=604800' : 'public, max-age=3600'
+          'Cache-Control': (data.hasMotion || data.editorialNote || data.artistBio) ? 'public, max-age=604800' : 'public, max-age=3600',
+          'X-Worker-Cache': 'MISS'
         }
       });
       if (data.found) {
@@ -702,7 +1431,7 @@ export default {
       return response;
     } catch (err) {
       return new Response(
-        JSON.stringify({ found: false, hasMotion: false, error: String(err && err.message || err) }),
+        JSON.stringify({ version: WORKER_VERSION, found: false, hasMotion: false, error: String((err && err.message) || err) }),
         { status: 200, headers: corsHeaders }
       );
     }

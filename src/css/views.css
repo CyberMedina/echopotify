@@ -2202,6 +2202,7 @@ body.phone-landscape #view-artist.has-wide-motion .artist-hero-row {
   line-height: 1.6;
   color: rgba(255, 255, 255, 0.88);
   margin-bottom: 20px;
+  white-space: pre-line;
 }
 
 .artist-genres-wrap {

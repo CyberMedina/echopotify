@@ -1,29 +1,29 @@
 /* ==========================================================================
-   SERVICE: Apple Music Motion Artwork (Direct H.264 MP4 via Cloudflare Worker)
-   - Zero external libraries (native HTML5 <video>)
-   - 7-day localStorage + in-memory cache per normalized (artist::album)
-   - Automatically serves 3:4 tall video in Mobile Portrait & 1:1 in Landscape
-   - Automatic pause on song pause, overlay close, or tab hidden (0 GPU waste)
+   SERVICE: Apple Music Motion Artwork & Editorial Enrichment (Worker v6)
+   - Single-request unified Cloudflare Worker endpoints (/?resolve=album & /?resolve=artist)
+   - Zero browser-side iTunes API waterfalls or rate-limit hits (all cached at Edge for 7 days)
+   - Zero external libraries (native HTML5 <video> with direct SDR H.264 .mp4)
+   - Unicode-safe normalization (Latin, CJK, Cyrillic, Arabic) & comma-safe artist names
+   - Self-healing video cache invalidation on <video> error
+   - Automatic pause on song pause, overlay close, Data Saver, or tab hidden (0 GPU waste)
    ========================================================================== */
 'use strict';
 
 const MotionArtwork = (() => {
   const WORKER_URL = 'https://spotiecho-artwork.medinajhonatan02.workers.dev';
   const STORAGE_KEY = 'sp_motion_artwork_cache_v10';
-  const LOGO_STORAGE_KEY = 'sp_artist_logo_cache_v1';
-  const ARTIST_VIDEO_STORAGE_KEY = 'sp_artist_video_cache_v3';
-  const HIT_TTL_MS = 7 * 24 * 60 * 60 * 1000;    // 7 days
-  const MISS_TTL_MS = 6 * 60 * 60 * 1000;        // 6 hours
-  const LOGO_HIT_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
-  const LOGO_MISS_TTL_MS = 24 * 60 * 60 * 1000;  // 24 hours
-  const MAX_CACHE_ENTRIES = 120;
+  const ARTIST_STORAGE_KEY = 'sp_artist_enrich_cache_v4';
+  const HIT_TTL_MS = 7 * 24 * 60 * 60 * 1000;    // 7 days for rich hits (motion, note, bio, logo, colors)
+  const MISS_TTL_MS = 6 * 60 * 60 * 1000;        // 6 hours for misses
+  const MAX_CACHE_ENTRIES = 140;
+  const WORKER_TIMEOUT_MS = 9000;
+
+  let workerSupportsUnified = true;
 
   let cacheMap = loadCache(STORAGE_KEY);
-  let logoCacheMap = loadCache(LOGO_STORAGE_KEY);
-  let artistVideoCacheMap = loadCache(ARTIST_VIDEO_STORAGE_KEY);
-  const inFlight = new Map();
-  const logoInFlight = new Map();
-  const artistVideoInFlight = new Map();
+  let artistCacheMap = loadCache(ARTIST_STORAGE_KEY);
+  const albumInFlight = new Map();
+  const artistInFlight = new Map();
 
   let npRequestSeq = 0;
   let npCurrentKey = '';
@@ -38,20 +38,40 @@ const MotionArtwork = (() => {
   let artistVideoCurrentKey = '';
   let artistVideoCurrentData = null;
 
-  function normalize(str) {
-    return String(str || '')
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/\([^)]*(deluxe|edition|remaster|expanded|anniversary|version|bonus|explicit)[^)]*\)/gi, '')
-      .replace(/\[[^\]]*(deluxe|edition|remaster|expanded|anniversary|version|bonus|explicit)[^\]]*\]/gi, '')
-      .replace(/[^a-z0-9 ]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
+  function fetchTimed(url, timeoutMs = WORKER_TIMEOUT_MS) {
+    if (typeof AbortController === 'undefined') return fetch(url);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    return fetch(url, { signal: controller.signal }).finally(() => clearTimeout(timer));
   }
 
-  function primaryArtist(artistStr) {
-    return String(artistStr || '').split(',')[0].trim();
+  function normalize(str) {
+    const base = String(str || '')
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\([^)]*(deluxe|edition|remaster|expanded|anniversary|version|bonus|explicit|super|special|complete|standard|tour|clean|edited)[^)]*\)/gi, '')
+      .replace(/\[[^\]]*(deluxe|edition|remaster|expanded|anniversary|version|bonus|explicit|super|special|complete|standard|tour|clean|edited)[^\]]*\]/gi, '');
+    try {
+      return base.replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+    } catch (_) {
+      return base.replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+  }
+
+  function extractPrimaryArtist(artistInput, alreadySingle = false) {
+    if (Array.isArray(artistInput)) {
+      const first = artistInput[0];
+      if (!first) return '';
+      return String(typeof first === 'string' ? first : (first.name || '')).trim();
+    }
+    const raw = String(artistInput || '').trim();
+    if (!raw || alreadySingle) return raw;
+    // Preserve well-known artist names that literally contain a comma (e.g. "Tyler, The Creator")
+    if (/^tyler,\s*the creator$/i.test(raw) || /^earth,\s*wind\s*&\s*fire$/i.test(raw) || /^crosby,\s*stills/i.test(raw)) {
+      return raw;
+    }
+    return raw.split(',')[0].trim();
   }
 
   function getEditorialLang() {
@@ -61,11 +81,25 @@ const MotionArtwork = (() => {
     return /^[a-z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/.test(raw) ? raw : 'es-MX';
   }
 
-  function makeKey(artist, album) {
-    const a = normalize(primaryArtist(artist));
+  function makeAlbumKey(artistInput, album, alreadySingleArtist = false) {
+    const a = normalize(extractPrimaryArtist(artistInput, alreadySingleArtist));
     const b = normalize(album);
     if (!b) return '';
     return `${getEditorialLang().toLowerCase()}::${a}::${b}`;
+  }
+
+  function makeArtistKey(artistName) {
+    const norm = normalize(extractPrimaryArtist(artistName, true));
+    if (!norm) return '';
+    return `${getEditorialLang().toLowerCase()}::${norm}`;
+  }
+
+  function isRichAlbumEntry(entry) {
+    return Boolean(entry && (entry.hasMotion || entry.editorialNote || entry.colors || entry.audioBadges));
+  }
+
+  function isRichArtistEntry(entry) {
+    return Boolean(entry && (entry.hasMotion || entry.bio || entry.logoUrl));
   }
 
   function loadCache(storageKey = STORAGE_KEY) {
@@ -95,10 +129,10 @@ const MotionArtwork = (() => {
     } catch (_) { }
   }
 
-  function getCached(key) {
+  function getCachedAlbum(key) {
     if (!key || !cacheMap[key]) return null;
     const entry = cacheMap[key];
-    const ttl = entry.hasMotion ? HIT_TTL_MS : MISS_TTL_MS;
+    const ttl = isRichAlbumEntry(entry) ? HIT_TTL_MS : MISS_TTL_MS;
     if (Date.now() - (entry.ts || 0) > ttl) {
       delete cacheMap[key];
       return null;
@@ -106,211 +140,294 @@ const MotionArtwork = (() => {
     return entry;
   }
 
-  async function searchItunesDirect(term) {
-    const q = String(term || '').trim();
-    if (!q) return [];
-    try {
-      const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=album&limit=8`);
-      if (!res.ok) return [];
-      const json = await res.json();
-      return Array.isArray(json.results) ? json.results : [];
-    } catch (_) {
-      return [];
+  function getCachedArtist(key) {
+    if (!key || !artistCacheMap[key]) return null;
+    const entry = artistCacheMap[key];
+    const ttl = isRichArtistEntry(entry) ? HIT_TTL_MS : MISS_TTL_MS;
+    if (Date.now() - (entry.ts || 0) > ttl) {
+      delete artistCacheMap[key];
+      return null;
+    }
+    return entry;
+  }
+
+  function invalidateBrokenMotion(scope, key) {
+    if (!key) return;
+    if (scope === 'album' && cacheMap[key] && cacheMap[key].hasMotion) {
+      cacheMap[key] = {
+        ...cacheMap[key],
+        ts: Date.now() - HIT_TTL_MS + 60000, // Expire quickly so next visit re-fetches
+        hasMotion: false,
+        tallUrl: null,
+        squareUrl: null,
+        wideUrl: null
+      };
+      saveCache(cacheMap, STORAGE_KEY);
+    } else if (scope === 'artist' && artistCacheMap[key] && artistCacheMap[key].hasMotion) {
+      artistCacheMap[key] = {
+        ...artistCacheMap[key],
+        ts: Date.now() - HIT_TTL_MS + 60000,
+        hasMotion: false,
+        tallUrl: null,
+        squareUrl: null,
+        wideUrl: null
+      };
+      saveCache(artistCacheMap, ARTIST_STORAGE_KEY);
     }
   }
 
-  const artistDiscographyCache = new Map();
-
-  async function lookupByUpc(upc) {
-    const cleanUpc = String(upc || '').replace(/[^0-9]/g, '').trim();
-    if (!cleanUpc) return [];
-    try {
-      const res = await fetch(`https://itunes.apple.com/lookup?upc=${encodeURIComponent(cleanUpc)}`);
-      if (!res.ok) return [];
-      const json = await res.json();
-      return (json.results || []).filter((x) => x.wrapperType === 'collection' && x.collectionViewUrl);
-    } catch (_) {
-      return [];
-    }
-  }
-
-  async function lookupArtistAlbumsByName(artistName) {
-    const cleanArt = primaryArtist(artistName);
-    const normArt = normalize(cleanArt);
-    if (!normArt) return [];
-    if (artistDiscographyCache.has(normArt)) return artistDiscographyCache.get(normArt);
-
-    try {
-      const aRes = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(cleanArt)}&entity=musicArtist&limit=5`);
-      if (!aRes.ok) return [];
-      const aJson = await aRes.json();
-      const artists = Array.isArray(aJson.results) ? aJson.results : [];
-      const match = artists.find((x) => normalize(x.artistName) === normArt)
-        || artists.find((x) => normalize(x.artistName).includes(normArt) || normArt.includes(normalize(x.artistName)))
-        || artists[0];
-      if (!match || !match.artistId) return [];
-
-      const lRes = await fetch(`https://itunes.apple.com/lookup?id=${match.artistId}&entity=album&limit=150`);
-      if (!lRes.ok) return [];
-      const lJson = await lRes.json();
-      const albums = (lJson.results || []).filter((x) => x.wrapperType === 'collection' && x.collectionViewUrl);
-      artistDiscographyCache.set(normArt, albums);
-      return albums;
-    } catch (_) {
-      return [];
-    }
-  }
-
-  function filterByArtistAndAlbumMatch(list, normArt, normAlb) {
-    return list.filter((r) => {
-      const rArt = normalize(r.artistName);
-      const rAlb = normalize(r.collectionName);
-      const artOk = !normArt || rArt === normArt || rArt.includes(normArt) || normArt.includes(rArt);
-      const albOk = !normAlb || rAlb === normAlb || rAlb.includes(normAlb) || normAlb.includes(rAlb);
-      return artOk && albOk;
-    });
-  }
-
-  function scoreCandidate(r, normArt, normAlb) {
-    let score = 0;
-    const rawAlb = String(r.collectionName || '').toLowerCase();
-    const rAlb = normalize(r.collectionName);
-    const rArt = normalize(r.artistName);
-
-    if (normAlb && rAlb === normAlb) score += 10;
-    else if (normAlb && (rAlb.includes(normAlb) || normAlb.includes(rAlb))) score += 5;
-
-    if (normArt && rArt === normArt) score += 7;
-    else if (normArt && (rArt.includes(normArt) || normArt.includes(rArt))) score += 3;
-
-    // Apple attaches animated motion artwork primarily to the main explicit edition
-    if (r.collectionExplicitness === 'explicit') score += 4;
-    else if (r.collectionExplicitness === 'cleaned') score -= 1;
-
-    // Penalize unrelated derivative editions unless explicitly requested in album title
-    if (/\b(remix|rework|instrumental|karaoke|lofi|piano|violin|tribute|commentary)\b/i.test(rawAlb) && !/\b(remix|instrumental|lofi|piano)\b/i.test(normAlb)) {
-      score -= 8;
-    }
-    return score;
-  }
-
-  async function findCandidateAppleUrls(artist, album, upc = null) {
-    const cleanArt = primaryArtist(artist);
-    const normArt = normalize(cleanArt);
-    const normAlb = normalize(album);
-
-    const candidates = [];
-    const seen = new Set();
+  // --------------------------------------------------------------------------
+  // ZERO-DOWNTIME LEGACY FALLBACK (only used if Cloudflare Worker is still v5)
+  // --------------------------------------------------------------------------
+  async function legacyResolveAlbum(cleanArtist, album, upc, lang) {
+    const urls = [];
     const pushUrl = (u) => {
       if (!u) return;
-      const clean = u.split('?')[0];
-      if (!seen.has(clean)) {
-        seen.add(clean);
-        candidates.push(clean);
-      }
+      const c = u.split('?')[0];
+      if (!urls.includes(c)) urls.push(c);
     };
+    try {
+      if (upc) {
+        const cleanUpc = String(upc).replace(/[^0-9]/g, '');
+        if (cleanUpc) {
+          const r = await fetchTimed(`https://itunes.apple.com/lookup?upc=${encodeURIComponent(cleanUpc)}`, 4000);
+          if (r.ok) {
+            const j = await r.json();
+            (j.results || []).filter((x) => x.wrapperType === 'collection').forEach((x) => pushUrl(x.collectionViewUrl));
+          }
+        }
+      }
+      if (urls.length === 0) {
+        const q = cleanArtist ? `${cleanArtist} ${album}` : album;
+        const r = await fetchTimed(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=album&limit=6`, 4000);
+        if (r.ok) {
+          const j = await r.json();
+          const normAlb = normalize(album);
+          (j.results || [])
+            .filter((x) => x.wrapperType === 'collection' && normalize(x.collectionName) === normAlb)
+            .forEach((x) => pushUrl(x.collectionViewUrl));
+          if (urls.length === 0 && j.results && j.results[0]) pushUrl(j.results[0].collectionViewUrl);
+        }
+      }
+    } catch (_) { }
 
-    // Tier 1: Exact deterministic UPC barcode lookup (when Spotify provides external_ids.upc)
-    if (upc) {
-      const upcHits = await lookupByUpc(upc);
-      upcHits
-        .sort((a, b) => scoreCandidate(b, normArt, normAlb) - scoreCandidate(a, normArt, normAlb))
-        .forEach((h) => pushUrl(h.collectionViewUrl));
+    const entry = {
+      ts: Date.now(),
+      found: false,
+      hasMotion: false,
+      tallUrl: null,
+      squareUrl: null,
+      wideUrl: null,
+      audioBadges: null,
+      editorialNote: null,
+      colors: null
+    };
+    for (const appleUrl of urls.slice(0, 2)) {
+      try {
+        const res = await fetchTimed(`${WORKER_URL}/?url=${encodeURIComponent(appleUrl)}&lang=${encodeURIComponent(lang)}`);
+        if (!res.ok) continue;
+        const json = await res.json();
+        if (json && json.found) {
+          entry.found = true;
+          if (!entry.audioBadges && json.audioBadges) entry.audioBadges = json.audioBadges;
+          if (!entry.editorialNote && json.editorialNote) entry.editorialNote = json.editorialNote;
+          if (!entry.colors && json.colors && json.colors.bgColor) entry.colors = json.colors;
+          if (json.hasMotion && (json.tallUrl || json.squareUrl || json.wideUrl)) {
+            entry.hasMotion = true;
+            entry.tallUrl = json.tallUrl || null;
+            entry.squareUrl = json.squareUrl || null;
+            entry.wideUrl = json.wideUrl || null;
+            break;
+          }
+        }
+      } catch (_) { }
     }
-
-    // Tier 2: Official artist discography lookup (10/10 accuracy on explicit albums like Bad Bunny, Olivia Rodrigo, SZA, Gorillaz)
-    let results = [];
-    if (cleanArt && normAlb) {
-      const discography = await lookupArtistAlbumsByName(cleanArt);
-      results = discography.filter((x) => {
-        const n = normalize(x.collectionName);
-        return n === normAlb || n.includes(normAlb) || normAlb.includes(n);
-      });
-    }
-
-    // Tier 3: Strict Artist + Album search fallback (soundtracks / multi-artist compilations)
-    if (results.length === 0) {
-      results = filterByArtistAndAlbumMatch(await searchItunesDirect(`${cleanArt} ${album}`), normArt, normAlb);
-    }
-    if (results.length === 0 && normAlb) {
-      const shortAlb = normAlb.split(' ').slice(0, 4).join(' ');
-      results = filterByArtistAndAlbumMatch(await searchItunesDirect(`${cleanArt} ${shortAlb}`), normArt, normAlb);
-    }
-    if (results.length === 0 && album) {
-      results = filterByArtistAndAlbumMatch(await searchItunesDirect(album), normArt, normAlb);
-    }
-
-    // Rank all matched editions (exact title + explicit edition first) and queue top candidates
-    if (results.length > 0) {
-      results
-        .slice()
-        .sort((a, b) => scoreCandidate(b, normArt, normAlb) - scoreCandidate(a, normArt, normAlb))
-        .slice(0, 3)
-        .forEach((r) => pushUrl(r.collectionViewUrl));
-    }
-
-    return candidates.slice(0, 3);
+    return entry;
   }
 
-  async function fetchMotionData(artist, album, upc = null) {
-    const key = makeKey(artist, album);
+  async function legacyResolveArtist(cleanName, lang) {
+    const [videoOutcome, logoOutcome] = await Promise.allSettled([
+      (async () => {
+        const aRes = await fetchTimed(`https://itunes.apple.com/search?term=${encodeURIComponent(cleanName)}&entity=musicArtist&limit=5`, 4000);
+        if (!aRes.ok) return null;
+        const aJson = await aRes.json();
+        const normName = normalize(cleanName);
+        const artists = Array.isArray(aJson.results) ? aJson.results : [];
+        const match = artists.find((x) => normalize(x.artistName) === normName) || artists[0];
+        if (!match || !match.artistLinkUrl) return null;
+        const wRes = await fetchTimed(`${WORKER_URL}/?url=${encodeURIComponent(match.artistLinkUrl.split('?')[0])}&lang=${encodeURIComponent(lang)}`);
+        return wRes.ok ? await wRes.json() : null;
+      })(),
+      (async () => {
+        const lRes = await fetchTimed(`${WORKER_URL}/?artistLogo=${encodeURIComponent(cleanName)}`, 4500);
+        return lRes.ok ? await lRes.json() : null;
+      })()
+    ]);
+    const apple = videoOutcome.status === 'fulfilled' ? videoOutcome.value : null;
+    const logo = logoOutcome.status === 'fulfilled' ? logoOutcome.value : null;
+    return {
+      ts: Date.now(),
+      found: Boolean((apple && apple.found) || (logo && logo.logoUrl)),
+      hasMotion: Boolean(apple && apple.hasMotion && (apple.squareUrl || apple.tallUrl || apple.wideUrl)),
+      squareUrl: (apple && apple.squareUrl) || null,
+      tallUrl: (apple && apple.tallUrl) || null,
+      wideUrl: (apple && apple.wideUrl) || null,
+      bio: (apple && apple.artistBio) || null,
+      colors: (apple && apple.colors && apple.colors.bgColor) ? apple.colors : null,
+      logoUrl: (logo && logo.logoUrl) || null
+    };
+  }
+
+  // --------------------------------------------------------------------------
+  // UNIFIED SINGLE-REQUEST FETCHERS (Worker v6)
+  // --------------------------------------------------------------------------
+  async function fetchMotionData(artistInput, album, upc = null, alreadySingleArtist = false) {
+    const cleanArtist = extractPrimaryArtist(artistInput, alreadySingleArtist);
+    const cleanAlbum = String(album || '').trim();
+    const key = makeAlbumKey(cleanArtist, cleanAlbum, true);
     if (!key) return null;
 
-    const cached = getCached(key);
-    if (cached && (cached.hasMotion || !upc)) return cached;
+    const cached = getCachedAlbum(key);
+    // Reuse cached hit; only re-query with UPC if previous non-UPC attempt missed or lacked motion
+    if (cached && (cached.hasMotion || !upc || cached.usedUpc)) {
+      return cached;
+    }
 
-    if (inFlight.has(key)) return inFlight.get(key);
+    const flightKey = upc ? `${key}::upc:${upc}` : key;
+    if (albumInFlight.has(flightKey)) return albumInFlight.get(flightKey);
+    if (!upc && albumInFlight.has(key)) return albumInFlight.get(key);
 
     const promise = (async () => {
       try {
-        const candidateUrls = await findCandidateAppleUrls(artist, album, upc);
-        let entry = {
-          ts: Date.now(),
-          hasMotion: false,
-          tallUrl: null,
-          squareUrl: null,
-          wideUrl: null,
-          audioBadges: null,
-          editorialNote: null,
-          colors: null
-        };
-
         const lang = getEditorialLang();
-        for (const appleUrl of candidateUrls) {
-          const res = await fetch(`${WORKER_URL}/?url=${encodeURIComponent(appleUrl)}&lang=${encodeURIComponent(lang)}`);
-          if (!res.ok) continue;
-          const json = await res.json();
-          if (json && json.found) {
-            if (!entry.audioBadges && json.audioBadges) entry.audioBadges = json.audioBadges;
-            if (!entry.editorialNote && json.editorialNote) entry.editorialNote = json.editorialNote;
-            if (!entry.colors && json.colors && json.colors.bgColor) entry.colors = json.colors;
-            if (json.hasMotion && (json.tallUrl || json.squareUrl || json.wideUrl)) {
-              entry.hasMotion = true;
-              entry.tallUrl = json.tallUrl || null;
-              entry.squareUrl = json.squareUrl || null;
-              entry.wideUrl = json.wideUrl || null;
-              break;
+        let entry = null;
+
+        if (workerSupportsUnified) {
+          const qs = new URLSearchParams({
+            resolve: 'album',
+            artist: cleanArtist,
+            album: cleanAlbum,
+            lang
+          });
+          if (upc) qs.set('upc', String(upc).replace(/[^0-9]/g, ''));
+
+          const res = await fetchTimed(`${WORKER_URL}/?${qs.toString()}`);
+          if (res.ok) {
+            const json = await res.json();
+            if (json && typeof json.found === 'boolean') {
+              entry = {
+                ts: Date.now(),
+                found: Boolean(json.found),
+                usedUpc: Boolean(upc),
+                hasMotion: Boolean(json.hasMotion && (json.tallUrl || json.squareUrl || json.wideUrl)),
+                tallUrl: json.tallUrl || null,
+                squareUrl: json.squareUrl || null,
+                wideUrl: json.wideUrl || null,
+                audioBadges: json.audioBadges || null,
+                editorialNote: json.editorialNote || null,
+                colors: (json.colors && json.colors.bgColor) ? json.colors : null
+              };
+            } else if (json && json.version && json.version < 6) {
+              workerSupportsUnified = false;
             }
           }
+        }
+
+        if (!entry && !workerSupportsUnified) {
+          entry = await legacyResolveAlbum(cleanArtist, cleanAlbum, upc, lang);
+          entry.usedUpc = Boolean(upc);
+        }
+
+        if (!entry) return null;
+
+        // Merge with any prior rich cached metadata so a UPC retry never drops an existing note/colors
+        if (cached) {
+          entry.audioBadges = entry.audioBadges || cached.audioBadges || null;
+          entry.editorialNote = entry.editorialNote || cached.editorialNote || null;
+          entry.colors = entry.colors || cached.colors || null;
         }
 
         cacheMap[key] = entry;
         saveCache(cacheMap, STORAGE_KEY);
         return entry;
-      } catch (err) {
+      } catch (_) {
         return null;
       } finally {
-        inFlight.delete(key);
+        albumInFlight.delete(flightKey);
       }
     })();
 
-    inFlight.set(key, promise);
+    albumInFlight.set(flightKey, promise);
     return promise;
   }
 
+  async function fetchArtistEnrichment(artistName) {
+    const cleanName = extractPrimaryArtist(artistName, true);
+    const key = makeArtistKey(cleanName);
+    if (!key) return null;
+
+    const cached = getCachedArtist(key);
+    if (cached) return cached;
+
+    if (artistInFlight.has(key)) return artistInFlight.get(key);
+
+    const promise = (async () => {
+      try {
+        const lang = getEditorialLang();
+        let entry = null;
+
+        if (workerSupportsUnified) {
+          const qs = new URLSearchParams({
+            resolve: 'artist',
+            name: cleanName,
+            lang
+          });
+          const res = await fetchTimed(`${WORKER_URL}/?${qs.toString()}`);
+          if (res.ok) {
+            const json = await res.json();
+            if (json && typeof json.found === 'boolean') {
+              entry = {
+                ts: Date.now(),
+                found: Boolean(json.found),
+                hasMotion: Boolean(json.hasMotion && (json.squareUrl || json.tallUrl || json.wideUrl)),
+                squareUrl: json.squareUrl || null,
+                tallUrl: json.tallUrl || null,
+                wideUrl: json.wideUrl || null,
+                bio: json.artistBio || null,
+                colors: (json.colors && json.colors.bgColor) ? json.colors : null,
+                logoUrl: json.logoUrl || null
+              };
+            } else if (json && json.version && json.version < 6) {
+              workerSupportsUnified = false;
+            }
+          }
+        }
+
+        if (!entry && !workerSupportsUnified) {
+          entry = await legacyResolveArtist(cleanName, lang);
+        }
+
+        if (!entry) return null;
+
+        artistCacheMap[key] = entry;
+        saveCache(artistCacheMap, ARTIST_STORAGE_KEY);
+        return entry;
+      } catch (_) {
+        return null;
+      } finally {
+        artistInFlight.delete(key);
+      }
+    })();
+
+    artistInFlight.set(key, promise);
+    return promise;
+  }
+
+  // --------------------------------------------------------------------------
+  // PLAYBACK & VIDEO BINDING
+  // --------------------------------------------------------------------------
   function isEnabled() {
     if (typeof state === 'undefined' || state.motionArtworkEnabled === false) return false;
-    // Automatically respect Android/browser Data Saver mode so animated videos never burn metered data
     try {
       const conn = (typeof navigator !== 'undefined') ? (navigator.connection || navigator.mozConnection || navigator.webkitConnection) : null;
       if (conn && conn.saveData === true) return false;
@@ -363,7 +480,7 @@ const MotionArtwork = (() => {
     }
   }
 
-  function bindVideoSource(videoEl, mp4Url, shouldPlayFn, variantKind = '') {
+  function bindVideoSource(videoEl, mp4Url, shouldPlayFn, variantKind = '', cacheRef = null) {
     if (!videoEl) return;
     if (!mp4Url) {
       clearVideo(videoEl);
@@ -414,6 +531,10 @@ const MotionArtwork = (() => {
     videoEl.onerror = () => {
       if (videoEl.dataset.activeSrc === mp4Url) {
         clearVideo(videoEl);
+        // Self-heal broken/expired video URL in cache instead of staying broken for 7 days
+        if (cacheRef && cacheRef.scope && cacheRef.key) {
+          invalidateBrokenMotion(cacheRef.scope, cacheRef.key);
+        }
       }
     };
     videoEl.load();
@@ -434,6 +555,9 @@ const MotionArtwork = (() => {
     }
   }
 
+  // --------------------------------------------------------------------------
+  // APPLE CALIBRATED ALBUM PALETTE (0ms on cached album visits)
+  // --------------------------------------------------------------------------
   function hexToRgb(hex) {
     if (!hex || typeof hex !== 'string') return null;
     const clean = hex.replace('#', '').trim();
@@ -457,22 +581,6 @@ const MotionArtwork = (() => {
     ];
   }
 
-  function blendRgb(a, b, t) {
-    return [
-      Math.round(a[0] + (b[0] - a[0]) * t),
-      Math.round(a[1] + (b[1] - a[1]) * t),
-      Math.round(a[2] + (b[2] - a[2]) * t)
-    ];
-  }
-
-  function clampForDarkMesh(rgb, maxLum) {
-    const l = rgbLum(rgb);
-    if (l <= maxLum) return rgb;
-    const ratio = maxLum / Math.max(1, l);
-    return scaleRgb(rgb, ratio);
-  }
-
-  // Apply Apple Music's official calibrated palette to Album Detail (color.js remains 0ms fallback)
   function applyAppleAlbumTheme(colors) {
     if (!colors || !colors.bgColor) return;
     if (typeof state === 'undefined' || state.activeScreen !== 'album') return;
@@ -526,29 +634,9 @@ const MotionArtwork = (() => {
     if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor();
   }
 
-  // Apply Apple Music's calibrated hues to Now Playing dark liquid mesh (keeps white lyrics high-contrast)
-  function applyAppleNowPlayingMesh(colors) {
-    if (!colors || !colors.bgColor) return;
-    const meshEl = document.getElementById('npMeshBg');
-    if (!meshEl) return;
-
-    const bg = hexToRgb(colors.bgColor);
-    if (!bg) return;
-    const t2 = hexToRgb(colors.textColor2) || hexToRgb(colors.textColor3) || scaleRgb(bg, 1.35);
-    const t3 = hexToRgb(colors.textColor3) || hexToRgb(colors.textColor4) || scaleRgb(bg, 0.72);
-
-    const c1 = clampForDarkMesh(bg, 98);
-    const c2 = clampForDarkMesh(scaleRgb(bg, 0.55), 54);
-    const c3 = clampForDarkMesh(blendRgb(bg, t2, 0.52), 92);
-    const c4 = clampForDarkMesh(blendRgb(scaleRgb(bg, 0.42), t3, 0.30), 42);
-
-    const palette = [c1, c2, c3, c4];
-    for (let i = 0; i < 4; i++) {
-      meshEl.style.setProperty(`--np-c${i + 1}`, `rgb(${palette[i][0]}, ${palette[i][1]}, ${palette[i][2]})`);
-    }
-    if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor();
-  }
-
+  // --------------------------------------------------------------------------
+  // NOW PLAYING SYNC
+  // --------------------------------------------------------------------------
   function shouldNowPlayingPlay() {
     if (!isEnabled()) return false;
     if (typeof document !== 'undefined' && document.hidden) return false;
@@ -573,13 +661,13 @@ const MotionArtwork = (() => {
       const useWideCinema = Boolean(isCenteredLandscape && npCurrentData.wideUrl);
       const mode = isMobilePortrait ? 'tall' : (useWideCinema ? 'wide' : 'square');
       const url = pickVariantUrl(npCurrentData, mode);
-      bindVideoSource(videoEl, url, shouldNowPlayingPlay, useWideCinema ? 'wide' : mode);
+      bindVideoSource(videoEl, url, shouldNowPlayingPlay, useWideCinema ? 'wide' : mode, { scope: 'album', key: npCurrentKey });
     } else if (videoEl.dataset.activeSrc) {
       clearVideo(videoEl);
     }
   }
 
-  async function syncNowPlaying(artist, album) {
+  async function syncNowPlaying(artistInput, album, upc = null) {
     const videoEl = document.getElementById('npCoverVideo');
     if (!videoEl) return;
 
@@ -590,7 +678,9 @@ const MotionArtwork = (() => {
       return;
     }
 
-    const key = makeKey(artist, album);
+    const alreadySingle = Array.isArray(artistInput);
+    const primaryArt = extractPrimaryArtist(artistInput, alreadySingle);
+    const key = makeAlbumKey(primaryArt, album, true);
     if (!key) {
       npCurrentKey = '';
       npCurrentData = null;
@@ -598,24 +688,37 @@ const MotionArtwork = (() => {
       return;
     }
 
-    if (key === npCurrentKey && npCurrentData) {
+    if (key === npCurrentKey && npCurrentData && (npCurrentData.hasMotion || !upc || npCurrentData.usedUpc)) {
       syncNowPlayingPlayback();
       return;
     }
 
-    npCurrentKey = key;
-    npCurrentData = null;
-    clearVideo(videoEl);
+    // 0ms render if already in localStorage cache
+    const cached = getCachedAlbum(key);
+    if (cached && (cached.hasMotion || !upc || cached.usedUpc)) {
+      npCurrentKey = key;
+      npCurrentData = cached;
+      syncNowPlayingPlayback();
+      return;
+    }
+
+    if (key !== npCurrentKey) {
+      npCurrentKey = key;
+      npCurrentData = null;
+      clearVideo(videoEl);
+    }
 
     const seq = ++npRequestSeq;
-    const data = await fetchMotionData(artist, album);
+    const data = await fetchMotionData(primaryArt, album, upc, true);
     if (seq !== npRequestSeq || key !== npCurrentKey) return;
 
     npCurrentData = data;
-    // Keep our own color.js tint for Now Playing; Apple's liquid mesh runs in Lyrics mode
     syncNowPlayingPlayback();
   }
 
+  // --------------------------------------------------------------------------
+  // ALBUM DETAIL SYNC + EDITORIAL NOTES
+  // --------------------------------------------------------------------------
   function shouldAlbumHeroPlay() {
     if (!isEnabled()) return false;
     if (typeof document !== 'undefined' && document.hidden) return false;
@@ -635,7 +738,7 @@ const MotionArtwork = (() => {
     if (albumCurrentData && albumCurrentData.hasMotion) {
       const preferTall = (typeof Viewport !== 'undefined' && Viewport.isMobilePortrait());
       const url = pickVariantUrl(albumCurrentData, preferTall);
-      bindVideoSource(videoEl, url, shouldAlbumHeroPlay);
+      bindVideoSource(videoEl, url, shouldAlbumHeroPlay, preferTall ? 'tall' : 'square', { scope: 'album', key: albumCurrentKey });
     } else {
       clearVideo(videoEl);
     }
@@ -679,7 +782,8 @@ const MotionArtwork = (() => {
     if (wrapEl && textEl) {
       wrapEl.classList.toggle('is-instant', Boolean(instant));
       if (note) {
-        textEl.textContent = note;
+        // Preview collapses multi-paragraph newlines into clean spacing; full sheet preserves paragraphs
+        textEl.textContent = note.replace(/\n+/g, ' ');
         if (moreEl) {
           moreEl.classList.toggle('hidden', note.length < 95);
         }
@@ -692,31 +796,49 @@ const MotionArtwork = (() => {
     if (!note) closeAlbumEditorialSheet();
   }
 
+  function getEntityPrimaryArtist(entity) {
+    if (!entity) return { name: '', exact: false };
+    if (Array.isArray(entity.artists) && entity.artists[0] && entity.artists[0].name) {
+      return { name: String(entity.artists[0].name).trim(), exact: true };
+    }
+    return { name: extractPrimaryArtist(entity.artist || '', false), exact: false };
+  }
+
+  function resetAlbumDetail() {
+    albumCurrentKey = '';
+    albumCurrentData = null;
+    const videoEl = document.getElementById('albumHeroVideo');
+    if (videoEl) clearVideo(videoEl);
+    renderAlbumEditorialUI(null, true);
+  }
+
+  function hasFreshAlbumCache(entity) {
+    const nonAlbumTypes = new Set(['playlist', 'liked', 'artist', 'mix']);
+    if (!entity || !entity.title || nonAlbumTypes.has(entity.type) || entity.id === 'liked_songs') return false;
+    const art = getEntityPrimaryArtist(entity);
+    const key = makeAlbumKey(art.name, entity.title, true);
+    const cached = getCachedAlbum(key);
+    return Boolean(cached && (cached.hasMotion || !entity.upc || cached.usedUpc));
+  }
+
   async function syncAlbumDetail(entity) {
     const videoEl = document.getElementById('albumHeroVideo');
     if (!videoEl) return;
 
-    // Skip playlists, liked songs, artists & mixes; allow albums, singles & compilations
     const nonAlbumTypes = new Set(['playlist', 'liked', 'artist', 'mix']);
     if (!entity || !entity.title || nonAlbumTypes.has(entity.type) || entity.id === 'liked_songs') {
-      albumCurrentKey = '';
-      albumCurrentData = null;
-      clearVideo(videoEl);
-      renderAlbumEditorialUI(null);
+      resetAlbumDetail();
       return;
     }
 
-    const artist = entity.artist || (Array.isArray(entity.artists) && entity.artists[0] ? entity.artists[0].name : '');
-    const key = makeKey(artist, entity.title);
+    const art = getEntityPrimaryArtist(entity);
+    const key = makeAlbumKey(art.name, entity.title, true);
     if (!key) {
-      albumCurrentKey = '';
-      albumCurrentData = null;
-      clearVideo(videoEl);
-      renderAlbumEditorialUI(null);
+      resetAlbumDetail();
       return;
     }
 
-    if (key === albumCurrentKey && albumCurrentData && (albumCurrentData.hasMotion || !entity.upc)) {
+    if (key === albumCurrentKey && albumCurrentData && (albumCurrentData.hasMotion || !entity.upc || albumCurrentData.usedUpc)) {
       renderAlbumEditorialUI(albumCurrentData, true);
       if (albumCurrentData.colors) applyAppleAlbumTheme(albumCurrentData.colors);
       syncAlbumPlayback();
@@ -724,12 +846,8 @@ const MotionArtwork = (() => {
     }
 
     // Immediate 0ms render if already in localStorage/memory cache (zero layout shift & zero color jump!)
-    const cachedEntry = cacheMap[key];
-    const isFreshCache = Boolean(
-      cachedEntry &&
-      (Date.now() - (cachedEntry.ts || 0) <= (cachedEntry.hasMotion ? HIT_TTL_MS : MISS_TTL_MS))
-    );
-    if (isFreshCache && (cachedEntry.hasMotion || !entity.upc)) {
+    const cachedEntry = getCachedAlbum(key);
+    if (cachedEntry && (cachedEntry.hasMotion || !entity.upc || cachedEntry.usedUpc)) {
       albumCurrentKey = key;
       albumCurrentData = cachedEntry;
       renderAlbumEditorialUI(cachedEntry, true);
@@ -747,52 +865,18 @@ const MotionArtwork = (() => {
     }
 
     const seq = ++albumRequestSeq;
-    const data = await fetchMotionData(artist, entity.title, entity.upc || null);
+    const data = await fetchMotionData(art.name, entity.title, entity.upc || null, true);
     if (seq !== albumRequestSeq || key !== albumCurrentKey) return;
 
     albumCurrentData = data;
     renderAlbumEditorialUI(data, false);
-    // Keep our own instant 0ms color.js palette so Album tint never jumps or flips light/dark after loading
+    // Keep our own instant 0ms color.js palette on first uncached load so Album tint never flashes
     syncAlbumPlayback();
   }
 
-  async function fetchArtistLogoData(artistName) {
-    const cleanName = primaryArtist(artistName);
-    const key = normalize(cleanName);
-    if (!key) return null;
-
-    const cached = logoCacheMap[key];
-    if (cached) {
-      const ttl = cached.logoUrl ? LOGO_HIT_TTL_MS : LOGO_MISS_TTL_MS;
-      if (Date.now() - (cached.ts || 0) <= ttl) return cached;
-      delete logoCacheMap[key];
-    }
-
-    if (logoInFlight.has(key)) return logoInFlight.get(key);
-
-    const promise = (async () => {
-      try {
-        const res = await fetch(`${WORKER_URL}/?artistLogo=${encodeURIComponent(cleanName)}`);
-        if (!res.ok) return null;
-        const json = await res.json();
-        const entry = {
-          ts: Date.now(),
-          logoUrl: (json && json.logoUrl) ? json.logoUrl : null
-        };
-        logoCacheMap[key] = entry;
-        saveCache(logoCacheMap, LOGO_STORAGE_KEY);
-        return entry;
-      } catch (_) {
-        return null;
-      } finally {
-        logoInFlight.delete(key);
-      }
-    })();
-
-    logoInFlight.set(key, promise);
-    return promise;
-  }
-
+  // --------------------------------------------------------------------------
+  // ARTIST DETAIL SYNC (Unified 1-request Video + Bio + Transparent PNG Logo)
+  // --------------------------------------------------------------------------
   function shouldArtistVideoPlay() {
     if (!isEnabled()) return false;
     if (typeof document !== 'undefined' && document.hidden) return false;
@@ -817,7 +901,7 @@ const MotionArtwork = (() => {
       const variantKind = (!isMobilePortrait && artistVideoCurrentData.wideUrl && url === artistVideoCurrentData.wideUrl)
         ? 'wide'
         : (isMobilePortrait ? 'tall' : 'square');
-      bindVideoSource(videoEl, url, shouldArtistVideoPlay, variantKind);
+      bindVideoSource(videoEl, url, shouldArtistVideoPlay, variantKind, { scope: 'artist', key: artistVideoCurrentKey });
     } else {
       clearVideo(videoEl);
     }
@@ -830,66 +914,7 @@ const MotionArtwork = (() => {
     if (bioEl) bioEl.textContent = bio;
   }
 
-  async function fetchArtistVideoData(artistName) {
-    const cleanName = primaryArtist(artistName);
-    const normName = normalize(cleanName);
-    if (!normName) return null;
-
-    const lang = getEditorialLang();
-    const key = `${lang.toLowerCase()}::${normName}`;
-
-    const cached = artistVideoCacheMap[key];
-    if (cached) {
-      const ttl = (cached.hasMotion || cached.bio) ? HIT_TTL_MS : MISS_TTL_MS;
-      if (Date.now() - (cached.ts || 0) <= ttl) return cached;
-      delete artistVideoCacheMap[key];
-    }
-
-    if (artistVideoInFlight.has(key)) return artistVideoInFlight.get(key);
-
-    const promise = (async () => {
-      try {
-        const aRes = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(cleanName)}&entity=musicArtist&limit=5`);
-        if (!aRes.ok) return null;
-        const aJson = await aRes.json();
-        const artists = Array.isArray(aJson.results) ? aJson.results : [];
-        const match = artists.find((x) => normalize(x.artistName) === normName)
-          || artists.find((x) => normalize(x.artistName).includes(normName) || normName.includes(normalize(x.artistName)))
-          || artists[0];
-        if (!match || !match.artistLinkUrl) {
-          const miss = { ts: Date.now(), hasMotion: false, squareUrl: null, tallUrl: null, wideUrl: null, bio: null };
-          artistVideoCacheMap[key] = miss;
-          saveCache(artistVideoCacheMap, ARTIST_VIDEO_STORAGE_KEY);
-          return miss;
-        }
-
-        const cleanUrl = match.artistLinkUrl.split('?')[0];
-        const wRes = await fetch(`${WORKER_URL}/?url=${encodeURIComponent(cleanUrl)}&lang=${encodeURIComponent(lang)}`);
-        if (!wRes.ok) return null;
-        const json = await wRes.json();
-        const entry = {
-          ts: Date.now(),
-          hasMotion: Boolean(json && json.hasMotion && (json.squareUrl || json.tallUrl || json.wideUrl)),
-          squareUrl: (json && json.squareUrl) || null,
-          tallUrl: (json && json.tallUrl) || null,
-          wideUrl: (json && json.wideUrl) || null,
-          bio: (json && json.artistBio) || null
-        };
-        artistVideoCacheMap[key] = entry;
-        saveCache(artistVideoCacheMap, ARTIST_VIDEO_STORAGE_KEY);
-        return entry;
-      } catch (_) {
-        return null;
-      } finally {
-        artistVideoInFlight.delete(key);
-      }
-    })();
-
-    artistVideoInFlight.set(key, promise);
-    return promise;
-  }
-
-  async function syncArtistHeroVideo(artistName) {
+  async function syncArtistHeroVideo(artistName, preloadedData = null) {
     const videoEl = document.getElementById('artistHeroVideo');
 
     if (!artistName) {
@@ -899,28 +924,37 @@ const MotionArtwork = (() => {
       return;
     }
 
-    const normName = normalize(primaryArtist(artistName));
-    if (!normName) {
+    const cleanName = extractPrimaryArtist(artistName, true);
+    const key = makeArtistKey(cleanName);
+    if (!key) {
       artistVideoCurrentKey = '';
       artistVideoCurrentData = null;
       if (videoEl) clearVideo(videoEl);
       return;
     }
 
-    const key = `${getEditorialLang().toLowerCase()}::${normName}`;
-
-    if (key === artistVideoCurrentKey && artistVideoCurrentData) {
+    if (!preloadedData && key === artistVideoCurrentKey && artistVideoCurrentData) {
       syncArtistVideoPlayback();
       renderArtistBioUI(artistVideoCurrentData);
       return;
     }
 
+    const seq = ++artistVideoSeq;
     artistVideoCurrentKey = key;
+
+    const cached = preloadedData || getCachedArtist(key);
+    if (cached) {
+      artistVideoCurrentData = cached;
+      renderArtistBioUI(cached);
+      if (isEnabled()) syncArtistVideoPlayback();
+      else if (videoEl) clearVideo(videoEl);
+      return;
+    }
+
     artistVideoCurrentData = null;
     if (videoEl) clearVideo(videoEl);
 
-    const seq = ++artistVideoSeq;
-    const data = await fetchArtistVideoData(artistName);
+    const data = await fetchArtistEnrichment(cleanName);
     if (seq !== artistVideoSeq || key !== artistVideoCurrentKey) return;
 
     artistVideoCurrentData = data;
@@ -928,62 +962,32 @@ const MotionArtwork = (() => {
     if (isEnabled()) syncArtistVideoPlayback();
   }
 
-  function syncStickyArtistLogos(logoUrl, artistName) {
-    const pairs = [
-      {
-        logo: document.getElementById('artistTopBarLogo'),
-        title: document.getElementById('artistTopBarTitle')
-      },
-      {
-        logo: document.getElementById('artistMobileStickyLogo'),
-        title: document.getElementById('artistMobileStickyTitle')
-      }
-    ];
-    pairs.forEach(({ logo, title }) => {
-      if (!logo) return;
-      if (logoUrl) {
-        if (logo.src !== logoUrl) logo.src = logoUrl;
-        logo.alt = artistName || '';
-        logo.classList.remove('hidden');
-        logo.classList.add('is-loaded');
-        if (title) title.classList.add('has-artist-logo');
-      } else {
-        logo.classList.add('hidden');
-        logo.classList.remove('is-loaded');
-        if (title) title.classList.remove('has-artist-logo');
-      }
-    });
-  }
-
   async function syncArtistLogo(artistName) {
-    // Trigger animated artist hero video in parallel with transparent PNG logo
-    syncArtistHeroVideo(artistName);
+    const cleanName = extractPrimaryArtist(artistName, true);
+    const key = makeArtistKey(cleanName);
+    const cached = key ? getCachedArtist(key) : null;
 
     const logoEl = document.getElementById('artistHeroLogo');
     const titleEl = document.getElementById('artistHeroTitle');
     const skelEl = document.getElementById('artistHeroLogoSkeleton');
-    if (!logoEl || !titleEl) return;
 
-    const cleanName = primaryArtist(artistName);
-    const key = normalize(cleanName);
-    const cachedLogo = key ? logoCacheMap[key] : null;
-    const isCacheFresh = Boolean(
-      cachedLogo &&
-      (Date.now() - (cachedLogo.ts || 0) <= (cachedLogo.logoUrl ? LOGO_HIT_TTL_MS : LOGO_MISS_TTL_MS))
-    );
-    const hasCachedLogo = Boolean(isCacheFresh && cachedLogo.logoUrl);
-    const hasCachedMiss = Boolean(isCacheFresh && !cachedLogo.logoUrl);
+    if (!logoEl || !titleEl) {
+      syncArtistHeroVideo(cleanName, cached);
+      return;
+    }
+
+    const hasCachedLogo = Boolean(cached && cached.logoUrl);
+    const hasCachedMiss = Boolean(cached && !cached.logoUrl);
 
     logoEl.onload = null;
     logoEl.onerror = null;
 
-    if (!artistName || !key || hasCachedMiss) {
-      // Confirmed no logo: show text title immediately as fallback
+    if (!cleanName || !key || hasCachedMiss) {
       if (skelEl) skelEl.classList.add('hidden');
       logoEl.classList.add('hidden');
       logoEl.classList.remove('is-loaded');
       titleEl.classList.remove('has-artist-logo');
-      syncStickyArtistLogos('', artistName);
+      syncArtistHeroVideo(cleanName, cached);
       return;
     }
 
@@ -991,22 +995,20 @@ const MotionArtwork = (() => {
       // Cached logo: hide text title immediately (0ms, no text flash)
       titleEl.classList.add('has-artist-logo');
       logoEl.classList.remove('hidden');
-      if (logoEl.src === cachedLogo.logoUrl && logoEl.complete && logoEl.naturalWidth > 0) {
+      if (logoEl.src === cached.logoUrl && logoEl.complete && logoEl.naturalWidth > 0) {
         if (skelEl) skelEl.classList.add('hidden');
         logoEl.classList.add('is-loaded');
-        syncStickyArtistLogos(cachedLogo.logoUrl, artistName);
+        syncArtistHeroVideo(cleanName, cached);
         return;
       }
       if (skelEl) skelEl.classList.remove('hidden');
       logoEl.classList.remove('is-loaded');
-      syncStickyArtistLogos('', artistName);
     } else {
-      // Unknown yet: show sleek skeleton pill while resolving logo so text never flashes then jumps
+      // Unknown yet: show sleek skeleton pill while single unified Worker request resolves
       if (skelEl) skelEl.classList.remove('hidden');
       logoEl.classList.add('hidden');
       logoEl.classList.remove('is-loaded');
       titleEl.classList.add('has-artist-logo');
-      syncStickyArtistLogos('', artistName);
     }
 
     const seq = ++artistLogoSeq;
@@ -1020,7 +1022,12 @@ const MotionArtwork = (() => {
       }, 950);
     }
 
-    const data = await fetchArtistLogoData(artistName);
+    // SINGLE unified Worker request resolves logo + hero motion video + bio + colors together!
+    const data = cached || await fetchArtistEnrichment(cleanName);
+
+    // Feed the exact same result into artist hero video + bio (zero extra HTTP calls!)
+    syncArtistHeroVideo(cleanName, data);
+
     if (seq !== artistLogoSeq || !data || !data.logoUrl) {
       if (fallbackTimer) clearTimeout(fallbackTimer);
       if (seq === artistLogoSeq) {
@@ -1028,12 +1035,11 @@ const MotionArtwork = (() => {
         logoEl.classList.add('hidden');
         logoEl.classList.remove('is-loaded');
         titleEl.classList.remove('has-artist-logo');
-        syncStickyArtistLogos('', artistName);
       }
       return;
     }
 
-    logoEl.alt = artistName;
+    logoEl.alt = cleanName;
     logoEl.onload = () => {
       if (fallbackTimer) clearTimeout(fallbackTimer);
       if (seq !== artistLogoSeq || !logoEl.naturalWidth) return;
@@ -1041,7 +1047,6 @@ const MotionArtwork = (() => {
       logoEl.classList.remove('hidden');
       logoEl.classList.add('is-loaded');
       titleEl.classList.add('has-artist-logo');
-      syncStickyArtistLogos(data.logoUrl, artistName);
     };
     logoEl.onerror = () => {
       if (fallbackTimer) clearTimeout(fallbackTimer);
@@ -1050,7 +1055,6 @@ const MotionArtwork = (() => {
       logoEl.classList.add('hidden');
       logoEl.classList.remove('is-loaded');
       titleEl.classList.remove('has-artist-logo');
-      syncStickyArtistLogos('', artistName);
     };
     logoEl.src = data.logoUrl;
   }
@@ -1127,6 +1131,8 @@ const MotionArtwork = (() => {
     syncNowPlaying,
     syncNowPlayingPlayback,
     syncAlbumDetail,
+    resetAlbumDetail,
+    hasFreshAlbumCache,
     syncAlbumPlayback,
     syncArtistLogo,
     syncArtistHeroVideo,

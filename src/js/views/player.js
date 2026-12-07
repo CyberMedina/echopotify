@@ -575,7 +575,15 @@ function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = '
   const trackChanged = isFirstTrack || (state.playingTrackId !== nextId) || (state.playingTrackTitle !== nextTitle);
   const shouldAnimateTransition = trackChanged && !isFirstTrack && Boolean(state.isNowPlayingOpen);
   if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncNowPlaying === 'function') {
-    MotionArtwork.syncNowPlaying(artistName, albumName);
+    const primaryArtistName = (artistsList[0] && artistsList[0].name) || artistName;
+    const albumSpotifyId = (trackObj && trackObj.album && trackObj.album.id) ? trackObj.album.id : null;
+    const knownAlbumEntity = (albumSpotifyId && typeof liveCatalog !== 'undefined' && liveCatalog.entities)
+      ? liveCatalog.entities[albumSpotifyId]
+      : null;
+    const albumUpc = (trackObj && trackObj.album && trackObj.album.external_ids && trackObj.album.external_ids.upc)
+      || (knownAlbumEntity && knownAlbumEntity.upc)
+      || null;
+    MotionArtwork.syncNowPlaying([primaryArtistName], albumName, albumUpc);
   }
   state.isCachedPlaceholderTrack = (source === 'cache');
   if (source === 'cache' && trackObj) {
