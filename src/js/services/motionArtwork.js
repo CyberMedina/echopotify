@@ -39,6 +39,12 @@ const MotionArtwork = (() => {
   let artistVideoCurrentKey = '';
   let artistVideoCurrentData = null;
 
+  function motionLog(msg) {
+    if (typeof uiLog === 'function') {
+      uiLog('MOTION', msg);
+    }
+  }
+
   function fetchTimed(url, timeoutMs = WORKER_TIMEOUT_MS) {
     if (typeof AbortController === 'undefined') return fetch(url);
     const controller = new AbortController();
@@ -315,9 +321,11 @@ const MotionArtwork = (() => {
           if (upc) qs.set('upc', String(upc).replace(/[^0-9]/g, ''));
 
           const res = await fetchTimed(`${WORKER_URL}/?${qs.toString()}`);
+          motionLog(`album HTTP ${res.status} (${res.headers.get('X-Worker-Cache') || '-'}) for "${cleanArtist} - ${cleanAlbum}"`);
           if (res.ok) {
             const json = await res.json();
             if (json && typeof json.found === 'boolean') {
+              motionLog(`album result: found=${json.found} motion=${json.hasMotion} by=${json.matchedBy || '-'} tall=${json.tallRes || 'no'} sq=${json.squareRes || 'no'}`);
               entry = {
                 ts: Date.now(),
                 found: Boolean(json.found),
@@ -353,7 +361,8 @@ const MotionArtwork = (() => {
         cacheMap[key] = entry;
         saveCache(cacheMap, STORAGE_KEY);
         return entry;
-      } catch (_) {
+      } catch (err) {
+        motionLog(`album FETCH ERR: ${(err && err.name) || 'err'} ${(err && err.message) || ''}`);
         return null;
       } finally {
         albumInFlight.delete(flightKey);
@@ -386,9 +395,11 @@ const MotionArtwork = (() => {
             lang
           });
           const res = await fetchTimed(`${WORKER_URL}/?${qs.toString()}`);
+          motionLog(`album HTTP ${res.status} (${res.headers.get('X-Worker-Cache') || '-'}) for "${cleanArtist} - ${cleanAlbum}"`);
           if (res.ok) {
             const json = await res.json();
             if (json && typeof json.found === 'boolean') {
+              motionLog(`album result: found=${json.found} motion=${json.hasMotion} by=${json.matchedBy || '-'} tall=${json.tallRes || 'no'} sq=${json.squareRes || 'no'}`);
               entry = {
                 ts: Date.now(),
                 found: Boolean(json.found),
@@ -415,7 +426,8 @@ const MotionArtwork = (() => {
         artistCacheMap[key] = entry;
         saveCache(artistCacheMap, ARTIST_STORAGE_KEY);
         return entry;
-      } catch (_) {
+      } catch (err) {
+        motionLog(`album FETCH ERR: ${(err && err.name) || 'err'} ${(err && err.message) || ''}`);
         return null;
       } finally {
         artistInFlight.delete(key);
@@ -436,6 +448,16 @@ const MotionArtwork = (() => {
       if (conn && conn.saveData === true) return false;
     } catch (_) { }
     return true;
+  }
+
+  function getDisabledReason() {
+    if (typeof state === 'undefined') return 'no_state';
+    if (state.motionArtworkEnabled === false) return 'setting_off';
+    try {
+      const conn = (typeof navigator !== 'undefined') ? (navigator.connection || navigator.mozConnection || navigator.webkitConnection) : null;
+      if (conn && conn.saveData === true) return 'saveData_on';
+    } catch (_) { }
+    return 'none';
   }
 
   function pickVariantUrl(data, mode) {
@@ -500,13 +522,16 @@ const MotionArtwork = (() => {
       }
       if (wantPlay) {
         videoEl.preload = 'auto';
-        videoEl.play().catch(() => { });
+        videoEl.play().catch((e) => {
+          motionLog(`${videoEl.id} play() blocked: ${(e && e.name) || e}`);
+        });
       } else {
         videoEl.pause();
       }
       return;
     }
 
+    motionLog(`${videoEl.id} bind (${variantKind}) wantPlay=${wantPlay} url=${mp4Url.slice(-34)}`);
     videoEl.classList.remove('is-ready');
     setStageMotionFlag(videoEl, false, '');
     videoEl.dataset.activeSrc = mp4Url;
@@ -519,13 +544,19 @@ const MotionArtwork = (() => {
     videoEl.setAttribute('playsinline', '');
     videoEl.src = mp4Url;
 
-    const onReady = () => {
+    const onReady = (ev) => {
       if (videoEl.dataset.activeSrc !== mp4Url) return;
+      const wasReady = videoEl.classList.contains('is-ready');
       videoEl.classList.add('is-ready');
       setStageMotionFlag(videoEl, true, videoEl.dataset.variantKind || '');
+      if (!wasReady) {
+        motionLog(`${videoEl.id} READY via ${(ev && ev.type) || 'event'} rs=${videoEl.readyState}`);
+      }
       const playNow = typeof shouldPlayFn === 'function' ? Boolean(shouldPlayFn()) : Boolean(shouldPlayFn);
       if (playNow) {
-        videoEl.play().catch(() => { });
+        videoEl.play().catch((e) => {
+          motionLog(`${videoEl.id} play() err: ${(e && e.name) || e}`);
+        });
       } else {
         videoEl.pause();
       }
@@ -535,6 +566,9 @@ const MotionArtwork = (() => {
     videoEl.oncanplay = onReady;
     videoEl.onplaying = onReady;
     videoEl.onerror = () => {
+      const errCode = videoEl.error ? videoEl.error.code : '?';
+      const errMsg = videoEl.error ? (videoEl.error.message || '') : '';
+      motionLog(`${videoEl.id} VIDEO ERROR code=${errCode} ${errMsg}`);
       if (videoEl.dataset.activeSrc === mp4Url) {
         clearVideo(videoEl);
         // Self-heal broken/expired video URL in cache instead of staying broken for 7 days
@@ -545,7 +579,9 @@ const MotionArtwork = (() => {
     };
     videoEl.load();
     if (wantPlay) {
-      videoEl.play().catch(() => { });
+      videoEl.play().catch((e) => {
+        motionLog(`${videoEl.id} init play() err: ${(e && e.name) || e}`);
+      });
     }
   }
 
@@ -661,6 +697,7 @@ const MotionArtwork = (() => {
     if (!videoEl) return;
 
     if (!isEnabled()) {
+      motionLog(`npPlayback skip: disabled (${getDisabledReason()})`);
       clearVideo(videoEl);
       return;
     }
@@ -671,6 +708,7 @@ const MotionArtwork = (() => {
       const useWideCinema = Boolean(isCenteredLandscape && npCurrentData.wideUrl);
       const mode = isMobilePortrait ? 'tall' : (useWideCinema ? 'wide' : 'square');
       const url = pickVariantUrl(npCurrentData, mode);
+      motionLog(`npPlayback mode=${mode} mobile=${isMobilePortrait} open=${Boolean(state && state.isNowPlayingOpen)} playing=${Boolean(state && state.isPlaying)} npMode=${state && state.nowPlayingMode}`);
       bindVideoSource(videoEl, url, shouldNowPlayingPlay, useWideCinema ? 'wide' : mode, { scope: 'album', key: npCurrentKey });
     } else if (videoEl.dataset.activeSrc) {
       clearVideo(videoEl);
@@ -682,6 +720,7 @@ const MotionArtwork = (() => {
     if (!videoEl) return;
 
     if (!isEnabled() || !album) {
+      motionLog(`syncNP skip: enabled=${isEnabled()} (${getDisabledReason()}) album="${album || ''}"`);
       npCurrentKey = '';
       npCurrentData = null;
       clearVideo(videoEl);
@@ -706,6 +745,7 @@ const MotionArtwork = (() => {
     // 0ms render if already in localStorage cache
     const cached = getCachedAlbum(key);
     if (cached && (cached.hasMotion || !upc || cached.usedUpc)) {
+      motionLog(`syncNP cache-hit key="${key}" motion=${cached.hasMotion}`);
       npCurrentKey = key;
       npCurrentData = cached;
       syncNowPlayingPlayback();
