@@ -2383,6 +2383,15 @@ body.album-dark-active .mini-like-btn.liked {
   color: rgba(23, 26, 29, 0.42);
 }
 
+.search-input::-webkit-search-decoration,
+.search-input::-webkit-search-cancel-button,
+.search-input::-webkit-search-results-button,
+.search-input::-webkit-search-results-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
 .search-clear-btn {
   width: 30px;
   height: 30px;

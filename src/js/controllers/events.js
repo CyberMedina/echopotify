@@ -2946,34 +2946,16 @@ libraryStickyCtrl = initSmartStickyHeader(
   document.getElementById('libraryStickyHeader')
 );
 
-if (searchInputEl) {
-  searchInputEl.addEventListener('focus', () => {
-    searchStickyCtrl.reset();
-  });
+const searchFormEl = document.getElementById('searchForm');
+let inFlightSearchQuery = '';
 
-  searchInputEl.addEventListener('input', (e) => {
-    const q = (e.target.value || '').trim();
-    clearTimeout(searchDebounce);
-    if (!q) {
-      searchReqSeq++;
-      lastSearchPayload = null;
-      setSearchViewMode(false);
-      renderSearch();
-      searchStickyCtrl.reset();
-      return;
-    }
-
-    setSearchViewMode(true);
-    searchStickyCtrl.reset();
-    const resultsContainer = document.getElementById('searchResultsContainer');
-    if (resultsContainer) {
-      resultsContainer.innerHTML = buildSearchLoadingSkeletonHTML();
-    }
-
-    const reqSeq = ++searchReqSeq;
-    searchDebounce = setTimeout(async () => {
-      const res = await spotifyFetch(`/search?q=${encodeURIComponent(q)}&type=track,album,artist,playlist&limit=10`);
-      if (!res || reqSeq !== searchReqSeq) return;
+function executeSpotifySearch(q, reqSeq) {
+  inFlightSearchQuery = q;
+  return spotifyFetch(`/search?q=${encodeURIComponent(q)}&type=track,album,artist,playlist&limit=10`)
+    .then((res) => {
+      if (reqSeq !== searchReqSeq) return;
+      inFlightSearchQuery = '';
+      if (!res) return;
 
       const rawTracks = (res.tracks && Array.isArray(res.tracks.items)) ? res.tracks.items.filter(t => t && t.uri && !t.uri.startsWith('spotify:local:')) : [];
       const dedupTracks = [];
@@ -2994,6 +2976,97 @@ if (searchInputEl) {
         playlists: (res.playlists && Array.isArray(res.playlists.items)) ? res.playlists.items.filter(Boolean) : []
       };
       renderSearchResults(lastSearchPayload, activeSearchFilter);
+    })
+    .catch(() => {
+      if (reqSeq === searchReqSeq) inFlightSearchQuery = '';
+    });
+}
+
+function submitSearchAndDismissKeyboard() {
+  if (!searchInputEl) return;
+  const q = (searchInputEl.value || '').trim();
+  clearTimeout(searchDebounce);
+
+  if (typeof searchInputEl.blur === 'function') {
+    searchInputEl.blur();
+  }
+  if (document.activeElement && document.activeElement !== document.body && typeof document.activeElement.blur === 'function') {
+    document.activeElement.blur();
+  }
+
+  if (!q) {
+    searchReqSeq++;
+    inFlightSearchQuery = '';
+    lastSearchPayload = null;
+    setSearchViewMode(false);
+    renderSearch();
+    searchStickyCtrl.reset();
+    return;
+  }
+
+  setSearchViewMode(true);
+  searchStickyCtrl.reset();
+
+  if ((lastSearchPayload && lastSearchPayload.query === q) || inFlightSearchQuery === q) {
+    return;
+  }
+
+  const resultsContainer = document.getElementById('searchResultsContainer');
+  if (resultsContainer) {
+    resultsContainer.innerHTML = buildSearchLoadingSkeletonHTML();
+  }
+
+  const reqSeq = ++searchReqSeq;
+  executeSpotifySearch(q, reqSeq);
+}
+
+if (searchFormEl) {
+  searchFormEl.addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitSearchAndDismissKeyboard();
+  });
+}
+
+if (searchInputEl) {
+  searchInputEl.addEventListener('focus', () => {
+    searchStickyCtrl.reset();
+  });
+
+  searchInputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.keyCode === 13) {
+      e.preventDefault();
+      submitSearchAndDismissKeyboard();
+    }
+  });
+
+  searchInputEl.addEventListener('search', () => {
+    submitSearchAndDismissKeyboard();
+  });
+
+  searchInputEl.addEventListener('input', (e) => {
+    const q = (e.target.value || '').trim();
+    clearTimeout(searchDebounce);
+    if (!q) {
+      searchReqSeq++;
+      inFlightSearchQuery = '';
+      lastSearchPayload = null;
+      setSearchViewMode(false);
+      renderSearch();
+      searchStickyCtrl.reset();
+      return;
+    }
+
+    setSearchViewMode(true);
+    searchStickyCtrl.reset();
+    const resultsContainer = document.getElementById('searchResultsContainer');
+    if (resultsContainer) {
+      resultsContainer.innerHTML = buildSearchLoadingSkeletonHTML();
+    }
+
+    const reqSeq = ++searchReqSeq;
+    inFlightSearchQuery = '';
+    searchDebounce = setTimeout(() => {
+      executeSpotifySearch(q, reqSeq);
     }, 300);
   });
 }
@@ -3003,6 +3076,7 @@ if (searchClearBtnEl) {
   searchClearBtnEl.addEventListener('click', (e) => {
     e.stopPropagation();
     searchReqSeq++;
+    inFlightSearchQuery = '';
     clearTimeout(searchDebounce);
     lastSearchPayload = null;
     activeSearchFilter = 'all';

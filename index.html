@@ -6,7 +6,7 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-build" content="2026.12.05-102" />
+  <meta name="app-build" content="2026.12.06-103" />
   <meta name="theme-color" content="#121212" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -67,7 +67,7 @@
   <link rel="dns-prefetch" href="https://i.scdn.co" />
   <link rel="dns-prefetch" href="https://mosaic.scdn.co" />
   <link rel="stylesheet" href="src/css/base.css?v=7.6" />
-  <link rel="stylesheet" href="src/css/views.css?v=10.3" />
+  <link rel="stylesheet" href="src/css/views.css?v=10.4" />
   <link rel="stylesheet" href="src/css/now-playing.css?v=12.7" />
   <link rel="stylesheet" href="src/css/theme-modals.css?v=10.0" />
   <link rel="stylesheet" href="src/css/mobile-base.css?v=2.4" />
@@ -511,14 +511,15 @@
 
         <!-- Smart Sticky Header: Search Input Pill + Filter Pills -->
         <div class="search-sticky-header" id="searchStickyHeader">
-          <div class="search-bar-wrap">
+          <form class="search-bar-wrap" id="searchForm" action="" role="search" novalidate>
             <svg class="search-bar-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>
-            <input type="text" class="search-input" id="searchInput"
-              placeholder="Artistas, canciones, álbumes o playlists..." autocomplete="off" />
+            <input type="search" class="search-input" id="searchInput" enterkeyhint="search" inputmode="search"
+              placeholder="Artistas, canciones, álbumes o playlists..." autocomplete="off" autocorrect="off"
+              autocapitalize="off" spellcheck="false" />
             <button type="button" class="search-clear-btn hidden" id="searchClearBtn" aria-label="Limpiar búsqueda"
               title="Limpiar">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"
@@ -527,7 +528,7 @@
                 <line x1="6" y1="6" x2="18" y2="18"></line>
               </svg>
             </button>
-          </div>
+          </form>
 
           <div class="search-filter-pills hidden" id="searchFilterPills">
             <button type="button" class="search-filter-pill active" data-search-filter="all">Todo</button>
@@ -1503,7 +1504,7 @@
 
   <!-- Controllers & Bootstrap -->
   <script src="src/js/controllers/navigation.js?v=9.6"></script>
-  <script src="src/js/controllers/events.js?v=13.3"></script>
+  <script src="src/js/controllers/events.js?v=13.4"></script>
   <script src="src/js/main.js?v=10.4"></script>
 </body>
 
