@@ -1246,19 +1246,11 @@ body.album-light-active .bottom-dock {
 }
 
 /* Dynamic Artist Ambient Atmosphere
-   - Mobile portrait: Apple Music iOS 26 vertical color melt matching full-bleed photo
-   - Landscape / Echo Show: Apple Music iPadOS/tvOS deep neutral dark canvas (#141519 -> #0c0d10)
-     with subtle ambient halo so 16:9 videos and colorful album covers never clash with muddy tints */
+   Apple Music vertical color melt matching the extracted artist palette */
 body.artist-view-active .ambient-bg {
   background:
     radial-gradient(ellipse 115% 46% at 50% 42%, var(--album-bg-top) 0%, transparent 72%),
     linear-gradient(180deg, var(--album-bg-top) 0%, var(--album-bg-mid) 54%, var(--album-bg-bottom) 100%) !important;
-}
-
-body:not(.layout-mobile).artist-view-active .ambient-bg {
-  background:
-    radial-gradient(ellipse 85% 44% at 22% 0%, color-mix(in srgb, var(--album-bg-top) 22%, transparent) 0%, transparent 72%),
-    linear-gradient(180deg, #141519 0%, #101115 52%, #0b0c0f 100%) !important;
 }
 
 /* Landscape iOS 26 Detail Bottom Bar on Album & Artist: [ (Home)  (Compact Mini-Player Pill)  (Search) ] */
@@ -1404,7 +1396,7 @@ body.artist-view-active .mini-ctrl-btn {
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   height: 100%;
-  padding: 18px 48px 96px 48px;
+  padding: 0 48px 96px 48px;
   display: block;
   scrollbar-width: none;
 }
@@ -1426,7 +1418,7 @@ body.artist-view-active .mini-ctrl-btn {
   justify-content: space-between;
   height: 70px;
   padding: 0 48px;
-  margin: -18px -48px 12px -48px;
+  margin: 0 -48px 12px -48px;
   background: transparent;
   z-index: 25;
   pointer-events: none;
@@ -1437,7 +1429,8 @@ body.artist-view-active .mini-ctrl-btn {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: rgba(14, 16, 20, 0.82);
+  background: rgba(14, 16, 20, 0.84);
+  background: color-mix(in srgb, var(--album-bg-top, #14171c) 76%, rgba(10, 12, 16, 0.86));
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   backdrop-filter: blur(24px) saturate(160%);
   -webkit-backdrop-filter: blur(24px) saturate(160%);
