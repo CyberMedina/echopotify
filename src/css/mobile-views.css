@@ -810,9 +810,13 @@ body.layout-mobile .artist-top-bar {
   right: calc(16px + var(--safe-right));
   height: auto;
   padding: 0;
+  margin: 0;
   z-index: 25;
-  margin-bottom: 0;
   pointer-events: none;
+}
+
+body.layout-mobile .artist-top-bar-title {
+  display: none;
 }
 
 body.layout-mobile #view-artist:not(.active) .artist-top-bar {
@@ -1189,6 +1193,8 @@ body.layout-mobile .artist-more-tracks-btn {
 }
 
 body.layout-mobile .artist-albums-col {
+  position: static;
+  top: auto;
   width: 100%;
   max-width: 100%;
   min-width: 0;

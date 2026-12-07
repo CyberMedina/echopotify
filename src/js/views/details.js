@@ -371,6 +371,24 @@ function pickBestArtistSearchMatch(items, targetName) {
   return items[0];
 }
 
+function formatCompactArtistCount(total) {
+  const n = Math.max(0, Math.round(Number(total) || 0));
+  if (n >= 1000000) {
+    const m = n / 1000000;
+    const formatted = m >= 100 ? Math.round(m).toString() : m.toFixed(1).replace(/\.0$/, '');
+    return `${formatted} M`;
+  }
+  if (n >= 999500) {
+    return '1 M';
+  }
+  if (n >= 1000) {
+    const k = n / 1000;
+    const formatted = k >= 100 ? Math.round(k).toString() : k.toFixed(1).replace(/\.0$/, '');
+    return `${formatted} mil`;
+  }
+  return n.toLocaleString('es-MX');
+}
+
 let artistDetailOpenSeq = 0;
 
 async function openArtistDetail(entityId, artistHint = null) {
@@ -452,8 +470,10 @@ async function openArtistDetail(entityId, artistHint = null) {
   }
 
   const titleEl = document.getElementById('artistHeroTitle');
+  const topBarTitleEl = document.getElementById('artistTopBarTitle');
   const resolvedArtistName = artist.name || artist.title || 'Artista';
   if (titleEl) titleEl.textContent = resolvedArtistName;
+  if (topBarTitleEl) topBarTitleEl.textContent = resolvedArtistName;
   if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncArtistLogo === 'function') {
     MotionArtwork.syncArtistLogo(resolvedArtistName);
   }
@@ -470,6 +490,7 @@ async function openArtistDetail(entityId, artistHint = null) {
   switchScreen('artist');
   const artistViewEl = document.getElementById('view-artist');
   if (artistViewEl) {
+    artistViewEl.classList.remove('is-scrolled');
     artistViewEl.scrollTop = 0;
     requestAnimationFrame(() => { artistViewEl.scrollTop = 0; });
   }
@@ -479,7 +500,7 @@ async function openArtistDetail(entityId, artistHint = null) {
   if (monthNumEl) monthNumEl.textContent = artist.listenersFull || artist.listeners || '—';
 
   const followersEl = document.getElementById('artistInfoFollowers');
-  if (followersEl) followersEl.textContent = artist.followers || 'Artista verificado en Spotify';
+  if (followersEl) followersEl.textContent = artist.followers || 'Seguidores en Spotify';
 
   const bioEl = document.getElementById('artistBioText');
   if (bioEl) {
@@ -577,6 +598,7 @@ async function openArtistDetail(entityId, artistHint = null) {
           artist.name = profileRes.name;
           artist.title = profileRes.name;
           if (titleEl) titleEl.textContent = profileRes.name;
+          if (topBarTitleEl) topBarTitleEl.textContent = profileRes.name;
           if (prevName !== profileRes.name && typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncArtistLogo === 'function') {
             MotionArtwork.syncArtistLogo(profileRes.name);
           }
@@ -595,11 +617,13 @@ async function openArtistDetail(entityId, artistHint = null) {
           }
         }
         if (profileRes.followers && typeof profileRes.followers.total === 'number') {
-          const total = profileRes.followers.total;
-          const millions = (total / 1000000).toFixed(1);
-          artist.listeners = `${millions} M oyentes mensuales`;
-          artist.listenersFull = total.toLocaleString();
-          artist.followers = `Más de ${millions} M seguidores en Spotify`;
+          const total = Math.max(0, Math.round(profileRes.followers.total));
+          const compact = formatCompactArtistCount(total);
+          artist.listeners = `${compact} ${total === 1 ? 'oyente mensual' : 'oyentes mensuales'}`;
+          artist.listenersFull = total.toLocaleString('es-MX');
+          artist.followers = total >= 1000
+            ? `Más de ${compact} seguidores en Spotify`
+            : `${compact} ${total === 1 ? 'seguidor' : 'seguidores'} en Spotify`;
           if (listenersEl) listenersEl.textContent = artist.listeners;
           if (monthNumEl) monthNumEl.textContent = artist.listenersFull;
           if (followersEl) followersEl.textContent = artist.followers;

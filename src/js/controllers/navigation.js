@@ -869,7 +869,7 @@ function closeNowPlaying(opts = {}) {
   });
 })();
 
-// Mobile-Only Apple Music Sticky Translucent Header Bar on Scroll (Album & Artist)
+// Sticky Translucent Header Bar on Scroll (Album on Mobile; Artist on Mobile & Echo/Landscape)
 (function initMobileDetailStickyBars() {
   const configs = [
     {
@@ -877,29 +877,36 @@ function closeNowPlaying(opts = {}) {
       bar: document.getElementById('albumMobileStickyBar'),
       titleEl: document.getElementById('albumMobileStickyTitle'),
       sourceTitleEl: document.getElementById('albumDetailTitle'),
-      threshold: 230
+      threshold: 230,
+      enableLandscape: false
     },
     {
       view: document.getElementById('view-artist'),
       bar: document.getElementById('artistMobileStickyBar'),
       titleEl: document.getElementById('artistMobileStickyTitle'),
+      desktopTitleEl: document.getElementById('artistTopBarTitle'),
       sourceTitleEl: document.getElementById('artistHeroTitle'),
-      threshold: 250
+      threshold: 250,
+      landscapeThreshold: 200,
+      enableLandscape: true
     }
   ];
 
-  configs.forEach(({ view, bar, titleEl, sourceTitleEl, threshold }) => {
+  configs.forEach(({ view, bar, titleEl, desktopTitleEl, sourceTitleEl, threshold, landscapeThreshold, enableLandscape }) => {
     if (!view || !bar || !titleEl) return;
     let rafPending = false;
 
     const update = () => {
       rafPending = false;
       const isMobile = typeof Viewport !== 'undefined' && Viewport.isMobilePortrait();
-      const scrolled = isMobile && view.classList.contains('active') && view.scrollTop > threshold;
+      const activeThreshold = isMobile ? threshold : (landscapeThreshold || threshold);
+      const allowed = isMobile || Boolean(enableLandscape);
+      const scrolled = allowed && view.classList.contains('active') && view.scrollTop > activeThreshold;
       if (scrolled && sourceTitleEl) {
         const nextTitle = (sourceTitleEl.textContent || '').trim();
-        if (nextTitle && titleEl.textContent !== nextTitle) {
-          titleEl.textContent = nextTitle;
+        if (nextTitle) {
+          if (titleEl.textContent !== nextTitle) titleEl.textContent = nextTitle;
+          if (desktopTitleEl && desktopTitleEl.textContent !== nextTitle) desktopTitleEl.textContent = nextTitle;
         }
       }
       view.classList.toggle('is-scrolled', scrolled);
@@ -912,13 +919,18 @@ function closeNowPlaying(opts = {}) {
       }
     }, { passive: true });
 
-    // Tap sticky bar to smoothly scroll back to top (iOS standard)
-    bar.addEventListener('click', () => {
+    const scrollBackToTop = () => {
       if (!view.classList.contains('is-scrolled')) return;
       if (typeof Haptics !== 'undefined' && typeof Haptics.tick === 'function') {
         Haptics.tick();
       }
       view.scrollTo({ top: 0, behavior: 'smooth' });
-    });
+    };
+
+    // Tap sticky bar or desktop sticky title to smoothly scroll back to top
+    bar.addEventListener('click', scrollBackToTop);
+    if (desktopTitleEl) {
+      desktopTitleEl.addEventListener('click', scrollBackToTop);
+    }
   });
 })();

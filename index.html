@@ -6,7 +6,7 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-build" content="2026.12.06-103" />
+  <meta name="app-build" content="2026.12.06-104" />
   <meta name="theme-color" content="#121212" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -67,11 +67,11 @@
   <link rel="dns-prefetch" href="https://i.scdn.co" />
   <link rel="dns-prefetch" href="https://mosaic.scdn.co" />
   <link rel="stylesheet" href="src/css/base.css?v=7.6" />
-  <link rel="stylesheet" href="src/css/views.css?v=10.4" />
+  <link rel="stylesheet" href="src/css/views.css?v=10.5" />
   <link rel="stylesheet" href="src/css/now-playing.css?v=12.7" />
   <link rel="stylesheet" href="src/css/theme-modals.css?v=10.0" />
   <link rel="stylesheet" href="src/css/mobile-base.css?v=2.4" />
-  <link rel="stylesheet" href="src/css/mobile-views.css?v=3.7" />
+  <link rel="stylesheet" href="src/css/mobile-views.css?v=3.8" />
   <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=4.4" />
   <link rel="stylesheet" href="src/css/liquid-glass.css?v=2.5" />
   <script>
@@ -375,7 +375,7 @@
         <div class="mobile-sticky-detail-bar" id="artistMobileStickyBar" aria-hidden="true">
           <span class="mobile-sticky-detail-title" id="artistMobileStickyTitle"></span>
         </div>
-        <!-- Top Nav Bar: Back Button & Options -->
+        <!-- Top Nav Bar: Back Button, Sticky Title & Options -->
         <div class="artist-top-bar">
           <button class="artist-nav-btn" id="artistBackBtn" title="Atrás">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"
@@ -383,6 +383,7 @@
               <polyline points="15 18 9 12 15 6"></polyline>
             </svg>
           </button>
+          <span class="artist-top-bar-title" id="artistTopBarTitle"></span>
           <button class="artist-nav-btn" id="artistMoreBtn" title="Más opciones">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
               <circle cx="12" cy="5" r="2"></circle>
@@ -402,13 +403,6 @@
               aria-hidden="true"></video>
           </div>
           <div class="artist-hero-info">
-            <div class="artist-verified-pill" id="artistVerifiedBadge">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="#3d91f4">
-                <path
-                  d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
-              </svg>
-              <span>Artista verificado</span>
-            </div>
             <div class="artist-hero-logo-skeleton hidden" id="artistHeroLogoSkeleton" aria-hidden="true"></div>
             <img class="artist-hero-logo hidden" id="artistHeroLogo" alt="" decoding="async" />
             <h1 class="artist-hero-title" id="artistHeroTitle">Artista</h1>
@@ -481,7 +475,7 @@
             <div class="artist-info-card artist-listeners-card">
               <div class="artist-big-number" id="artistInfoMonthlyNum">—</div>
               <div class="artist-big-label">oyentes mensuales</div>
-              <div class="artist-info-subtext" id="artistInfoFollowers">Artista verificado en Spotify</div>
+              <div class="artist-info-subtext" id="artistInfoFollowers">Seguidores en Spotify</div>
             </div>
             <div class="artist-info-card artist-bio-card">
               <h3 class="artist-bio-heading">Acerca del artista</h3>
@@ -1499,11 +1493,11 @@
 
   <!-- UI Views & Renderers -->
   <script src="src/js/views/catalog.js?v=8.8"></script>
-  <script src="src/js/views/details.js?v=8.2"></script>
+  <script src="src/js/views/details.js?v=8.3"></script>
   <script src="src/js/views/player.js?v=13.1"></script>
 
   <!-- Controllers & Bootstrap -->
-  <script src="src/js/controllers/navigation.js?v=9.6"></script>
+  <script src="src/js/controllers/navigation.js?v=9.7"></script>
   <script src="src/js/controllers/events.js?v=13.4"></script>
   <script src="src/js/main.js?v=10.4"></script>
 </body>

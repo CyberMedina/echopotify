@@ -1417,25 +1417,63 @@ body.artist-view-active .mini-ctrl-btn {
   padding: 0 0 88px 0;
 }
 
-/* Top Navigation Bar (Echo Show 48px aligned) */
+/* Top Navigation Bar (Echo Show 48px aligned + Sticky Frosted Header on Scroll) */
 .artist-top-bar {
+  position: sticky;
+  top: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0;
-  margin-bottom: 12px;
+  height: 70px;
+  padding: 0 48px;
+  margin: -18px -48px 12px -48px;
   background: transparent;
+  border-bottom: 1px solid transparent;
   z-index: 25;
+  pointer-events: none;
+  transition: background 0.22s ease, border-color 0.22s ease, backdrop-filter 0.22s ease;
 }
 
 #view-artist.has-wide-motion .artist-top-bar {
   position: sticky;
   top: 0;
-  height: 0;
-  overflow: visible;
-  padding: 24px 48px 0 48px;
-  margin-bottom: 0;
+  height: 70px;
+  padding: 0 48px;
+  margin: 0 0 -70px 0;
   pointer-events: none;
+}
+
+body:not(.layout-mobile) #view-artist.is-scrolled .artist-top-bar {
+  pointer-events: auto;
+  background: rgba(16, 18, 22, 0.80);
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+}
+
+.artist-top-bar-title {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  padding: 0 18px;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transform: translate3d(0, 6px, 0);
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body:not(.layout-mobile) #view-artist.is-scrolled .artist-top-bar-title {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  pointer-events: auto;
+  cursor: pointer;
 }
 
 .artist-nav-btn {
@@ -1521,15 +1559,17 @@ body.artist-view-active .mini-ctrl-btn {
 /* True 16:9 Widescreen Artist Hero (activates ONLY when Apple Music provides wideUrl) */
 #view-artist.has-wide-motion .artist-hero-row {
   align-items: flex-end;
+  justify-content: center;
+  text-align: center;
   width: 100%;
-  height: 344px;
-  margin-bottom: 20px;
+  height: 356px;
+  margin-bottom: 18px;
   padding: 0 48px 26px 48px;
 }
 
 body.phone-landscape #view-artist.has-wide-motion .artist-hero-row {
-  height: 284px;
-  padding-bottom: 22px;
+  height: 290px;
+  padding-bottom: 20px;
 }
 
 #view-artist.has-wide-motion .artist-hero-media {
@@ -1551,23 +1591,44 @@ body.phone-landscape #view-artist.has-wide-motion .artist-hero-row {
   pointer-events: none;
   background:
     linear-gradient(
-      to right,
-      rgba(16, 17, 21, 0.56) 0%,
-      rgba(16, 17, 21, 0.18) 42%,
-      transparent 70%
-    ),
-    linear-gradient(
       to bottom,
-      rgba(16, 17, 21, 0.24) 0%,
-      transparent 34%,
-      rgba(20, 21, 25, 0.42) 72%,
-      rgba(20, 21, 25, 0.88) 90%,
+      rgba(16, 17, 21, 0.28) 0%,
+      transparent 28%,
+      rgba(18, 19, 24, 0.36) 60%,
+      rgba(20, 21, 25, 0.84) 86%,
       #141519 100%
     );
 }
 
 #view-artist.has-wide-motion .artist-hero-video {
   object-position: center center;
+}
+
+#view-artist.has-wide-motion .artist-hero-info {
+  align-items: center;
+  text-align: center;
+  width: 100%;
+  gap: 5px;
+}
+
+#view-artist.has-wide-motion .artist-hero-logo {
+  object-position: center center;
+  margin: 0 auto 4px auto;
+  max-height: 68px;
+  max-width: 380px;
+}
+
+#view-artist.has-wide-motion .artist-hero-logo-skeleton {
+  margin: 0 auto 4px auto;
+}
+
+#view-artist.has-wide-motion .artist-hero-title {
+  max-width: 680px;
+  text-align: center;
+}
+
+#view-artist.has-wide-motion .artist-hero-actions {
+  justify-content: center;
 }
 
 .artist-hero-info {
@@ -1907,8 +1968,11 @@ body.phone-landscape #view-artist.has-wide-motion .artist-hero-row {
   color: #ffffff;
 }
 
-/* Right Column: Álbumes (Fixed position, horizontal scroll rail) */
+/* Right Column: Álbumes (Sticky alongside Populares, horizontal scroll rail) */
 .artist-albums-col {
+  position: sticky;
+  top: 84px;
+  align-self: start;
   min-width: 0;
   overflow: hidden;
   display: flex;
