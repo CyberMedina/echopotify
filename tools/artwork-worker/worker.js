@@ -1265,26 +1265,33 @@ async function resolveAlbumUnified({ artist, album, upc, lang }) {
 
 async function resolveArtistLogo(artistName) {
   const q = String(artistName || '').trim();
-  if (!q) return { found: false, logoUrl: null, fanartUrl: null };
-  try {
-    const res = await fetchWithTimeout(
-      `https://www.theaudiodb.com/api/v1/json/123/search.php?s=${encodeURIComponent(q)}`,
-      {},
-      3500
-    );
-    if (!res.ok) return { found: false, logoUrl: null, fanartUrl: null };
-    const json = await res.json();
-    const hit = Array.isArray(json && json.artists) && json.artists[0] ? json.artists[0] : null;
-    if (!hit) return { found: false, logoUrl: null, fanartUrl: null };
-    return {
-      found: Boolean(hit.strArtistLogo),
-      artist: hit.strArtist || q,
-      logoUrl: hit.strArtistLogo || null,
-      fanartUrl: hit.strArtistFanart || null
-    };
-  } catch (_) {
-    return { found: false, logoUrl: null, fanartUrl: null };
+  if (!q) return { ok: true, found: false, logoUrl: null, fanartUrl: null };
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const res = await fetchWithTimeout(
+        `https://www.theaudiodb.com/api/v1/json/123/search.php?s=${encodeURIComponent(q)}`,
+        {},
+        5000
+      );
+      if (!res.ok) {
+        if (attempt === 1 && (res.status === 429 || res.status >= 500)) continue;
+        return { ok: false, found: false, logoUrl: null, fanartUrl: null };
+      }
+      const json = await res.json();
+      const hit = Array.isArray(json && json.artists) && json.artists[0] ? json.artists[0] : null;
+      if (!hit) return { ok: true, found: false, logoUrl: null, fanartUrl: null };
+      return {
+        ok: true,
+        found: Boolean(hit.strArtistLogo),
+        artist: hit.strArtist || q,
+        logoUrl: hit.strArtistLogo || null,
+        fanartUrl: hit.strArtistFanart || null
+      };
+    } catch (_) {
+      if (attempt === 1) continue;
+    }
   }
+  return { ok: false, found: false, logoUrl: null, fanartUrl: null };
 }
 
 async function resolveArtistUnified({ name, lang }) {
@@ -1323,7 +1330,7 @@ async function resolveArtistUnified({ name, lang }) {
   const apple = (appleWrap.data && appleWrap.data.found) ? appleWrap.data : null;
   const logo = (logoOutcome.status === 'fulfilled' && logoOutcome.value)
     ? logoOutcome.value
-    : { logoUrl: null, fanartUrl: null };
+    : { ok: false, logoUrl: null, fanartUrl: null };
 
   return {
     ok: true,
@@ -1341,6 +1348,7 @@ async function resolveArtistUnified({ name, lang }) {
     logoUrl: logo.logoUrl || null,
     fanartUrl: logo.fanartUrl || null,
     appleUrl: apple ? apple.appleUrl : null,
+    _logoOk: Boolean(logo.ok),
     _cacheable: Boolean(apple || logo.logoUrl || appleWrap.ok)
   };
 }
@@ -1461,9 +1469,12 @@ export default {
       try {
         const data = await resolveArtistUnified({ name, lang });
         const cacheable = data._cacheable !== false;
+        const logoOk = data._logoOk !== false;
         delete data._cacheable;
+        delete data._logoOk;
         const isRichHit = Boolean(data.hasMotion || data.artistBio || data.logoUrl);
-        const maxAge = isRichHit ? 604800 : 3600; // 7 days hit, 1h confirmed miss
+        // Si TheAudioDB falló transitoriamente (timeout/429), cachear solo 5 min en lugar de 7 días
+        const maxAge = !logoOk ? 300 : (isRichHit ? 604800 : 3600);
         const response = new Response(JSON.stringify(data), {
           status: 200,
           headers: {

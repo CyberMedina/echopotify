@@ -12,7 +12,7 @@
 const MotionArtwork = (() => {
   const WORKER_URL = 'https://spotiecho-artwork.medinajhonatan02.workers.dev';
   const STORAGE_KEY = 'sp_motion_artwork_cache_v12';
-  const ARTIST_STORAGE_KEY = 'sp_artist_enrich_cache_v4';
+  const ARTIST_STORAGE_KEY = 'sp_artist_enrich_cache_v5';
   const HIT_TTL_MS = 7 * 24 * 60 * 60 * 1000;    // 7 days for rich hits (motion, note, bio, logo, colors)
   const MISS_TTL_MS = 6 * 60 * 60 * 1000;        // 6 hours for found albums without motion/note
   const NOT_FOUND_TTL_MS = 2 * 60 * 1000;        // 2 min for not-found misses (recovers fast after transient errors)
@@ -422,6 +422,23 @@ const MotionArtwork = (() => {
         }
 
         if (!entry) return null;
+
+        // Auto-recuperación: si el endpoint unificado devolvió logoUrl=null (p. ej. timeout transitorio de TheAudioDB
+        // cacheado 7d en Edge), consultar el endpoint dedicado /?artistLogo= (caché independiente de 30d)
+        if (!entry.logoUrl && !entry.logoFallbackTried) {
+          entry.logoFallbackTried = true;
+          try {
+            const lRes = await fetchTimed(`${WORKER_URL}/?artistLogo=${encodeURIComponent(cleanName)}`, 4500);
+            if (lRes && lRes.ok) {
+              const lJson = await lRes.json();
+              if (lJson && lJson.logoUrl) {
+                entry.logoUrl = lJson.logoUrl;
+                entry.found = true;
+                motionLog(`artist logo recovered via /?artistLogo for "${cleanName}"`);
+              }
+            }
+          } catch (_) { }
+        }
 
         artistCacheMap[key] = entry;
         saveCache(artistCacheMap, ARTIST_STORAGE_KEY);
