@@ -1124,13 +1124,19 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
 
     if (!isBulkUri403 && (errStatus === 404 || errStatus === 403 || errStatus === 502 || errStatus === 503 || !playRes)) {
       let recoverId = targetDeviceId;
+      let reconnectedSdk = false;
+
       if (errStatus === 404 && recoverId && recoverId === webPlayerDeviceId && !hasNativeAudioEngine()) {
         // Caso típico en PWA tras volver de segundo plano: el device_id local murió en Spotify sin disparar not_ready
         const freshId = await reconnectWebPlayer('play_404_zombie', 5500);
         if (cmdSeq !== playbackActionSeq) return null;
         if (freshId) {
           recoverId = freshId;
+          reconnectedSdk = true;
           activateWebPlayerAudio();
+          // Dar margen a Spotify Connect para propagar el nuevo device_id recién registrado
+          await sleepMs(750);
+          if (cmdSeq !== playbackActionSeq) return null;
         }
       } else if (errStatus === 404 && recoverId !== webPlayerDeviceId) {
         if (hasNativeAudioEngine()) {
@@ -1147,20 +1153,29 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
       if (recoverId) {
         let okTransfer = await transferPlaybackToDevice(recoverId, false, { silent: true });
         if (cmdSeq !== playbackActionSeq) return null;
-        // Si falló el transfer contra el Web Player local (p. ej. 404), reconectar SDK y reintentar una vez
-        if (!okTransfer && recoverId === webPlayerDeviceId && !hasNativeAudioEngine()) {
+        if (!okTransfer && reconnectedSdk) {
+          // El device_id es nuevo: NO destruirlo, esperar propagación en Spotify Connect y reintentar transfer
+          await sleepMs(900);
+          if (cmdSeq !== playbackActionSeq) return null;
+          okTransfer = await transferPlaybackToDevice(recoverId, false, { silent: true });
+          if (cmdSeq !== playbackActionSeq) return null;
+        } else if (!okTransfer && !reconnectedSdk && recoverId === webPlayerDeviceId && !hasNativeAudioEngine()) {
+          // Aún no se había reconectado: reconectar una sola vez y dar margen de propagación
           const freshId = await reconnectWebPlayer('transfer_failed', 5500);
           if (cmdSeq !== playbackActionSeq) return null;
           if (freshId) {
             recoverId = freshId;
+            reconnectedSdk = true;
             activateWebPlayerAudio();
+            await sleepMs(750);
+            if (cmdSeq !== playbackActionSeq) return null;
             okTransfer = await transferPlaybackToDevice(recoverId, false, { silent: true });
             if (cmdSeq !== playbackActionSeq) return null;
           }
         }
         if (okTransfer) {
           targetDeviceId = recoverId;
-          await sleepMs(250);
+          await sleepMs(reconnectedSdk ? 350 : 250);
           if (cmdSeq !== playbackActionSeq) return null;
           playRes = await spotifyFetch(`/me/player/play${buildDevQuery(targetDeviceId)}`, {
             method: 'PUT',
