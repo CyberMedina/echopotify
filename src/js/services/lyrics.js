@@ -1014,7 +1014,20 @@ async function requestTranslationForCurrentLyrics() {
   if (translationInFlight.has(flightKey)) {
     state.lyricsTranslationLoading = true;
     if (typeof updateLyricsTranslateButtonUI === 'function') updateLyricsTranslateButtonUI();
-    return translationInFlight.get(flightKey);
+    const existingTask = translationInFlight.get(flightKey);
+    existingTask.then((resData) => {
+      if (state.loadedLyricsKey !== cacheKey) return;
+      state.lyricsTranslationLoading = false;
+      if (resData && Array.isArray(resData.translations) && Array.isArray(state.activeLyrics) && state.activeLyrics.length === resData.translations.length) {
+        attachTranslationsToLines(state.activeLyrics, resData.translations);
+        state.lyricsTranslationKey = cacheKey;
+        if (typeof applyLyricsTranslationsToDOM === 'function') {
+          applyLyricsTranslationsToDOM(Boolean(state.lyricsTranslationEnabled));
+        }
+      }
+      if (typeof updateLyricsTranslateButtonUI === 'function') updateLyricsTranslateButtonUI();
+    }).catch(() => { });
+    return existingTask;
   }
 
   state.lyricsTranslationLoading = true;
@@ -1025,62 +1038,87 @@ async function requestTranslationForCurrentLyrics() {
   const artistPayload = state.playingArtist || '';
 
   const task = (async () => {
+    const MAX_ATTEMPTS = 2;
+    let lastErrReason = '';
     try {
-      const res = await fetchWithTimeout(TRANSLATE_WORKER_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: titlePayload,
-          artist: artistPayload,
-          targetLang,
-          lines: linesPayload
-        })
-      }, 16000);
-
-      if (!res || !res.ok) {
-        const status = res ? res.status : 'NET_ERR';
-        lyrLog(`translate FAIL HTTP ${status} for "${cacheKey}"`);
-        return null;
-      }
-
-      const data = await res.json();
-      if (!data || !data.ok) {
-        lyrLog(`translate FAIL payload for "${cacheKey}"`);
-        return null;
-      }
-
-      if (data.sameLanguage) {
-        setCachedLyricsTranslation(cacheKey, { sameLanguage: true, sourceLang: data.sourceLang || targetLang, translations: [] }, targetLang);
-        if (state.loadedLyricsKey === cacheKey) {
-          state.lyricsTranslationAvailable = false;
-          state.lyricsTranslationKey = cacheKey;
-          if (typeof applyLyricsTranslationsToDOM === 'function') applyLyricsTranslationsToDOM(false);
+      for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        if (attempt > 1) {
+          await new Promise(r => setTimeout(r, 900));
+          if (state.loadedLyricsKey !== cacheKey || !state.lyricsTranslationEnabled) return null;
         }
-        return data;
-      }
+        try {
+          const res = await fetchWithTimeout(TRANSLATE_WORKER_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              title: titlePayload,
+              artist: artistPayload,
+              targetLang,
+              lines: linesPayload
+            })
+          }, 16000);
 
-      if (!Array.isArray(data.translations) || data.translations.length !== lineCount) {
-        lyrLog(`translate MISMATCH (${data.translations && data.translations.length} != ${lineCount})`);
-        return null;
-      }
+          if (!res || !res.ok) {
+            const status = res ? res.status : 'NET_ERR';
+            lastErrReason = `HTTP ${status}`;
+            lyrLog(`translate FAIL ${lastErrReason} (attempt ${attempt}/${MAX_ATTEMPTS}) for "${cacheKey}"`);
+            if (attempt < MAX_ATTEMPTS && (status === 'NET_ERR' || status === 429 || status >= 500)) continue;
+            break;
+          }
 
-      setCachedLyricsTranslation(cacheKey, {
-        sameLanguage: false,
-        sourceLang: data.sourceLang || 'unknown',
-        translations: data.translations
-      }, targetLang);
+          const data = await res.json();
+          if (!data || !data.ok) {
+            lastErrReason = 'invalid_payload';
+            lyrLog(`translate FAIL payload (attempt ${attempt}/${MAX_ATTEMPTS}) for "${cacheKey}"`);
+            if (attempt < MAX_ATTEMPTS) continue;
+            break;
+          }
 
-      if (state.loadedLyricsKey === cacheKey && Array.isArray(state.activeLyrics) && state.activeLyrics.length === lineCount) {
-        attachTranslationsToLines(state.activeLyrics, data.translations);
-        state.lyricsTranslationKey = cacheKey;
-        if (typeof applyLyricsTranslationsToDOM === 'function') {
-          applyLyricsTranslationsToDOM(Boolean(state.lyricsTranslationEnabled));
+          if (data.sameLanguage) {
+            setCachedLyricsTranslation(cacheKey, { sameLanguage: true, sourceLang: data.sourceLang || targetLang, translations: [] }, targetLang);
+            if (state.loadedLyricsKey === cacheKey) {
+              state.lyricsTranslationAvailable = false;
+              state.lyricsTranslationKey = cacheKey;
+              if (typeof applyLyricsTranslationsToDOM === 'function') applyLyricsTranslationsToDOM(false);
+            }
+            return data;
+          }
+
+          if (!Array.isArray(data.translations) || data.translations.length !== lineCount) {
+            lastErrReason = `mismatch ${data.translations && data.translations.length}!=${lineCount}`;
+            lyrLog(`translate MISMATCH (${lastErrReason}, attempt ${attempt}/${MAX_ATTEMPTS})`);
+            if (attempt < MAX_ATTEMPTS) continue;
+            break;
+          }
+
+          setCachedLyricsTranslation(cacheKey, {
+            sameLanguage: false,
+            sourceLang: data.sourceLang || 'unknown',
+            translations: data.translations
+          }, targetLang);
+
+          if (state.loadedLyricsKey === cacheKey && Array.isArray(state.activeLyrics) && state.activeLyrics.length === lineCount) {
+            attachTranslationsToLines(state.activeLyrics, data.translations);
+            state.lyricsTranslationKey = cacheKey;
+            if (typeof applyLyricsTranslationsToDOM === 'function') {
+              applyLyricsTranslationsToDOM(Boolean(state.lyricsTranslationEnabled));
+            }
+          }
+          lyrLog(`translate OK "${cacheKey}" (${data.dedupedLines || lineCount}/${lineCount} unique lines, model=${data.model || 'gemini'})`);
+          return data;
+        } catch (err) {
+          lastErrReason = (err && err.message) || String(err);
+          lyrLog(`translate ERROR (attempt ${attempt}/${MAX_ATTEMPTS}): ${lastErrReason}`);
+          if (attempt < MAX_ATTEMPTS) continue;
         }
       }
-      lyrLog(`translate OK "${cacheKey}" (${data.dedupedLines || lineCount}/${lineCount} unique lines, model=${data.model || 'gemini'})`);
-      return data;
-    } catch (err) {
-      lyrLog(`translate ERROR: ${(err && err.message) || err}`);
+
+      if (lastErrReason && typeof logAppEvent === 'function') {
+        logAppEvent('LYRICS_ERR', `Traducción falló tras ${MAX_ATTEMPTS} intentos (${lastErrReason})`, {
+          track: titlePayload,
+          artist: artistPayload
+        });
+      }
       return null;
     } finally {
       translationInFlight.delete(flightKey);

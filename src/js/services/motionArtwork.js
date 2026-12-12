@@ -1012,6 +1012,27 @@ const MotionArtwork = (() => {
     if (isEnabled()) syncArtistVideoPlayback();
   }
 
+  function resetArtistDetail() {
+    artistLogoSeq++;
+    artistVideoSeq++;
+    artistVideoCurrentKey = '';
+    artistVideoCurrentData = null;
+    const videoEl = document.getElementById('artistHeroVideo');
+    if (videoEl) clearVideo(videoEl);
+    const logoEl = document.getElementById('artistHeroLogo');
+    const titleEl = document.getElementById('artistHeroTitle');
+    const skelEl = document.getElementById('artistHeroLogoSkeleton');
+    if (logoEl) {
+      logoEl.onload = null;
+      logoEl.onerror = null;
+      logoEl.classList.add('hidden');
+      logoEl.classList.remove('is-loaded');
+      logoEl.removeAttribute('src');
+    }
+    if (skelEl) skelEl.classList.add('hidden');
+    if (titleEl) titleEl.classList.remove('has-artist-logo');
+  }
+
   async function syncArtistLogo(artistName) {
     const cleanName = extractPrimaryArtist(artistName, true);
     const key = makeArtistKey(cleanName);
@@ -1020,6 +1041,14 @@ const MotionArtwork = (() => {
     const logoEl = document.getElementById('artistHeroLogo');
     const titleEl = document.getElementById('artistHeroTitle');
     const skelEl = document.getElementById('artistHeroLogoSkeleton');
+    const videoEl = document.getElementById('artistHeroVideo');
+
+    // Limpiar inmediatamente el video del artista anterior antes de cualquier await
+    if (!key || key !== artistVideoCurrentKey) {
+      artistVideoCurrentKey = '';
+      artistVideoCurrentData = null;
+      if (videoEl) clearVideo(videoEl);
+    }
 
     if (!logoEl || !titleEl) {
       syncArtistHeroVideo(cleanName, cached);
@@ -1036,6 +1065,7 @@ const MotionArtwork = (() => {
       if (skelEl) skelEl.classList.add('hidden');
       logoEl.classList.add('hidden');
       logoEl.classList.remove('is-loaded');
+      logoEl.removeAttribute('src');
       titleEl.classList.remove('has-artist-logo');
       syncArtistHeroVideo(cleanName, cached);
       return;
@@ -1044,50 +1074,62 @@ const MotionArtwork = (() => {
     if (hasCachedLogo) {
       // Cached logo: hide text title immediately (0ms, no text flash)
       titleEl.classList.add('has-artist-logo');
-      logoEl.classList.remove('hidden');
       if (logoEl.src === cached.logoUrl && logoEl.complete && logoEl.naturalWidth > 0) {
         if (skelEl) skelEl.classList.add('hidden');
+        logoEl.classList.remove('hidden');
         logoEl.classList.add('is-loaded');
         syncArtistHeroVideo(cleanName, cached);
         return;
       }
-      if (skelEl) skelEl.classList.remove('hidden');
+      logoEl.classList.add('hidden');
       logoEl.classList.remove('is-loaded');
+      logoEl.removeAttribute('src');
+      if (skelEl) skelEl.classList.remove('hidden');
     } else {
       // Unknown yet: show sleek skeleton pill while single unified Worker request resolves
       if (skelEl) skelEl.classList.remove('hidden');
       logoEl.classList.add('hidden');
       logoEl.classList.remove('is-loaded');
+      logoEl.removeAttribute('src');
       titleEl.classList.add('has-artist-logo');
     }
 
     const seq = ++artistLogoSeq;
     let fallbackTimer = null;
-    if (!hasCachedLogo) {
+    const armFallbackTimer = (delayMs) => {
+      if (fallbackTimer) clearTimeout(fallbackTimer);
       fallbackTimer = setTimeout(() => {
         if (seq === artistLogoSeq && !logoEl.classList.contains('is-loaded')) {
           if (skelEl) skelEl.classList.add('hidden');
+          logoEl.classList.add('hidden');
           titleEl.classList.remove('has-artist-logo');
         }
-      }, 950);
+      }, delayMs);
+    };
+
+    if (!hasCachedLogo) {
+      // Dar margen real al Worker + descarga del PNG para evitar flash Skeleton -> Texto -> Pop Logo
+      armFallbackTimer(2800);
     }
 
     // SINGLE unified Worker request resolves logo + hero motion video + bio + colors together!
     const data = cached || await fetchArtistEnrichment(cleanName);
+    if (seq !== artistLogoSeq) return;
 
     // Feed the exact same result into artist hero video + bio (zero extra HTTP calls!)
     syncArtistHeroVideo(cleanName, data);
 
-    if (seq !== artistLogoSeq || !data || !data.logoUrl) {
+    if (!data || !data.logoUrl) {
       if (fallbackTimer) clearTimeout(fallbackTimer);
-      if (seq === artistLogoSeq) {
-        if (skelEl) skelEl.classList.add('hidden');
-        logoEl.classList.add('hidden');
-        logoEl.classList.remove('is-loaded');
-        titleEl.classList.remove('has-artist-logo');
-      }
+      if (skelEl) skelEl.classList.add('hidden');
+      logoEl.classList.add('hidden');
+      logoEl.classList.remove('is-loaded');
+      titleEl.classList.remove('has-artist-logo');
       return;
     }
+
+    // Ya sabemos que el artista SÍ tiene logo: dar tiempo limpio a la descarga del PNG antes de caer a texto
+    armFallbackTimer(2200);
 
     logoEl.alt = cleanName;
     logoEl.onload = () => {
@@ -1206,6 +1248,7 @@ const MotionArtwork = (() => {
     syncArtistLogo,
     syncArtistHeroVideo,
     syncArtistVideoPlayback,
+    resetArtistDetail,
     pauseAll,
     refreshAll,
     clearCache

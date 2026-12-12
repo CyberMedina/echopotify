@@ -177,7 +177,18 @@ body.layout-mobile .np-main-grid.centered-layout .np-cover-stage.is-paused {
   box-shadow: 0 14px 30px -6px rgba(0, 0, 0, 0.34);
 }
 
-/* Motion Artwork Active: Full-Bleed Edge-to-Edge Bleeding from Top Edge */
+/* Motion Artwork Active: Full-Bleed Edge-to-Edge Bleeding from Top Edge with Apple Music cinematic reveal */
+@keyframes npMotionStageReveal {
+  0% {
+    opacity: 0.42;
+    transform: scale(0.955) translateZ(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateZ(0);
+  }
+}
+
 body.layout-mobile .np-main-grid.centered-layout .np-cover-stage.has-motion-artwork {
   position: absolute;
   top: 0;
@@ -190,6 +201,7 @@ body.layout-mobile .np-main-grid.centered-layout .np-cover-stage.has-motion-artw
   box-shadow: none;
   z-index: 1;
   transform: scale(1) translateZ(0);
+  animation: npMotionStageReveal 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
   -webkit-mask-image: linear-gradient(to bottom,
       #000000 0%,
       #000000 56%,
@@ -212,7 +224,10 @@ body.layout-mobile .np-main-grid.centered-layout .np-cover-stage.has-motion-artw
 
 body.layout-mobile .np-main-grid.centered-layout .np-cover-stage.has-motion-artwork .np-cover-art,
 body.layout-mobile .np-main-grid.centered-layout .np-cover-stage.has-motion-artwork .np-cover-video {
-  transition: filter 0.35s ease, opacity 0.45s ease;
+  transition:
+    filter 0.38s ease,
+    opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 1.05s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 body.layout-mobile .np-main-grid.centered-layout .np-cover-stage.has-motion-artwork.is-paused .np-cover-art,

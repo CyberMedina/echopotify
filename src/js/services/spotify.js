@@ -183,6 +183,90 @@ async function waitForWebPlayerReady(timeoutMs = 2500) {
   return resolved || webPlayerDeviceId || null;
 }
 
+let webPlayerReconnectPromise = null;
+
+async function reconnectWebPlayer(reason = 'recover', timeoutMs = 5500) {
+  if (hasNativeAudioEngine() || !spotifyAuth.accessToken || !window.Spotify) return null;
+  if (webPlayerReconnectPromise) return webPlayerReconnectPromise;
+
+  webPlayerReconnectPromise = (async () => {
+    const oldId = webPlayerDeviceId;
+    if (typeof logAppEvent === 'function') {
+      logAppEvent('PLAY_SLOW', `Reconectando Web Playback SDK (${reason})`, {
+        oldDev: oldId ? oldId.slice(0, 8) : 'none'
+      });
+    }
+    try {
+      if (webPlayer && typeof webPlayer.disconnect === 'function') {
+        webPlayer.disconnect();
+      }
+    } catch (_) { }
+
+    webPlayer = null;
+    webPlayerDeviceId = null;
+    webPlayerTransferredOnce = false;
+    webPlayerAudioActivated = false;
+    if (oldId && spotifyAuth.activeDeviceId === oldId) {
+      spotifyAuth.activeDeviceId = null;
+      spotifyAuth.activeDeviceName = '';
+      spotifyAuth.activeDeviceType = '';
+    }
+    if (oldId && state.lastConfirmedApiDeviceId === oldId) {
+      state.lastConfirmedApiDeviceId = null;
+    }
+    resetWebPlayerReadyPromise();
+
+    try {
+      initWebPlayer();
+    } catch (e) {
+      if (typeof logAppEvent === 'function') {
+        logAppEvent('SDK_ERR', `reconnectWebPlayer init error: ${(e && e.message) || e}`);
+      }
+      return null;
+    }
+
+    const newId = await waitForWebPlayerReady(timeoutMs);
+    if (typeof logAppEvent === 'function') {
+      if (newId) {
+        logAppEvent('PLAY', `Web Playback SDK reconectado (${reason})`, { dev: newId.slice(0, 8) });
+      } else {
+        logAppEvent('SDK_ERR', `Reconexión Web Playback SDK agotada (${reason})`);
+      }
+    }
+    return newId;
+  })().finally(() => {
+    webPlayerReconnectPromise = null;
+  });
+
+  return webPlayerReconnectPromise;
+}
+
+// Al volver a la PWA desde segundo plano (>15s), verificar si el Web Player quedó zombi en Spotify Connect
+if (typeof document !== 'undefined') {
+  let spHiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      spHiddenAt = Date.now();
+      return;
+    }
+    const hiddenMs = spHiddenAt ? (Date.now() - spHiddenAt) : 0;
+    spHiddenAt = 0;
+    if (hiddenMs < 15000 || hasNativeAudioEngine() || !spotifyAuth.accessToken || !webPlayerDeviceId) return;
+
+    setTimeout(async () => {
+      try {
+        if (!webPlayerDeviceId || state.isPlaying) return;
+        const devs = await fetchAvailableDevices();
+        if (!Array.isArray(devs) || !webPlayerDeviceId) return;
+        const stillRegistered = devs.some(d => d && d.id === webPlayerDeviceId);
+        if (!stillRegistered) {
+          await reconnectWebPlayer('pwa_resume_zombie', 5500);
+        }
+      } catch (_) { }
+    }, 400);
+  });
+}
+
 function clearAutoplayRadioSession() {
   state.isAutoplayQueue = false;
   state.autoplayLoading = false;
@@ -409,6 +493,9 @@ function initWebPlayer() {
 
     webPlayer.addListener('not_ready', ({ device_id }) => {
       console.warn('[Spotify Web SDK] Device ID desconectado:', device_id);
+      if (typeof logAppEvent === 'function') {
+        logAppEvent('SDK_ERR', 'Web Player not_ready (desconectado)', { deviceId: device_id });
+      }
       if (webPlayerDeviceId === device_id) {
         webPlayerDeviceId = null;
         webPlayerTransferredOnce = false;
@@ -433,6 +520,9 @@ function initWebPlayer() {
 
     webPlayer.addListener('initialization_error', ({ message }) => {
       console.error('[Spotify Web SDK] Error de inicialización:', message);
+      if (typeof logAppEvent === 'function') {
+        logAppEvent('SDK_ERR', `initialization_error: ${message || ''}`);
+      }
       if (resolveWebPlayerReady) {
         const resFn = resolveWebPlayerReady;
         resolveWebPlayerReady = null;
@@ -444,12 +534,18 @@ function initWebPlayer() {
     });
     webPlayer.addListener('authentication_error', ({ message }) => {
       console.error('[Spotify Web SDK] Error de autenticación:', message);
+      if (typeof logAppEvent === 'function') {
+        logAppEvent('SDK_ERR', `authentication_error: ${message || ''}`);
+      }
       if (!spotifyAuth.activeDeviceId && typeof setDeviceConnectingUI === 'function') {
         setDeviceConnectingUI('unavailable');
       }
     });
     webPlayer.addListener('account_error', ({ message }) => {
       console.error('[Spotify Web SDK] Error de cuenta (requiere Premium):', message);
+      if (typeof logAppEvent === 'function') {
+        logAppEvent('SDK_ERR', `account_error: ${message || ''}`);
+      }
       if (resolveWebPlayerReady) {
         const resFn = resolveWebPlayerReady;
         resolveWebPlayerReady = null;
@@ -462,9 +558,20 @@ function initWebPlayer() {
 
     webPlayer.addListener('playback_error', ({ message }) => {
       console.error('[Spotify Web SDK] Error de reproducción:', message);
+      if (typeof logAppEvent === 'function') {
+        logAppEvent('SDK_ERR', `playback_error: ${message || ''}`, {
+          track: state.playingTitle || '',
+          artist: state.playingArtist || ''
+        });
+      }
     });
     webPlayer.addListener('autoplay_failed', () => {
       console.warn('[Spotify Web SDK] Autoplay bloqueado por el navegador; se requiere interacción del usuario.');
+      if (typeof logAppEvent === 'function') {
+        logAppEvent('SDK_ERR', 'autoplay_failed (interacción requerida)', {
+          track: state.playingTitle || ''
+        });
+      }
       webPlayerAudioActivated = false;
       if (typeof showToast === 'function') {
         showToast('Toca la pantalla o Play para activar el audio del navegador', true);
@@ -925,14 +1032,34 @@ async function resolveNativeContextPayloadForUris(urisBody, cmdSeq) {
 }
 
 async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
+  const playPayloadSummary = (playBody && playBody.context_uri)
+    ? playBody.context_uri
+    : ((playBody && Array.isArray(playBody.uris) && playBody.uris[0])
+      ? `${playBody.uris[0]} (+${Math.max(0, playBody.uris.length - 1)})`
+      : 'resume');
   if (typeof setPlaybackBuffering === 'function') {
     setPlaybackBuffering(true);
   }
   let targetDeviceId = await resolvePlaybackDeviceId();
   if (cmdSeq !== playbackActionSeq) return null;
 
-  if (!targetDeviceId && !spotifyAuth.activeDeviceId && typeof setDeviceConnectingUI === 'function') {
-    setDeviceConnectingUI('unavailable');
+  if (!targetDeviceId && !spotifyAuth.activeDeviceId) {
+    if (typeof logAppEvent === 'function') {
+      logAppEvent('PLAY_ERR', 'Sin dispositivo disponible al iniciar reproducción', {
+        target: playPayloadSummary,
+        track: state.playingTitle || '',
+        webSdkReady: Boolean(webPlayerDeviceId),
+        online: typeof navigator !== 'undefined' ? navigator.onLine : true
+      });
+    }
+    if (typeof setDeviceConnectingUI === 'function') {
+      setDeviceConnectingUI('unavailable');
+    }
+  } else if (typeof logAppEvent === 'function') {
+    logAppEvent('PLAY', `Solicitando play: ${state.playingTitle || playPayloadSummary}`, {
+      target: playPayloadSummary,
+      dev: targetDeviceId ? (targetDeviceId === webPlayerDeviceId ? 'WebSDK' : targetDeviceId.slice(0, 8)) : 'none'
+    });
   }
 
   const buildDevQuery = id => (id ? `?device_id=${id}` : '');
@@ -984,11 +1111,28 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
 
   if (!playRes || playRes.error) {
     const errStatus = (playRes && (playRes._status || (playRes.error && playRes.error.status))) || 0;
+    const errMsg = (playRes && playRes.error && (playRes.error.message || playRes.error.reason)) || 'no_response';
     const isBulkUri403 = errStatus === 403 && Array.isArray(playBody.uris) && playBody.uris.length > 1;
+    if (typeof logAppEvent === 'function' && !isBulkUri403) {
+      logAppEvent('PLAY_ERR', `PUT /me/player/play falló (${errStatus}): ${errMsg}`, {
+        target: playPayloadSummary,
+        track: state.playingTitle || '',
+        dev: targetDeviceId ? targetDeviceId.slice(0, 8) : 'none',
+        ms: Date.now() - playSentAt
+      });
+    }
 
     if (!isBulkUri403 && (errStatus === 404 || errStatus === 403 || errStatus === 502 || errStatus === 503 || !playRes)) {
       let recoverId = targetDeviceId;
-      if (errStatus === 404 && recoverId !== webPlayerDeviceId) {
+      if (errStatus === 404 && recoverId && recoverId === webPlayerDeviceId && !hasNativeAudioEngine()) {
+        // Caso típico en PWA tras volver de segundo plano: el device_id local murió en Spotify sin disparar not_ready
+        const freshId = await reconnectWebPlayer('play_404_zombie', 5500);
+        if (cmdSeq !== playbackActionSeq) return null;
+        if (freshId) {
+          recoverId = freshId;
+          activateWebPlayerAudio();
+        }
+      } else if (errStatus === 404 && recoverId !== webPlayerDeviceId) {
         if (hasNativeAudioEngine()) {
           const engineId = await findEngineDeviceId();
           if (cmdSeq !== playbackActionSeq) return null;
@@ -1001,8 +1145,19 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
       }
 
       if (recoverId) {
-        const okTransfer = await transferPlaybackToDevice(recoverId, false, { silent: true });
+        let okTransfer = await transferPlaybackToDevice(recoverId, false, { silent: true });
         if (cmdSeq !== playbackActionSeq) return null;
+        // Si falló el transfer contra el Web Player local (p. ej. 404), reconectar SDK y reintentar una vez
+        if (!okTransfer && recoverId === webPlayerDeviceId && !hasNativeAudioEngine()) {
+          const freshId = await reconnectWebPlayer('transfer_failed', 5500);
+          if (cmdSeq !== playbackActionSeq) return null;
+          if (freshId) {
+            recoverId = freshId;
+            activateWebPlayerAudio();
+            okTransfer = await transferPlaybackToDevice(recoverId, false, { silent: true });
+            if (cmdSeq !== playbackActionSeq) return null;
+          }
+        }
         if (okTransfer) {
           targetDeviceId = recoverId;
           await sleepMs(250);
@@ -1021,7 +1176,15 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
 
   if (!playRes || playRes.error) {
     const errStatus = (playRes && (playRes._status || (playRes.error && playRes.error.status))) || 0;
+    const errMsg = (playRes && playRes.error && (playRes.error.message || playRes.error.reason)) || 'no_response';
     const isBulkUri403 = errStatus === 403 && Array.isArray(playBody.uris) && playBody.uris.length > 1;
+    if (!isBulkUri403 && typeof logAppEvent === 'function') {
+      logAppEvent('PLAY_ERR', `Reproducción fallida tras reintento (${errStatus}): ${errMsg}`, {
+        target: playPayloadSummary,
+        track: state.playingTitle || '',
+        dev: targetDeviceId ? targetDeviceId.slice(0, 8) : 'none'
+      });
+    }
     if (!isBulkUri403 && !opts.suppressErrorUI) {
       state.isPlaying = false;
       if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(false);
@@ -1060,6 +1223,12 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
         }
 
         // El SDK local sigue completamente vacío tras 2200ms y sin eventos recientes: intentar una transferencia única
+        if (typeof logAppEvent === 'function') {
+          logAppEvent('PLAY_SLOW', 'Watchdog 2.2s: Web SDK sin estado, reintentando transferencia', {
+            target: playPayloadSummary,
+            track: state.playingTitle || ''
+          });
+        }
         const retransferred = await transferPlaybackToDevice(targetDeviceId, false, { silent: true });
         if (!retransferred || cmdSeq !== playbackActionSeq || !state.isPlaying) return;
         await sleepMs(220);
@@ -1076,6 +1245,14 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
         });
         if (cmdSeq !== playbackActionSeq) return;
         if (!retryRes || retryRes.error) {
+          if (typeof logAppEvent === 'function') {
+            const rSt = (retryRes && (retryRes._status || (retryRes.error && retryRes.error.status))) || 0;
+            const rMsg = (retryRes && retryRes.error && (retryRes.error.message || retryRes.error.reason)) || 'no_response';
+            logAppEvent('PLAY_ERR', `Watchdog retry falló (${rSt}): ${rMsg}`, {
+              target: playPayloadSummary,
+              track: state.playingTitle || ''
+            });
+          }
           state.isPlaying = false;
           if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(false);
           if (typeof updatePlayPauseIcons === 'function') updatePlayPauseIcons();

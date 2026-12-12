@@ -1048,8 +1048,124 @@ document.getElementById('albumShuffleBtn').addEventListener('click', () => {
   startAlbumOrPlaylistPlayback(true);
 });
 
+// Mini-Player Horizontal Swipe (Left = Next Track, Right = Previous Track) + Tap to Open Now Playing
+let miniSwipeSuppressClickUntil = 0;
+(function initMiniPlayerSwipeGestures() {
+  if (!miniPlayer) return;
+  const contentEl = miniPlayer.querySelector('.mini-player-left');
+  if (!contentEl) return;
+
+  let active = false;
+  let horizontalLocked = false;
+  let startX = 0;
+  let startY = 0;
+  let lastDx = 0;
+  const SWIPE_LOCK_PX = 10;
+  const SWIPE_COMMIT_PX = 48;
+  const MAX_DRAG_PX = 76;
+
+  function resetSlide(animate = true) {
+    contentEl.style.transition = animate
+      ? 'transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease'
+      : 'none';
+    contentEl.style.transform = '';
+    contentEl.style.opacity = '';
+    if (animate) {
+      setTimeout(() => {
+        if (!active) contentEl.style.transition = '';
+      }, 340);
+    }
+  }
+
+  miniPlayer.addEventListener('touchstart', (e) => {
+    if (!e.touches || e.touches.length !== 1) return;
+    if (e.target && e.target.closest && e.target.closest('.mini-ctrl-btn')) return;
+    active = true;
+    horizontalLocked = false;
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    lastDx = 0;
+    contentEl.style.transition = 'none';
+  }, { passive: true });
+
+  miniPlayer.addEventListener('touchmove', (e) => {
+    if (!active || !e.touches || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - startX;
+    const dy = e.touches[0].clientY - startY;
+
+    if (!horizontalLocked) {
+      if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > SWIPE_LOCK_PX) {
+        active = false;
+        resetSlide(false);
+        return;
+      }
+      if (Math.abs(dx) >= SWIPE_LOCK_PX && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        horizontalLocked = true;
+      } else {
+        return;
+      }
+    }
+
+    if (e.cancelable) e.preventDefault();
+    lastDx = dx;
+    const clamped = Math.max(-MAX_DRAG_PX, Math.min(MAX_DRAG_PX, dx * 0.72));
+    const fade = Math.max(0.45, 1 - (Math.abs(clamped) / (MAX_DRAG_PX * 1.65)));
+    contentEl.style.transform = `translate3d(${clamped.toFixed(1)}px, 0, 0)`;
+    contentEl.style.opacity = fade.toFixed(2);
+  }, { passive: false });
+
+  function finishSwipe() {
+    if (!active) return;
+    active = false;
+    if (!horizontalLocked) {
+      resetSlide(false);
+      return;
+    }
+
+    miniSwipeSuppressClickUntil = Date.now() + 420;
+    if (lastDx <= -SWIPE_COMMIT_PX) {
+      if (typeof Haptics !== 'undefined' && typeof Haptics.impact === 'function') Haptics.impact('light');
+      contentEl.style.transition = 'transform 0.16s ease-out, opacity 0.16s ease-out';
+      contentEl.style.transform = 'translate3d(-36px, 0, 0)';
+      contentEl.style.opacity = '0.15';
+      skipNextTrack();
+      setTimeout(() => {
+        contentEl.style.transition = 'none';
+        contentEl.style.transform = 'translate3d(26px, 0, 0)';
+        contentEl.style.opacity = '0.25';
+        requestAnimationFrame(() => resetSlide(true));
+      }, 150);
+    } else if (lastDx >= SWIPE_COMMIT_PX) {
+      if (typeof Haptics !== 'undefined' && typeof Haptics.impact === 'function') Haptics.impact('light');
+      contentEl.style.transition = 'transform 0.16s ease-out, opacity 0.16s ease-out';
+      contentEl.style.transform = 'translate3d(36px, 0, 0)';
+      contentEl.style.opacity = '0.15';
+      skipPrevTrack();
+      setTimeout(() => {
+        contentEl.style.transition = 'none';
+        contentEl.style.transform = 'translate3d(-26px, 0, 0)';
+        contentEl.style.opacity = '0.25';
+        requestAnimationFrame(() => resetSlide(true));
+      }, 150);
+    } else {
+      resetSlide(true);
+    }
+    horizontalLocked = false;
+    lastDx = 0;
+  }
+
+  miniPlayer.addEventListener('touchend', finishSwipe, { passive: true });
+  miniPlayer.addEventListener('touchcancel', () => {
+    active = false;
+    horizontalLocked = false;
+    lastDx = 0;
+    resetSlide(true);
+  }, { passive: true });
+})();
+
 // Mini-Player Click -> Opens Apple Music Now Playing Overlay
 miniPlayer.addEventListener('click', (e) => {
+  if (Date.now() < miniSwipeSuppressClickUntil) return;
   if (e.target.closest('.mini-ctrl-btn')) return;
   openNowPlaying();
 });

@@ -483,6 +483,11 @@ async function openArtistDetail(entityId, artistHint = null) {
   state.artistShowingAllTracks = false;
   updateArtistSeeMoreButton(false);
 
+  // Limpiar video/logo del artista anterior ANTES de mostrar la pantalla para evitar flash de caché previa
+  if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncArtistLogo === 'function') {
+    MotionArtwork.syncArtistLogo(resolvedArtistName);
+  }
+
   // Switch view to artist (extracts palette synchronously from cover/coverLarge or preserves previous tint until API loads)
   switchScreen('artist');
   const artistViewEl = document.getElementById('view-artist');
@@ -499,10 +504,6 @@ async function openArtistDetail(entityId, artistHint = null) {
   const bioEl = document.getElementById('artistBioText');
   if (bioEl) {
     bioEl.textContent = artist.bio || `Descubre lo mejor de ${artist.name || artist.title} en Spotify.`;
-  }
-
-  if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncArtistLogo === 'function') {
-    MotionArtwork.syncArtistLogo(resolvedArtistName);
   }
 
   const genresWrap = document.getElementById('artistGenresWrap');

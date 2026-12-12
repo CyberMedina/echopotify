@@ -734,6 +734,8 @@ syncLitePerfUI();
 (function initOnScreenDiagnosticLogger() {
   const toggleBtn = document.getElementById('debugLogToggleBtn');
   const panel = document.getElementById('debugLogPanel');
+  const copyBtn = document.getElementById('debugLogCopyBtn');
+  const downloadBtn = document.getElementById('debugLogDownloadBtn');
   const pauseBtn = document.getElementById('debugLogPauseBtn');
   const clearBtn = document.getElementById('debugLogClearBtn');
   const closeBtn = document.getElementById('debugLogCloseBtn');
@@ -753,11 +755,33 @@ syncLitePerfUI();
       panel.classList.remove('open');
     });
   }
+  if (copyBtn) {
+    copyBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (typeof AppLogs === 'undefined' || typeof AppLogs.copy !== 'function') return;
+      const ok = await AppLogs.copy(false);
+      const prev = copyBtn.textContent;
+      copyBtn.textContent = ok ? '✓ Copiado' : 'Error';
+      setTimeout(() => { copyBtn.textContent = prev; }, 1400);
+    });
+  }
+  if (downloadBtn) {
+    downloadBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (typeof AppLogs !== 'undefined' && typeof AppLogs.download === 'function') {
+        AppLogs.download(false);
+      }
+    });
+  }
   if (clearBtn) {
     clearBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (Array.isArray(window._echoLogs)) window._echoLogs.length = 0;
-      if (typeof renderDebugLogEntries === 'function') renderDebugLogEntries();
+      if (typeof AppLogs !== 'undefined' && typeof AppLogs.clear === 'function') {
+        AppLogs.clear();
+      } else {
+        if (Array.isArray(window._echoLogs)) window._echoLogs.length = 0;
+        if (typeof renderDebugLogEntries === 'function') renderDebugLogEntries();
+      }
     });
   }
   if (pauseBtn) {

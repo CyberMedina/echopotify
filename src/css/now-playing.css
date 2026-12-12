@@ -411,7 +411,7 @@ body.np-fully-open .now-playing-overlay {
   z-index: 4;
 }
 
-/* Apple Music Motion Artwork Video Layer (fades over static cover on canplay) */
+/* Apple Music Motion Artwork Video Layer (cinematic cross-dissolve + gentle settle over static cover) */
 .np-cover-video {
   position: absolute;
   inset: 0;
@@ -421,12 +421,18 @@ body.np-fully-open .now-playing-overlay {
   border-radius: inherit;
   z-index: 3;
   opacity: 0;
+  transform: scale(1.035) translateZ(0);
   pointer-events: none;
-  transition: opacity 0.45s ease;
+  will-change: opacity, transform;
+  transition:
+    opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 1.05s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.38s ease;
 }
 
 .np-cover-video.is-ready {
   opacity: 1;
+  transform: scale(1) translateZ(0);
 }
 
 /* Apple Music Paused State: symmetrical centered recession + tight resting shadow */

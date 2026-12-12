@@ -3165,6 +3165,17 @@ function updateNowPlayingRightPanelMode() {
 
   if (showLyrics) {
     if (state.hasValidLyrics) {
+      // Auto-recuperar traducción si el traductor está activo pero esta canción aún no la aplicó
+      if (
+        state.lyricsTranslationEnabled &&
+        state.lyricsTranslationAvailable &&
+        !state.lyricsTranslationLoading &&
+        state.loadedLyricsKey &&
+        state.lyricsTranslationKey !== state.loadedLyricsKey &&
+        typeof requestTranslationForCurrentLyrics === 'function'
+      ) {
+        requestTranslationForCurrentLyrics();
+      }
       if (lyricsScrollTrack) lyricsScrollTrack.classList.remove('lyrics-fade-out');
       requestAnimationFrame(() => {
         cacheLyricLineOffsets();

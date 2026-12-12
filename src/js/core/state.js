@@ -498,20 +498,114 @@ function loadHomeCache() {
 }
 
 // --------------------------------------------------------------------------
-// ON-SCREEN DIAGNOSTIC LOGGER FOR ECHO SHOW (SILK BROWSER)
+// ON-SCREEN & PERSISTENT DIAGNOSTIC LOGGER (PLAYBACK FAILURES + DEV MODE)
 // --------------------------------------------------------------------------
-const uiLogEntries = [];
-window._echoLogs = uiLogEntries;
-window._echoLogsPaused = false;
+const DIAG_LOGS_STORAGE_KEY = 'sp_diag_logs_v1';
+const DIAG_LOGS_MAX_PERSISTED = 120;
+const DIAG_LOGS_MAX_MEMORY = 140;
+const ALWAYS_PERSIST_TAGS = new Set([
+  'PLAY', 'PLAY_ERR', 'PLAY_SLOW', 'SDK_ERR', 'NET_ERR', 'MOTION_ERR', 'LYRICS_ERR', 'ERR'
+]);
+
 const bootTimeMs = performance.now();
 let uiLogRenderTimer = null;
+let diagSaveTimer = null;
 
-function uiLog(tag, msg) {
-  if (!state.devModeEnabled || window._echoLogsPaused) return;
+function getAppBuildTag() {
+  try {
+    const meta = document.querySelector('meta[name="app-build"]');
+    return (meta && meta.content) ? meta.content : 'unknown';
+  } catch (_) {
+    return 'unknown';
+  }
+}
+
+function loadPersistedDiagLogs() {
+  try {
+    const raw = safeStorage.getItem(DIAG_LOGS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(-DIAG_LOGS_MAX_PERSISTED) : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function flushPersistedDiagLogs() {
+  diagSaveTimer = null;
+  try {
+    const persistable = uiLogEntries
+      .filter(e => e && (e.persist || ALWAYS_PERSIST_TAGS.has(e.tag)))
+      .slice(-DIAG_LOGS_MAX_PERSISTED);
+    safeStorage.setItem(DIAG_LOGS_STORAGE_KEY, JSON.stringify(persistable));
+  } catch (_) { }
+}
+
+function schedulePersistDiagLogs(immediate = false) {
+  if (immediate) {
+    if (diagSaveTimer) {
+      clearTimeout(diagSaveTimer);
+      diagSaveTimer = null;
+    }
+    flushPersistedDiagLogs();
+    return;
+  }
+  if (!diagSaveTimer) {
+    diagSaveTimer = setTimeout(flushPersistedDiagLogs, 350);
+  }
+}
+
+const uiLogEntries = loadPersistedDiagLogs();
+window._echoLogs = uiLogEntries;
+window._echoLogsPaused = false;
+
+function formatMetaSummary(meta) {
+  if (!meta || typeof meta !== 'object') return '';
+  const parts = [];
+  for (const [k, v] of Object.entries(meta)) {
+    if (v === undefined || v === null || v === '') continue;
+    const str = typeof v === 'string' ? v : JSON.stringify(v);
+    parts.push(`${k}=${str.length > 90 ? str.slice(0, 87) + '...' : str}`);
+  }
+  return parts.length ? ` | ${parts.join(' ')}` : '';
+}
+
+function escapeDiagHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function logAppEvent(tag, msg, meta = null, opts = {}) {
+  const cleanTag = String(tag || 'INFO').toUpperCase();
+  const mustPersist = Boolean(opts.persist) || ALWAYS_PERSIST_TAGS.has(cleanTag);
+  if (!mustPersist && (!state.devModeEnabled || window._echoLogsPaused)) return;
+
+  const now = new Date();
   const elapsed = ((performance.now() - bootTimeMs) / 1000).toFixed(2);
-  const entry = { time: `${elapsed}s`, tag, msg };
+  const fullMsg = `${String(msg || '')}${formatMetaSummary(meta)}`;
+  const entry = {
+    iso: now.toISOString(),
+    time: `${elapsed}s`,
+    build: getAppBuildTag(),
+    tag: cleanTag,
+    msg: fullMsg,
+    persist: mustPersist
+  };
+  if (meta && typeof meta === 'object') {
+    entry.meta = meta;
+  }
+
   uiLogEntries.push(entry);
-  if (uiLogEntries.length > 60) uiLogEntries.shift();
+  if (uiLogEntries.length > DIAG_LOGS_MAX_MEMORY) {
+    uiLogEntries.splice(0, uiLogEntries.length - DIAG_LOGS_MAX_MEMORY);
+  }
+
+  if (mustPersist) {
+    const isErr = cleanTag.endsWith('_ERR') || cleanTag === 'ERR';
+    schedulePersistDiagLogs(isErr);
+  }
 
   const panelEl = document.getElementById('debugLogPanel');
   if (panelEl && panelEl.classList.contains('open') && !uiLogRenderTimer) {
@@ -522,19 +616,109 @@ function uiLog(tag, msg) {
   }
 }
 
+function uiLog(tag, msg, meta = null) {
+  logAppEvent(tag, msg, meta);
+}
+
 function renderDebugLogEntries() {
   const bodyEl = document.getElementById('debugLogBody');
   if (!bodyEl) return;
   bodyEl.innerHTML = uiLogEntries.map(e => {
     let color = '#94a3b8';
     if (e.tag === 'TINT') color = '#38bdf8';
-    else if (e.tag === 'NAV') color = '#4ade80';
-    else if (e.tag === 'TOUCH') color = '#facc15';
-    else if (e.tag === 'ERR') color = '#f87171';
+    else if (e.tag === 'NAV' || e.tag === 'PLAY') color = '#4ade80';
+    else if (e.tag === 'TOUCH' || e.tag === 'PLAY_SLOW') color = '#facc15';
+    else if (e.tag === 'ERR' || e.tag.endsWith('_ERR')) color = '#f87171';
+    else if (e.tag === 'MOTION') color = '#22d3ee';
     else if (e.tag === 'FS') color = '#c084fc';
-    return `<div class="dbg-row"><span class="dbg-ts">${e.time}</span> <span class="dbg-tag" style="color:${color}">[${e.tag}]</span> <span class="dbg-msg">${e.msg}</span></div>`;
+    const tsLabel = e.iso ? e.iso.slice(11, 19) : (e.time || '--');
+    return `<div class="dbg-row"><span class="dbg-ts">${escapeDiagHtml(tsLabel)}</span> <span class="dbg-tag" style="color:${color}">[${escapeDiagHtml(e.tag)}]</span> <span class="dbg-msg">${escapeDiagHtml(e.msg)}</span></div>`;
   }).join('');
   bodyEl.scrollTop = bodyEl.scrollHeight;
 }
+
+const AppLogs = {
+  getAll() {
+    return uiLogEntries.slice();
+  },
+  getErrors() {
+    return uiLogEntries.filter(e => e && (e.tag === 'ERR' || (e.tag && e.tag.endsWith('_ERR')) || e.tag === 'PLAY_SLOW'));
+  },
+  exportText(onlyErrors = false) {
+    const list = onlyErrors ? this.getErrors() : uiLogEntries;
+    const header = [
+      `=== Echopotify Diagnostic Logs ===`,
+      `Exported: ${new Date().toISOString()}`,
+      `Build: ${getAppBuildTag()}`,
+      `Viewport: ${window.innerWidth}x${window.innerHeight} (dpr=${window.devicePixelRatio || 1})`,
+      `Online: ${typeof navigator !== 'undefined' ? navigator.onLine : 'unknown'}`,
+      `UA: ${typeof navigator !== 'undefined' ? navigator.userAgent : ''}`,
+      `Entries: ${list.length} (errors=${this.getErrors().length})`,
+      `----------------------------------`
+    ];
+    const rows = list.map(e => `${e.iso || e.time || '--'} [${e.build || '-'}] [${e.tag}] ${e.msg}`);
+    return header.concat(rows).join('\n');
+  },
+  async copy(onlyErrors = false) {
+    const txt = this.exportText(onlyErrors);
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(txt);
+        return true;
+      }
+    } catch (_) { }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none;';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return Boolean(ok);
+    } catch (_) {
+      return false;
+    }
+  },
+  download(onlyErrors = false) {
+    try {
+      const txt = this.exportText(onlyErrors);
+      const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16);
+      a.href = url;
+      a.download = `echopotify-logs-${stamp}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  },
+  clear() {
+    uiLogEntries.length = 0;
+    try { safeStorage.removeItem(DIAG_LOGS_STORAGE_KEY); } catch (_) { }
+    renderDebugLogEntries();
+  }
+};
+window.AppLogs = AppLogs;
+
+// Captura automática de errores JS no manejados y promesas rechazadas (persisten tras recarga)
+window.addEventListener('error', (ev) => {
+  try {
+    const src = ev.filename ? `${ev.filename.split('/').pop()}:${ev.lineno || 0}` : '';
+    logAppEvent('ERR', ev.message || 'Runtime error', { src });
+  } catch (_) { }
+});
+window.addEventListener('unhandledrejection', (ev) => {
+  try {
+    const reason = ev.reason;
+    const msg = (reason && reason.message) ? reason.message : String(reason || 'Unhandled rejection');
+    logAppEvent('ERR', `Unhandled promise: ${msg}`);
+  } catch (_) { }
+});
 
 
