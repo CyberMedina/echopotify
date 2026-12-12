@@ -395,11 +395,11 @@ const MotionArtwork = (() => {
             lang
           });
           const res = await fetchTimed(`${WORKER_URL}/?${qs.toString()}`);
-          motionLog(`album HTTP ${res.status} (${res.headers.get('X-Worker-Cache') || '-'}) for "${cleanArtist} - ${cleanAlbum}"`);
+          motionLog(`artist HTTP ${res.status} (${res.headers.get('X-Worker-Cache') || '-'}) for "${cleanName}"`);
           if (res.ok) {
             const json = await res.json();
             if (json && typeof json.found === 'boolean') {
-              motionLog(`album result: found=${json.found} motion=${json.hasMotion} by=${json.matchedBy || '-'} tall=${json.tallRes || 'no'} sq=${json.squareRes || 'no'}`);
+              motionLog(`artist result: found=${json.found} motion=${json.hasMotion} logo=${Boolean(json.logoUrl)} wide=${json.wideRes || 'no'} sq=${json.squareRes || 'no'}`);
               entry = {
                 ts: Date.now(),
                 found: Boolean(json.found),
@@ -427,7 +427,7 @@ const MotionArtwork = (() => {
         saveCache(artistCacheMap, ARTIST_STORAGE_KEY);
         return entry;
       } catch (err) {
-        motionLog(`album FETCH ERR: ${(err && err.name) || 'err'} ${(err && err.message) || ''}`);
+        motionLog(`artist FETCH ERR: ${(err && err.name) || 'err'} ${(err && err.message) || ''}`);
         return null;
       } finally {
         artistInFlight.delete(key);
