@@ -1979,6 +1979,8 @@ async function skipPrevTrack() {
           state.pcmFlowing = false;
           state.currentTimeSec = 0;
         }
+        const prevHistoryBackup = [...state.playbackHistory];
+        const prevQueueBackup = Array.isArray(state.liveQueueTracks) ? [...state.liveQueueTracks] : [];
         const prevTrack = state.playbackHistory.pop();
         const curSnap = getCurrentTrackSnapshot();
         const existingQueue = Array.isArray(state.liveQueueTracks) ? state.liveQueueTracks : [];
@@ -1995,6 +1997,16 @@ async function skipPrevTrack() {
         state.contextUpcomingTracks = [...state.liveQueueTracks];
         state.sdkNextTracks = [];
         state.hasCustomReorderedQueue = false;
+        const prevCid = cleanTrackId(prevTrack.id || prevTrack.uri);
+        lockUserPlaybackIntent('track_switch', {
+          durationMs: 3800,
+          prevId: state.playingTrackId || '',
+          prevTitle: state.playingTrackTitle || '',
+          targetId: prevCid,
+          targetTitle: prevTrack.title || '',
+          isSpecificTrack: Boolean(prevCid),
+          targetIsPlaying: true
+        });
         applyTrackToUI({
           id: prevTrack.id || prevTrack.uri || prevTrack.title,
           uri: prevTrack.uri,
@@ -2012,7 +2024,13 @@ async function skipPrevTrack() {
         }
         const prevUris = [prevTrack.uri, ...state.liveQueueTracks.slice(0, 19).map(t => t.uri)].filter(Boolean);
         if (prevUris.length > 0) {
-          await playSpotifyUris(prevUris, state.liveQueueTracks, { keepLocalContext: true });
+          const prevRes = await playSpotifyUris(prevUris, state.liveQueueTracks, { keepLocalContext: true });
+          if (prevRes && prevRes.error) {
+            // Si falló la API, restaurar historial y cola para que la canción anterior nunca desaparezca
+            state.playbackHistory = prevHistoryBackup;
+            state.liveQueueTracks = prevQueueBackup;
+            state.contextUpcomingTracks = [...prevQueueBackup];
+          }
         }
         return;
       }
