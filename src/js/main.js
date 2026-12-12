@@ -855,15 +855,52 @@ syncLitePerfUI();
     });
   }
 
-  // En modo PWA instalada (standalone / fullscreen) o Echo Show nativo,
-  // el sistema administra las barras nativas vía manifest.webmanifest (estándar PWA: standalone).
-  // Nunca invocar DOM requestFullscreen() encima de la PWA para mantener visible la barra de estado y navegación.
+  // En modo PWA instalada (standalone / fullscreen) o Echo Show nativo:
+  // - En standalone, el sistema administra las barras nativas sin invocar DOM fullscreen.
+  // - En PWA display-mode: fullscreen, Android WebAPK a veces pierde el modo inmersivo al volver
+  //   de segundo plano; re-engancharlo en el primer toque elimina la franja superior sin tener que deslizar la barra.
   if (isFullscreenManagedByHost()) {
     syncViewportOnOrientation();
+    let needsPwaFullscreenReengage = false;
+    const isPwaFullscreenMode = () => Boolean(
+      typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: fullscreen)').matches
+    );
+    const isEditableEl = (target) => Boolean(
+      target && typeof target.closest === 'function' &&
+      target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')
+    );
+
+    const tryReengagePwaFullscreen = (e) => {
+      if (!needsPwaFullscreenReengage || !isPwaFullscreenMode()) return;
+      if (e && isEditableEl(e.target)) return;
+      if (typeof isTextInputFocused === 'function' && isTextInputFocused()) return;
+      needsPwaFullscreenReengage = false;
+
+      if (isDomFullscreenActive()) {
+        syncViewportOnOrientation();
+        return;
+      }
+      const root = document.documentElement;
+      const req = root.requestFullscreen
+        ? root.requestFullscreen({ navigationUI: 'hide' }).catch(() => root.requestFullscreen())
+        : (root.webkitRequestFullscreen ? Promise.resolve(root.webkitRequestFullscreen()) : null);
+      if (req && typeof req.then === 'function') {
+        req.then(() => {
+          syncViewportOnOrientation();
+          if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor(true);
+        }).catch(() => { });
+      }
+    };
+
     const onPwaResume = () => {
       syncFullscreenSwitchUI();
       syncViewportOnOrientation();
+      if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor(true);
+      if (isPwaFullscreenMode()) {
+        needsPwaFullscreenReengage = true;
+      }
     };
+    document.addEventListener('pointerdown', tryReengagePwaFullscreen, { capture: true, passive: true });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') onPwaResume();
     });
