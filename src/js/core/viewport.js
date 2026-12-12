@@ -151,19 +151,23 @@ const Viewport = (() => {
     return () => listeners.delete(fn);
   }
 
+  function handlePwaResumeSync() {
+    scheduleFit();
+    if (typeof syncSystemBarsColor === 'function') {
+      syncSystemBarsColor(true);
+      setTimeout(() => syncSystemBarsColor(true), 180);
+    }
+  }
+
   // Lifecycle listeners (modern Screen Orientation API + matchMedia + legacy fallbacks)
   window.addEventListener('resize', scheduleFit);
   window.addEventListener('orientationchange', scheduleFit);
-  window.addEventListener('pageshow', scheduleFit);
+  window.addEventListener('pageshow', handlePwaResumeSync);
   window.addEventListener('load', scheduleFit);
-  window.addEventListener('focus', () => {
-    scheduleFit();
-    if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor();
-  });
+  window.addEventListener('focus', handlePwaResumeSync);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-      scheduleFit();
-      if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor();
+      handlePwaResumeSync();
     }
   });
 

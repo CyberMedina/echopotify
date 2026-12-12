@@ -3077,8 +3077,7 @@ searchStickyCtrl = initSmartStickyHeader(
   document.getElementById('view-search'),
   document.getElementById('searchStickyHeader'),
   {
-    keepVisibleFn: () => Boolean(searchInputEl && document.activeElement === searchInputEl),
-    onScroll: syncSearchStickySectionHeaders
+    keepVisibleFn: () => true
   }
 );
 libraryStickyCtrl = initSmartStickyHeader(
@@ -3115,6 +3114,8 @@ function executeSpotifySearch(q, reqSeq) {
         albums: (res.albums && Array.isArray(res.albums.items)) ? res.albums.items.filter(Boolean) : [],
         playlists: (res.playlists && Array.isArray(res.playlists.items)) ? res.playlists.items.filter(Boolean) : []
       };
+      const resultsContainer = document.getElementById('searchResultsContainer');
+      if (resultsContainer) delete resultsContainer.dataset.showingSkeleton;
       renderSearchResults(lastSearchPayload, activeSearchFilter);
     })
     .catch(() => {
@@ -3152,8 +3153,9 @@ function submitSearchAndDismissKeyboard() {
   }
 
   const resultsContainer = document.getElementById('searchResultsContainer');
-  if (resultsContainer) {
+  if (resultsContainer && resultsContainer.dataset.showingSkeleton !== '1') {
     resultsContainer.innerHTML = buildSearchLoadingSkeletonHTML();
+    resultsContainer.dataset.showingSkeleton = '1';
   }
 
   const reqSeq = ++searchReqSeq;
@@ -3186,10 +3188,12 @@ if (searchInputEl) {
   searchInputEl.addEventListener('input', (e) => {
     const q = (e.target.value || '').trim();
     clearTimeout(searchDebounce);
+    const resultsContainer = document.getElementById('searchResultsContainer');
     if (!q) {
       searchReqSeq++;
       inFlightSearchQuery = '';
       lastSearchPayload = null;
+      if (resultsContainer) delete resultsContainer.dataset.showingSkeleton;
       setSearchViewMode(false);
       renderSearch();
       searchStickyCtrl.reset();
@@ -3198,16 +3202,19 @@ if (searchInputEl) {
 
     setSearchViewMode(true);
     searchStickyCtrl.reset();
-    const resultsContainer = document.getElementById('searchResultsContainer');
-    if (resultsContainer) {
+    // Mantener el skeleton en bucle continuo sin reiniciarlo en cada tecla
+    if (resultsContainer && resultsContainer.dataset.showingSkeleton !== '1') {
       resultsContainer.innerHTML = buildSearchLoadingSkeletonHTML();
+      resultsContainer.dataset.showingSkeleton = '1';
     }
 
     const reqSeq = ++searchReqSeq;
     inFlightSearchQuery = '';
+    // Esperar al menos 2 caracteres y una pausa de 360ms antes de disparar la petición real a Spotify
+    if (q.length < 2) return;
     searchDebounce = setTimeout(() => {
       executeSpotifySearch(q, reqSeq);
-    }, 300);
+    }, 360);
   });
 }
 
@@ -3219,6 +3226,8 @@ if (searchClearBtnEl) {
     inFlightSearchQuery = '';
     clearTimeout(searchDebounce);
     lastSearchPayload = null;
+    const resultsContainer = document.getElementById('searchResultsContainer');
+    if (resultsContainer) delete resultsContainer.dataset.showingSkeleton;
     activeSearchFilter = 'all';
     document.querySelectorAll('#searchFilterPills .search-filter-pill').forEach(p => {
       p.classList.toggle('active', p.getAttribute('data-search-filter') === 'all');

@@ -251,9 +251,9 @@ body.layout-mobile .library-sticky-header:not(.is-stuck) {
 
 body.layout-mobile #view-search .search-section>.search-sub-heading,
 body.layout-mobile #searchBrowseState .section-header {
-  margin-left: calc(var(--mobile-gutter) * -1);
-  margin-right: calc(var(--mobile-gutter) * -1);
-  padding: 8px var(--mobile-gutter) 10px var(--mobile-gutter);
+  margin-left: 0;
+  margin-right: 0;
+  padding: 6px 0 8px 0;
 }
 
 body.layout-mobile .search-bar-wrap {

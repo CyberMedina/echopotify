@@ -134,7 +134,7 @@ function cssColorToHex(raw) {
 
 // Syncs Android/iOS PWA status bar (<meta name="theme-color">), seamless top-edge fade (--status-bar-color)
 // and edge-to-edge bottom navigation bar color
-function syncSystemBarsColor() {
+function syncSystemBarsColor(forceRepaint = false) {
   if (typeof getComputedStyle !== 'function') return;
   const isDark = document.body && document.body.classList.contains('theme-dark');
   const rootStyle = getComputedStyle(document.documentElement);
@@ -166,9 +166,20 @@ function syncSystemBarsColor() {
     bottomColor = cssColorToHex(rootStyle.getPropertyValue('--album-bg-bottom')) || topColor;
   }
 
-  const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme && metaTheme.getAttribute('content') !== topColor) {
-    metaTheme.setAttribute('content', topColor);
+  let metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    if (forceRepaint) {
+      // En Android Chrome PWA tras volver de segundo plano, re-insertar el meta obliga al WebAPK a repintar la barra
+      // de estado y elimina la franja blanca superior residual.
+      const freshMeta = metaTheme.cloneNode(true);
+      freshMeta.setAttribute('content', topColor);
+      if (metaTheme.parentNode) {
+        metaTheme.parentNode.replaceChild(freshMeta, metaTheme);
+      }
+      metaTheme = freshMeta;
+    } else if (metaTheme.getAttribute('content') !== topColor) {
+      metaTheme.setAttribute('content', topColor);
+    }
   }
   if (document.documentElement) {
     document.documentElement.style.setProperty('--status-bar-color', topColor);
