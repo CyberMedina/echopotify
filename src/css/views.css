@@ -18,15 +18,71 @@
   flex-shrink: 0;
 }
 
+/* Home Sticky Header (Spotify-style: Profile Avatar + Filter Chips on Scroll) */
+.home-sticky-header {
+  display: flex;
+  align-items: center;
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  margin: -8px -48px 16px -48px;
+  padding: 10px 48px 10px 48px;
+  background: transparent;
+  border-bottom: 1px solid transparent;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.home-sticky-header.is-stuck {
+  background: rgba(242, 237, 230, 0.84);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  border-bottom-color: rgba(23, 26, 29, 0.08);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+}
+
+.home-sticky-header .home-sticky-avatar {
+  width: 42px;
+  min-width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  margin-right: 12px;
+  opacity: 1;
+  transform: scale(1);
+  overflow: hidden;
+  transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    min-width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    margin-right 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.18s ease,
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.home-sticky-header:not(.is-stuck) .home-sticky-avatar {
+  width: 0;
+  min-width: 0;
+  margin-right: 0;
+  padding: 0;
+  border-width: 0;
+  opacity: 0;
+  transform: scale(0.72);
+  pointer-events: none;
+  box-shadow: none;
+}
+
+.home-sticky-header:not(.is-stuck) .home-sticky-avatar::after {
+  display: none;
+}
+
 /* Home Mode Filter Pills */
 .home-filter-pills {
   display: flex;
   align-items: center;
+  flex: 1;
+  min-width: 0;
   gap: 10px;
-  margin-bottom: 18px;
+  margin-bottom: 0;
   overflow-x: auto;
   scrollbar-width: none;
-  padding-bottom: 2px;
+  padding: 2px 0;
 }
 
 .home-filter-pills::-webkit-scrollbar {
@@ -2381,11 +2437,13 @@ body.album-dark-active .mini-like-btn.liked {
 /* ==========================================================================
    SCREEN 3: SEARCH VIEW & SMART STICKY HEADERS
    ========================================================================== */
+#view-home,
 #view-search,
 #view-library {
   padding-top: 0;
 }
 
+#view-home > .top-header,
 #view-search > .top-header,
 #view-library > .top-header {
   padding-top: 32px;

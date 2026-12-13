@@ -1177,45 +1177,147 @@ async function resolveSavedContextForResume(trackId, trackUri) {
   const saved = (typeof loadLastPlayedTrack === 'function') ? loadLastPlayedTrack() : null;
   const savedCid = saved ? cleanTrackId(saved.id || saved.uri) : '';
   const savedMatchesTrack = Boolean(saved && ((cid && savedCid === cid) || (trackUri && saved.uri === trackUri)));
+  const snap = (typeof loadPlaybackContextSnapshot === 'function')
+    ? loadPlaybackContextSnapshot(cid, trackUri || '')
+    : null;
 
-  const ctxType = state.activeContextType || (savedMatchesTrack ? (saved.contextType || '') : '');
-  const ctxId = state.activeContextId || (savedMatchesTrack ? (saved.contextId || '') : '');
-  const ctxUri = state.activeContextUri || (savedMatchesTrack ? (saved.contextUri || '') : '');
-  const ctxName = state.activeContextName || (savedMatchesTrack ? (saved.contextName || '') : '');
+  const ctxType = state.activeContextType || (savedMatchesTrack ? (saved.contextType || '') : '') || (snap ? (snap.contextType || '') : '');
+  const ctxId = state.activeContextId || (savedMatchesTrack ? (saved.contextId || '') : '') || (snap ? (snap.contextId || '') : '');
+  const ctxUri = state.activeContextUri || (savedMatchesTrack ? (saved.contextUri || '') : '') || (snap ? (snap.contextUri || '') : '');
+  const ctxName = state.activeContextName || (savedMatchesTrack ? (saved.contextName || '') : '') || (snap ? (snap.contextName || '') : '');
+
+  // 0. Restauración instantánea (0ms) desde snapshot de cola persistido: funciona a cualquier profundidad (#595/620+) y conserva orden Shuffle
+  if (
+    (ctxType === 'liked' || ctxType === 'artist') &&
+    snap &&
+    snap.contextType === ctxType &&
+    Array.isArray(snap.upcoming) &&
+    snap.upcoming.length > 0
+  ) {
+    const upcoming = snap.upcoming;
+    const prev = Array.isArray(snap.history) ? snap.history : [];
+    state.isLocalContextQueue = true;
+    state.activeContextType = ctxType;
+    state.activeContextId = ctxId || (ctxType === 'liked' ? 'liked_songs' : '');
+    state.activeContextName = ctxName || (ctxType === 'liked' ? 'Tus me gusta' : 'Artista');
+    state.contextUpcomingTracks = upcoming;
+    state.liveQueueTracks = (typeof normalizeApiTrack === 'function')
+      ? upcoming.map(normalizeApiTrack).filter(Boolean)
+      : upcoming;
+    if (prev.length > 0) {
+      state.playbackHistory = ((typeof normalizeApiTrack === 'function')
+        ? prev.map(normalizeApiTrack).filter(Boolean)
+        : prev).slice(-50);
+    }
+    const curUri = trackUri || (cid ? `spotify:track:${cid}` : '');
+    const uris = [curUri, ...upcoming.slice(0, 79).map(t => t && t.uri)].filter(Boolean);
+    if (uris.length > 0) {
+      return { mode: 'local_uris', uris, upcoming };
+    }
+  }
 
   if (ctxType === 'liked') {
+    const mapLikedItems = (items, startNum = 1) => items
+      .filter(i => i && i.track && !i.track.is_local && i.track.is_playable !== false && i.track.uri && !i.track.uri.startsWith('spotify:local:'))
+      .map((i, idx) => {
+        const imgs = (i.track.album && Array.isArray(i.track.album.images)) ? i.track.album.images : [];
+        return {
+          num: startNum + idx,
+          id: i.track.id,
+          uri: i.track.uri,
+          title: i.track.name,
+          artist: i.track.artists ? i.track.artists.map(a => a.name).join(', ') : '',
+          album: i.track.album ? i.track.album.name : '',
+          thumb: imgs.length > 0 ? getSpotifyImage(imgs, 'small') : DEFAULT_ALBUM_COVER,
+          cover: imgs.length > 0 ? getSpotifyImage(imgs, 'medium') : DEFAULT_ALBUM_COVER,
+          coverLarge: imgs.length > 0 ? getSpotifyImage(imgs, 'large') : DEFAULT_ALBUM_COVER,
+          duration: Math.round((i.track.duration_ms || 200000) / 1000)
+        };
+      });
+
     let tracks = Array.isArray(liveCatalog.likedTracks) ? liveCatalog.likedTracks : [];
-    if (tracks.length === 0 && spotifyAuth.accessToken) {
+    const likedEntity = liveCatalog.entities && liveCatalog.entities['liked_songs'];
+    const findTrackIdx = (arr) => arr.findIndex(t =>
+      (cid && cleanTrackId(t.id || t.uri) === cid) || (trackUri && t.uri === trackUri)
+    );
+
+    let idx = findTrackIdx(tracks);
+
+    // Si no está en las ya cargadas (ej. canción #595 de 620 tras actualizar la app), paginar /me/tracks hasta encontrarla
+    if (idx < 0 && spotifyAuth.accessToken && !(likedEntity && likedEntity.isLoadingMoreTracks)) {
       try {
-        const res = await spotifyFetch('/me/tracks?limit=50');
-        if (res && Array.isArray(res.items)) {
-          tracks = res.items
-            .filter(i => i && i.track && !i.track.is_local && i.track.is_playable !== false && i.track.uri && !i.track.uri.startsWith('spotify:local:'))
-            .map((i, idx) => {
-              const imgs = (i.track.album && Array.isArray(i.track.album.images)) ? i.track.album.images : [];
-              return {
-                num: idx + 1,
-                id: i.track.id,
-                uri: i.track.uri,
-                title: i.track.name,
-                artist: i.track.artists ? i.track.artists.map(a => a.name).join(', ') : '',
-                album: i.track.album ? i.track.album.name : '',
-                thumb: imgs.length > 0 ? getSpotifyImage(imgs, 'small') : DEFAULT_ALBUM_COVER,
-                cover: imgs.length > 0 ? getSpotifyImage(imgs, 'medium') : DEFAULT_ALBUM_COVER,
-                coverLarge: imgs.length > 0 ? getSpotifyImage(imgs, 'large') : DEFAULT_ALBUM_COVER,
-                duration: Math.round((i.track.duration_ms || 200000) / 1000)
-              };
-            });
-          if (tracks.length > 0) {
+        const seenKeys = new Set();
+        tracks.forEach(t => {
+          if (t && t.uri) seenKeys.add(t.uri);
+          if (t && t.id) seenKeys.add(t.id);
+        });
+        let offset = (likedEntity && typeof likedEntity.tracksNextOffset === 'number')
+          ? likedEntity.tracksNextOffset
+          : tracks.length;
+        let total = (likedEntity && typeof likedEntity.tracksTotal === 'number')
+          ? likedEntity.tracksTotal
+          : Infinity;
+        const maxExtraPages = 16; // Hasta +800 canciones adicionales
+        for (let page = 0; page < maxExtraPages && offset < total; page++) {
+          if (likedEntity && likedEntity.isLoadingMoreTracks) break;
+          const res = await spotifyFetch(`/me/tracks?offset=${offset}&limit=50`);
+          if (!res || !Array.isArray(res.items) || res.items.length === 0) break;
+          if (typeof res.total === 'number') total = res.total;
+          offset += res.items.length;
+          const fresh = mapLikedItems(res.items, tracks.length + 1).filter(t => !(t.uri && seenKeys.has(t.uri)) && !(t.id && seenKeys.has(t.id)));
+          fresh.forEach(t => {
+            if (t.uri) seenKeys.add(t.uri);
+            if (t.id) seenKeys.add(t.id);
+          });
+          if (fresh.length > 0) {
+            if (likedEntity && Array.isArray(likedEntity.tracks)) {
+              likedEntity.tracks.push(...fresh);
+              tracks = likedEntity.tracks;
+            } else {
+              tracks = tracks.concat(fresh);
+            }
             liveCatalog.likedTracks = tracks;
-            liveCatalog.likedTrackIds = new Set(tracks.map(t => t.id).filter(Boolean));
+            fresh.forEach(t => { if (t.id) liveCatalog.likedTrackIds.add(t.id); });
+          }
+          if (likedEntity) {
+            likedEntity.tracksNextOffset = offset;
+            likedEntity.tracksTotal = Number.isFinite(total) ? total : likedEntity.tracksTotal;
+            likedEntity.hasMoreTracks = offset < total;
+          }
+          idx = findTrackIdx(tracks);
+          if (idx >= 0) {
+            // Si está justo al final de la página recién traída y quedan más en Spotify, traer 1 página extra para tener cola
+            if ((tracks.length - 1 - idx) < 12 && offset < total && !(likedEntity && likedEntity.isLoadingMoreTracks)) {
+              const extraRes = await spotifyFetch(`/me/tracks?offset=${offset}&limit=50`).catch(() => null);
+              if (extraRes && Array.isArray(extraRes.items) && extraRes.items.length > 0) {
+                offset += extraRes.items.length;
+                const extraFresh = mapLikedItems(extraRes.items, tracks.length + 1).filter(t => !(t.uri && seenKeys.has(t.uri)) && !(t.id && seenKeys.has(t.id)));
+                extraFresh.forEach(t => {
+                  if (t.uri) seenKeys.add(t.uri);
+                  if (t.id) seenKeys.add(t.id);
+                });
+                if (extraFresh.length > 0) {
+                  if (likedEntity && Array.isArray(likedEntity.tracks)) {
+                    likedEntity.tracks.push(...extraFresh);
+                    tracks = likedEntity.tracks;
+                  } else {
+                    tracks = tracks.concat(extraFresh);
+                  }
+                  liveCatalog.likedTracks = tracks;
+                  extraFresh.forEach(t => { if (t.id) liveCatalog.likedTrackIds.add(t.id); });
+                }
+                if (likedEntity) {
+                  likedEntity.tracksNextOffset = offset;
+                  likedEntity.hasMoreTracks = offset < total;
+                }
+              }
+            }
+            break;
           }
         }
       } catch (e) {}
     }
-    const idx = tracks.findIndex(t =>
-      (cid && cleanTrackId(t.id || t.uri) === cid) || (trackUri && t.uri === trackUri)
-    );
+
     if (idx >= 0) {
       const upcoming = tracks.slice(idx + 1);
       const prev = tracks.slice(0, idx);
@@ -1230,6 +1332,9 @@ async function resolveSavedContextForResume(trackId, trackUri) {
       state.playbackHistory = ((typeof normalizeApiTrack === 'function')
         ? prev.map(normalizeApiTrack).filter(Boolean)
         : prev).slice(-50);
+      if (typeof savePlaybackContextSnapshot === 'function') {
+        savePlaybackContextSnapshot(cid, trackUri);
+      }
       const curUri = tracks[idx].uri || trackUri || (cid ? `spotify:track:${cid}` : '');
       const uris = [curUri, ...upcoming.slice(0, 79).map(t => t.uri)].filter(Boolean);
       return { mode: 'local_uris', uris, upcoming };
@@ -1238,7 +1343,32 @@ async function resolveSavedContextForResume(trackId, trackUri) {
 
   if (ctxType === 'artist' && ctxId) {
     const artist = liveCatalog.entities[ctxId];
-    const tracks = (artist && Array.isArray(artist.tracks)) ? artist.tracks : [];
+    let tracks = (artist && Array.isArray(artist.tracks)) ? artist.tracks : [];
+    if (tracks.length === 0 && spotifyAuth.accessToken) {
+      try {
+        const rawArtId = String(ctxId).replace(/^art_/, '');
+        if (/^[0-9A-Za-z]{22}$/.test(rawArtId)) {
+          const topRes = await spotifyFetch(`/artists/${encodeURIComponent(rawArtId)}/top-tracks?market=from_token`);
+          if (topRes && Array.isArray(topRes.tracks) && topRes.tracks.length > 0) {
+            tracks = topRes.tracks.map((tr, i) => {
+              const imgs = (tr.album && Array.isArray(tr.album.images)) ? tr.album.images : [];
+              return {
+                num: i + 1,
+                id: tr.id,
+                uri: tr.uri,
+                title: tr.name,
+                artist: tr.artists ? tr.artists.map(a => a.name).join(', ') : '',
+                album: tr.album ? tr.album.name : '',
+                thumb: imgs.length > 0 ? getSpotifyImage(imgs, 'small') : DEFAULT_ALBUM_COVER,
+                cover: imgs.length > 0 ? getSpotifyImage(imgs, 'medium') : DEFAULT_ALBUM_COVER,
+                coverLarge: imgs.length > 0 ? getSpotifyImage(imgs, 'large') : DEFAULT_ALBUM_COVER,
+                duration: Math.round((tr.duration_ms || 200000) / 1000)
+              };
+            });
+          }
+        }
+      } catch (e) {}
+    }
     const idx = tracks.findIndex(t =>
       (cid && cleanTrackId(t.id || t.uri) === cid) || (trackUri && t.uri === trackUri)
     );
@@ -1256,6 +1386,9 @@ async function resolveSavedContextForResume(trackId, trackUri) {
       state.playbackHistory = ((typeof normalizeApiTrack === 'function')
         ? prev.map(normalizeApiTrack).filter(Boolean)
         : prev).slice(-50);
+      if (typeof savePlaybackContextSnapshot === 'function') {
+        savePlaybackContextSnapshot(cid, trackUri);
+      }
       const curUri = tracks[idx].uri || trackUri || (cid ? `spotify:track:${cid}` : '');
       const uris = [curUri, ...upcoming.slice(0, 79).map(t => t.uri)].filter(Boolean);
       return { mode: 'local_uris', uris, upcoming };
@@ -1268,6 +1401,10 @@ async function resolveSavedContextForResume(trackId, trackUri) {
     state.activeContextId = ctxId;
     state.activeContextUri = ctxUri;
     state.activeContextName = ctxName;
+    if (snap && snap.contextUri === ctxUri && Array.isArray(snap.upcoming) && snap.upcoming.length > 0) {
+      state.contextUpcomingTracks = snap.upcoming;
+      state.liveQueueTracks = snap.upcoming;
+    }
     return { mode: 'context_uri', contextUri: ctxUri };
   }
 
@@ -2122,6 +2259,9 @@ if (npShuffleBtn) {
         state.autoplaySessionTracks = state.autoplaySessionTracks.slice(0, curIdx + 1).concat(shuffled);
       }
       state.hasCustomReorderedQueue = true;
+      if (typeof savePlaybackContextSnapshot === 'function') {
+        savePlaybackContextSnapshot(state.playingTrackId, state.playingTrackUri);
+      }
       if (typeof renderQueuePanelUI === 'function') renderQueuePanelUI();
       return;
     }
@@ -2440,6 +2580,7 @@ npVolumeTrack.addEventListener('click', (e) => {
   }
 });
 
+let homeStickyCtrl = { reset() {} };
 let searchStickyCtrl = { reset() {} };
 let libraryStickyCtrl = { reset() {} };
 
@@ -2984,9 +3125,13 @@ function initSmartStickyHeader(scrollEl, stickyEl, opts = {}) {
     return { reset() {} };
   }
 
-  const baseOffset = (typeof stickyEl.offsetTop === 'number' && stickyEl.offsetTop > 0) ? stickyEl.offsetTop : 0;
-  const STUCK_Y = baseOffset > 0 ? Math.max(44, baseOffset - 2) : 44;
-  const MIN_HIDE_Y = Math.max(64, STUCK_Y + 20);
+  let measuredBaseOffset = (typeof stickyEl.offsetTop === 'number' && stickyEl.offsetTop > 0) ? stickyEl.offsetTop : 0;
+  const getStuckY = () => {
+    if (measuredBaseOffset <= 0 && !stickyEl.classList.contains('is-stuck') && typeof stickyEl.offsetTop === 'number' && stickyEl.offsetTop > 0) {
+      measuredBaseOffset = stickyEl.offsetTop;
+    }
+    return measuredBaseOffset > 0 ? Math.max(44, measuredBaseOffset - 2) : 44;
+  };
   const HIDE_DELTA = 18;
   const SHOW_DELTA = -12;
 
@@ -2995,6 +3140,8 @@ function initSmartStickyHeader(scrollEl, stickyEl, opts = {}) {
 
   const syncFromScroll = () => {
     const currentTop = Math.max(0, scrollEl.scrollTop || 0);
+    const STUCK_Y = getStuckY();
+    const MIN_HIDE_Y = Math.max(64, STUCK_Y + 20);
     stickyEl.classList.toggle('is-stuck', currentTop > STUCK_Y);
     if (typeof opts.onScroll === 'function') opts.onScroll(currentTop);
 
@@ -3040,6 +3187,7 @@ function initSmartStickyHeader(scrollEl, stickyEl, opts = {}) {
   return {
     reset() {
       const currentTop = Math.max(0, scrollEl.scrollTop || 0);
+      const STUCK_Y = getStuckY();
       stickyEl.classList.remove('is-hidden');
       stickyEl.classList.toggle('is-stuck', currentTop > STUCK_Y);
       if (typeof opts.onScroll === 'function') opts.onScroll(currentTop);
@@ -3072,6 +3220,13 @@ function syncSearchStickySectionHeaders(currentTop) {
   });
 }
 
+homeStickyCtrl = initSmartStickyHeader(
+  document.getElementById('view-home'),
+  document.getElementById('homeStickyHeader'),
+  {
+    keepVisibleFn: () => true
+  }
+);
 const searchInputEl = document.getElementById('searchInput');
 searchStickyCtrl = initSmartStickyHeader(
   document.getElementById('view-search'),

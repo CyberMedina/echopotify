@@ -6,7 +6,7 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-build" content="2026.12.13-133" />
+  <meta name="app-build" content="2026.12.13-134" />
   <meta name="theme-color" content="#121212" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -67,13 +67,13 @@
   <link rel="dns-prefetch" href="https://i.scdn.co" />
   <link rel="dns-prefetch" href="https://mosaic.scdn.co" />
   <link rel="stylesheet" href="src/css/base.css?v=7.6" />
-  <link rel="stylesheet" href="src/css/views.css?v=10.11" />
+  <link rel="stylesheet" href="src/css/views.css?v=10.12" />
   <link rel="stylesheet" href="src/css/now-playing.css?v=12.8" />
-  <link rel="stylesheet" href="src/css/theme-modals.css?v=10.2" />
+  <link rel="stylesheet" href="src/css/theme-modals.css?v=10.3" />
   <link rel="stylesheet" href="src/css/mobile-base.css?v=2.4" />
-  <link rel="stylesheet" href="src/css/mobile-views.css?v=4.1" />
+  <link rel="stylesheet" href="src/css/mobile-views.css?v=4.2" />
   <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=4.5" />
-  <link rel="stylesheet" href="src/css/liquid-glass.css?v=3.2" />
+  <link rel="stylesheet" href="src/css/liquid-glass.css?v=3.3" />
   <script>
     // Load Alexa HTML SDK & Spotify Web Playback SDK only outside native AndroidBridge (Echo Show 1st Gen uses native librespot)
     (function () {
@@ -332,13 +332,22 @@
           </div>
         </header>
 
-        <!-- Dynamic Mode Filter Pills -->
-        <div class="home-filter-pills" id="homeFilterPills" role="tablist" aria-label="Filtros de inicio">
-          <button type="button" class="home-filter-pill active" data-home-filter="all">Para ti</button>
-          <button type="button" class="home-filter-pill" data-home-filter="rotation">En rotación</button>
-          <button type="button" class="home-filter-pill" data-home-filter="releases">Novedades</button>
-          <button type="button" class="home-filter-pill" data-home-filter="radios">Radios</button>
-          <button type="button" class="home-filter-pill" data-home-filter="rediscover">Redescubrir</button>
+        <!-- Sticky Home Bar (Spotify-style: Profile Avatar + Filter Chips on Scroll) -->
+        <div class="home-sticky-header" id="homeStickyHeader">
+          <button class="profile-btn home-sticky-avatar" title="Perfil y ajustes" id="profileBtnHomeSticky" aria-label="Perfil y ajustes">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+              <circle cx="12" cy="7" r="4"></circle>
+            </svg>
+          </button>
+          <div class="home-filter-pills" id="homeFilterPills" role="tablist" aria-label="Filtros de inicio">
+            <button type="button" class="home-filter-pill active" data-home-filter="all">Para ti</button>
+            <button type="button" class="home-filter-pill" data-home-filter="rotation">En rotación</button>
+            <button type="button" class="home-filter-pill" data-home-filter="releases">Novedades</button>
+            <button type="button" class="home-filter-pill" data-home-filter="radios">Radios</button>
+            <button type="button" class="home-filter-pill" data-home-filter="rediscover">Redescubrir</button>
+          </div>
         </div>
 
         <!-- Reorderable Dynamic Sections Stack -->
@@ -1473,7 +1482,7 @@
   </div>
 
   <!-- Core Architecture -->
-  <script src="src/js/core/state.js?v=9.9"></script>
+  <script src="src/js/core/state.js?v=10.0"></script>
   <script src="src/js/core/dom.js?v=7.9"></script>
   <script src="src/js/core/viewport.js?v=1.4"></script>
   <script src="src/js/core/haptics.js?v=1.1"></script>
@@ -1483,7 +1492,7 @@
 
   <!-- External Services (OAuth 2.0 PKCE, Spotify API & Web Playback SDK, EchoRadio, HomeFeed, LRCLIB) -->
   <script src="src/js/services/auth.js?v=7.0"></script>
-  <script src="src/js/services/spotify.js?v=10.2"></script>
+  <script src="src/js/services/spotify.js?v=10.3"></script>
   <script src="src/js/services/radio.js?v=7.2"></script>
   <script src="src/js/services/homeFeed.js?v=1.5"></script>
   <script src="src/js/services/lyrics.js?v=8.3"></script>
@@ -1491,13 +1500,13 @@
   <script src="src/js/services/mediaSession.js?v=1.5"></script>
 
   <!-- UI Views & Renderers -->
-  <script src="src/js/views/catalog.js?v=8.9"></script>
-  <script src="src/js/views/details.js?v=8.7"></script>
-  <script src="src/js/views/player.js?v=13.8"></script>
+  <script src="src/js/views/catalog.js?v=9.0"></script>
+  <script src="src/js/views/details.js?v=8.8"></script>
+  <script src="src/js/views/player.js?v=13.9"></script>
 
   <!-- Controllers & Bootstrap -->
   <script src="src/js/controllers/navigation.js?v=10.0"></script>
-  <script src="src/js/controllers/events.js?v=14.2"></script>
+  <script src="src/js/controllers/events.js?v=14.3"></script>
   <script src="src/js/main.js?v=10.8"></script>
 </body>
 

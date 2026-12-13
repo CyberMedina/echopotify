@@ -108,26 +108,42 @@ async function loadAllRealSpotifyData() {
       hasMoreTracks: (likedRes.items || []).length < likedRes.total
     };
 
-    if (state.activeContextType === 'liked' && state.playingTrackId && (!Array.isArray(state.liveQueueTracks) || state.liveQueueTracks.length === 0)) {
-      const curCid = cleanTrackId(state.playingTrackId || state.playingTrackUri);
-      const curIdx = tracks.findIndex(t => curCid && cleanTrackId(t.id || t.uri) === curCid);
-      if (curIdx >= 0) {
-        const upcoming = tracks.slice(curIdx + 1);
-        const prev = tracks.slice(0, curIdx);
-        state.isLocalContextQueue = true;
-        state.activeContextName = 'Tus me gusta';
-        state.contextUpcomingTracks = upcoming;
-        state.liveQueueTracks = (typeof normalizeApiTrack === 'function')
-          ? upcoming.map(normalizeApiTrack).filter(Boolean)
-          : upcoming;
-        state.playbackHistory = ((typeof normalizeApiTrack === 'function')
-          ? prev.map(normalizeApiTrack).filter(Boolean)
-          : prev).slice(-50);
-        if (state.nowPlayingMode === 'queue' && typeof renderQueuePanelUI === 'function') {
-          renderQueuePanelUI();
+    const syncActiveLikedContextFromLoadedTracks = (loadedTracks) => {
+      if (
+        state.activeContextType === 'liked' &&
+        !state.isAutoplayQueue &&
+        state.playingTrackId &&
+        (!Array.isArray(state.liveQueueTracks) || state.liveQueueTracks.length === 0) &&
+        Array.isArray(loadedTracks) &&
+        loadedTracks.length > 0
+      ) {
+        const curCid = cleanTrackId(state.playingTrackId || state.playingTrackUri);
+        const curIdx = loadedTracks.findIndex(t => curCid && cleanTrackId(t.id || t.uri) === curCid);
+        if (curIdx >= 0) {
+          const upcoming = loadedTracks.slice(curIdx + 1);
+          const prev = loadedTracks.slice(0, curIdx);
+          state.isLocalContextQueue = true;
+          state.activeContextName = 'Tus me gusta';
+          state.contextUpcomingTracks = upcoming;
+          state.liveQueueTracks = (typeof normalizeApiTrack === 'function')
+            ? upcoming.map(normalizeApiTrack).filter(Boolean)
+            : upcoming;
+          state.playbackHistory = ((typeof normalizeApiTrack === 'function')
+            ? prev.map(normalizeApiTrack).filter(Boolean)
+            : prev).slice(-50);
+          if (typeof savePlaybackContextSnapshot === 'function') {
+            savePlaybackContextSnapshot(state.playingTrackId, state.playingTrackUri);
+          }
+          if (state.nowPlayingMode === 'queue' && typeof renderQueuePanelUI === 'function') {
+            renderQueuePanelUI();
+          }
+          return true;
         }
       }
-    }
+      return false;
+    };
+
+    syncActiveLikedContextFromLoadedTracks(tracks);
 
     // Pre-cargar en segundo plano hasta 250 canciones de "Tus me gusta" para no quedar cortos al reproducir desde el medio
     if ((likedRes.items || []).length < likedRes.total) {
@@ -136,19 +152,25 @@ async function loadAllRealSpotifyData() {
         if (!entity || entity._preloadingLiked) return;
         entity._preloadingLiked = true;
         try {
-          let rawOffset = (likedRes.items || []).length;
+          let rawOffset = (typeof entity.tracksNextOffset === 'number') ? entity.tracksNextOffset : (likedRes.items || []).length;
           const maxPreload = 250;
-          const seenUris = new Set(entity.tracks.map(t => t.uri).filter(Boolean));
+          const seenKeys = new Set();
+          entity.tracks.forEach(t => {
+            if (t && t.uri) seenKeys.add(t.uri);
+            if (t && t.id) seenKeys.add(t.id);
+          });
           while (entity.hasMoreTracks && entity.tracks.length < maxPreload && rawOffset < entity.tracksTotal) {
-            if (entity.isLoadingMore) break;
+            if (entity.isLoadingMoreTracks || (state.activeScreen === 'album' && state.selectedEntityId === 'liked_songs')) break;
             const res = await spotifyFetch(`/me/tracks?offset=${rawOffset}&limit=50`);
+            if (entity.isLoadingMoreTracks || (state.activeScreen === 'album' && state.selectedEntityId === 'liked_songs')) break;
             if (!res || !Array.isArray(res.items) || res.items.length === 0) break;
             rawOffset += res.items.length;
             const mapped = res.items
               .filter(i => i && i.track && !i.track.is_local && i.track.is_playable !== false && i.track.uri && !i.track.uri.startsWith('spotify:local:'))
-              .filter(i => !seenUris.has(i.track.uri))
+              .filter(i => !(i.track.uri && seenKeys.has(i.track.uri)) && !(i.track.id && seenKeys.has(i.track.id)))
               .map(i => {
-                seenUris.add(i.track.uri);
+                if (i.track.uri) seenKeys.add(i.track.uri);
+                if (i.track.id) seenKeys.add(i.track.id);
                 const imgs = (i.track.album && Array.isArray(i.track.album.images)) ? i.track.album.images : [];
                 return {
                   num: entity.tracks.length + 1,
@@ -170,6 +192,7 @@ async function loadAllRealSpotifyData() {
               entity.tracks.push(...mapped);
               liveCatalog.likedTracks = entity.tracks;
               mapped.forEach(t => { if (t.id) liveCatalog.likedTrackIds.add(t.id); });
+              syncActiveLikedContextFromLoadedTracks(entity.tracks);
             }
             entity.tracksNextOffset = rawOffset;
             entity.hasMoreTracks = rawOffset < entity.tracksTotal;

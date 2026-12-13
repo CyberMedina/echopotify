@@ -942,7 +942,9 @@ async function openEntityDetail(entityId) {
     }
   } else if (entity.tracks && (entity.type === 'playlist' || entity.type === 'liked')) {
     if (typeof entity.tracksTotal === 'number') {
-      entity.tracksNextOffset = entity.tracks.length;
+      if (typeof entity.tracksNextOffset !== 'number' || entity.tracksNextOffset < entity.tracks.length) {
+        entity.tracksNextOffset = entity.tracks.length;
+      }
       entity.hasMoreTracks = entity.tracksNextOffset < entity.tracksTotal;
     }
   }
@@ -1008,7 +1010,9 @@ async function loadMorePlaylistTracks(entity) {
 
   try {
     let nextItems = [];
-    const offset = entity.tracksNextOffset || entity.tracks.length;
+    const offset = (typeof entity.tracksNextOffset === 'number' && entity.tracksNextOffset >= 0)
+      ? entity.tracksNextOffset
+      : entity.tracks.length;
     if (entity.type === 'playlist' && entity.spotifyId) {
       const res = await spotifyFetch(`/playlists/${entity.spotifyId}/tracks?offset=${offset}&limit=50`);
       if (res && Array.isArray(res.items)) {
@@ -1023,80 +1027,115 @@ async function loadMorePlaylistTracks(entity) {
       }
     }
 
+    const rawFetchedCount = nextItems.length;
+    const isLikedEntity = Boolean(entity.type === 'liked' || entity.id === 'liked_songs');
+    const seenKeys = new Set();
+    if (Array.isArray(entity.tracks)) {
+      for (let k = 0; k < entity.tracks.length; k++) {
+        const existing = entity.tracks[k];
+        if (!existing) continue;
+        if (existing.uri) seenKeys.add(existing.uri);
+        if (existing.id) seenKeys.add(existing.id);
+      }
+    }
+
     const startIndex = entity.tracks.length;
-    const newMappedTracks = nextItems
-      .filter(i => i && i.track && !i.track.is_local && i.track.is_playable !== false && i.track.uri && !i.track.uri.startsWith('spotify:local:'))
-      .map((i, idx) => {
-        const imgs = (i.track.album && Array.isArray(i.track.album.images)) ? i.track.album.images : [];
-        const medUrl = getSpotifyImage(imgs, 'medium') || entity.cover;
-        const smallUrl = getSpotifyImage(imgs, 'small') || medUrl;
-        const largeUrl = getSpotifyImage(imgs, 'large') || entity.coverLarge || medUrl;
-        return {
-          num: startIndex + idx + 1,
-          id: i.track.id,
-          uri: i.track.uri,
-          title: i.track.name,
-          artist: i.track.artists ? i.track.artists.map(a => a.name).join(', ') : entity.artist,
-          album: i.track.album ? i.track.album.name : entity.title,
-          thumb: smallUrl,
-          cover: medUrl,
-          coverLarge: largeUrl,
-          duration: Math.round((i.track.duration_ms || 200000) / 1000),
-          addedAt: i.added_at || '',
-          popular: false
-        };
+    const newMappedTracks = [];
+    for (let idx = 0; idx < nextItems.length; idx++) {
+      const i = nextItems[idx];
+      if (!i || !i.track || i.track.is_local || i.track.is_playable === false || !i.track.uri || i.track.uri.startsWith('spotify:local:')) {
+        continue;
+      }
+      if (isLikedEntity && ((i.track.uri && seenKeys.has(i.track.uri)) || (i.track.id && seenKeys.has(i.track.id)))) {
+        continue;
+      }
+      if (i.track.uri) seenKeys.add(i.track.uri);
+      if (i.track.id) seenKeys.add(i.track.id);
+      const imgs = (i.track.album && Array.isArray(i.track.album.images)) ? i.track.album.images : [];
+      const medUrl = getSpotifyImage(imgs, 'medium') || entity.cover;
+      const smallUrl = getSpotifyImage(imgs, 'small') || medUrl;
+      const largeUrl = getSpotifyImage(imgs, 'large') || entity.coverLarge || medUrl;
+      newMappedTracks.push({
+        num: startIndex + newMappedTracks.length + 1,
+        id: i.track.id,
+        uri: i.track.uri,
+        title: i.track.name,
+        artist: i.track.artists ? i.track.artists.map(a => a.name).join(', ') : entity.artist,
+        album: i.track.album ? i.track.album.name : entity.title,
+        thumb: smallUrl,
+        cover: medUrl,
+        coverLarge: largeUrl,
+        duration: Math.round((i.track.duration_ms || 200000) / 1000),
+        addedAt: i.added_at || '',
+        popular: false
       });
+    }
 
     const currentLoader = document.getElementById(loaderId);
     if (currentLoader) currentLoader.remove();
 
-    if (newMappedTracks.length > 0) {
-      entity.tracks.push(...newMappedTracks);
-      entity.tracksNextOffset = entity.tracks.length;
-      entity.hasMoreTracks = entity.tracksNextOffset < entity.tracksTotal;
-
-      const newRowsHtml = newMappedTracks.map((track, idx) => {
-        const globalIdx = startIndex + idx;
-        const isPlayingTrack = (state.playingTrackId && track.id === state.playingTrackId) ||
-          (state.playingTrackTitle === track.title);
-        const isLiked = track.id ? liveCatalog.likedTrackIds.has(track.id) : false;
-        return `
-          <div class="track-row ${isPlayingTrack ? 'playing' : ''}"
-               data-entity-id="${entity.id}"
-               data-track-index="${globalIdx}"
-               data-track-id="${track.id || ''}"
-               data-track-uri="${track.uri || ''}"
-               data-track-title="${track.title.replace(/"/g, '&quot;')}"
-               data-track-artist="${(track.artist || entity.artist).replace(/"/g, '&quot;')}"
-               data-track-album="${(track.album || entity.title).replace(/"/g, '&quot;')}"
-               data-track-thumb="${track.thumb || track.cover || entity.cover}"
-               data-track-cover="${track.coverLarge || track.cover || entity.coverLarge || entity.cover}"
-               data-track-duration="${track.duration || 210}"
-               data-added-at="${track.addedAt || ''}">
-            <div class="track-num-cell">
-              <span>${(typeof track.num === 'number' && !isNaN(track.num)) ? track.num : (globalIdx + 1)}</span>
-            </div>
-            <div class="track-name">${track.title}</div>
-            <button class="track-row-like-btn ${isLiked ? 'liked' : ''}" data-track-id="${track.id || ''}" data-track-title="${track.title.replace(/"/g, '&quot;')}" data-track-artist="${(track.artist || entity.artist || '').replace(/"/g, '&quot;')}" data-track-cover="${track.cover || entity.cover || ''}" title="${isLiked ? 'Eliminar de Tus me gusta' : 'Guardar en Tus me gusta'}">
-              <svg width="21" height="21" viewBox="0 0 24 24" fill="${isLiked ? '#1ed760' : 'none'}" stroke="${isLiked ? '#1ed760' : 'currentColor'}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
-              </svg>
-            </button>
-            <button class="track-more-btn" title="More options">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                <circle cx="12" cy="5" r="1.8"></circle>
-                <circle cx="12" cy="12" r="1.8"></circle>
-                <circle cx="12" cy="19" r="1.8"></circle>
-              </svg>
-            </button>
-          </div>
-        `;
-      }).join('');
-
-      tracklistEl.insertAdjacentHTML('beforeend', newRowsHtml);
-      checkAndCacheLikedTracks(newMappedTracks);
+    // Avanzar SIEMPRE por el conteo crudo de la API (rawFetchedCount), jamás por entity.tracks.length,
+    // para evitar deriva hacia atrás y duplicados cuando hay canciones locales/no reproducibles filtradas.
+    if (rawFetchedCount > 0) {
+      entity.tracksNextOffset = offset + rawFetchedCount;
+      entity.hasMoreTracks = typeof entity.tracksTotal === 'number'
+        ? entity.tracksNextOffset < entity.tracksTotal
+        : rawFetchedCount >= 50;
     } else {
       entity.hasMoreTracks = false;
+    }
+
+    if (newMappedTracks.length > 0) {
+      entity.tracks.push(...newMappedTracks);
+      if (isLikedEntity) {
+        liveCatalog.likedTracks = entity.tracks;
+        newMappedTracks.forEach(t => { if (t.id) liveCatalog.likedTrackIds.add(t.id); });
+      }
+
+      if (state.selectedEntityId === entity.id && tracklistEl) {
+        const newRowsHtml = newMappedTracks.map((track, idx) => {
+          const globalIdx = startIndex + idx;
+          const isPlayingTrack = (state.playingTrackId && track.id === state.playingTrackId) ||
+            (state.playingTrackTitle === track.title);
+          const isLiked = isLikedEntity || (track.id ? liveCatalog.likedTrackIds.has(track.id) : false);
+          return `
+            <div class="track-row ${isPlayingTrack ? 'playing' : ''}"
+                 data-entity-id="${entity.id}"
+                 data-track-index="${globalIdx}"
+                 data-track-id="${track.id || ''}"
+                 data-track-uri="${track.uri || ''}"
+                 data-track-title="${track.title.replace(/"/g, '&quot;')}"
+                 data-track-artist="${(track.artist || entity.artist).replace(/"/g, '&quot;')}"
+                 data-track-album="${(track.album || entity.title).replace(/"/g, '&quot;')}"
+                 data-track-thumb="${track.thumb || track.cover || entity.cover}"
+                 data-track-cover="${track.coverLarge || track.cover || entity.coverLarge || entity.cover}"
+                 data-track-duration="${track.duration || 210}"
+                 data-added-at="${track.addedAt || ''}">
+              <div class="track-num-cell">
+                <span>${(typeof track.num === 'number' && !isNaN(track.num)) ? track.num : (globalIdx + 1)}</span>
+              </div>
+              <div class="track-name">${track.title}</div>
+              <button class="track-row-like-btn ${isLiked ? 'liked' : ''}" data-track-id="${track.id || ''}" data-track-title="${track.title.replace(/"/g, '&quot;')}" data-track-artist="${(track.artist || entity.artist || '').replace(/"/g, '&quot;')}" data-track-cover="${track.cover || entity.cover || ''}" title="${isLiked ? 'Eliminar de Tus me gusta' : 'Guardar en Tus me gusta'}">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="${isLiked ? '#1ed760' : 'none'}" stroke="${isLiked ? '#1ed760' : 'currentColor'}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+                </svg>
+              </button>
+              <button class="track-more-btn" title="More options">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                  <circle cx="12" cy="5" r="1.8"></circle>
+                  <circle cx="12" cy="12" r="1.8"></circle>
+                  <circle cx="12" cy="19" r="1.8"></circle>
+                </svg>
+              </button>
+            </div>
+          `;
+        }).join('');
+
+        tracklistEl.insertAdjacentHTML('beforeend', newRowsHtml);
+      }
+      if (!isLikedEntity) {
+        checkAndCacheLikedTracks(newMappedTracks);
+      }
     }
   } catch (err) {
     console.error('Error loading more playlist tracks:', err);

@@ -595,6 +595,31 @@ function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = '
     if (trackObj.contextType === 'liked' || trackObj.contextType === 'artist') {
       state.isLocalContextQueue = true;
     }
+    if (typeof loadPlaybackContextSnapshot === 'function') {
+      const snap = loadPlaybackContextSnapshot(nextId, trackObj.uri || '');
+      if (snap) {
+        if (!state.activeContextType && snap.contextType) state.activeContextType = snap.contextType;
+        if (!state.activeContextName && snap.contextName) state.activeContextName = snap.contextName;
+        if (!state.activeContextId && snap.contextId) state.activeContextId = snap.contextId;
+        if (!state.activeContextUri && snap.contextUri) state.activeContextUri = snap.contextUri;
+        if (snap.isLocalContextQueue) state.isLocalContextQueue = true;
+        if (Array.isArray(snap.history) && snap.history.length > 0 && (!Array.isArray(state.playbackHistory) || state.playbackHistory.length === 0)) {
+          state.playbackHistory = snap.history;
+        }
+        if (Array.isArray(snap.upcoming) && snap.upcoming.length > 0) {
+          state.contextUpcomingTracks = snap.upcoming;
+          state.liveQueueTracks = snap.upcoming;
+          if (snap.isAutoplayQueue && !state.activeContextType) {
+            state.isAutoplayQueue = true;
+            const curCompact = (typeof compactTrackForQueueStorage === 'function')
+              ? compactTrackForQueueStorage(trackObj)
+              : null;
+            state.autoplaySessionTracks = curCompact ? [curCompact, ...snap.upcoming] : [...snap.upcoming];
+            state.autoplaySessionIndex = 0;
+          }
+        }
+      }
+    }
   }
 
   // Si es una acción directa del usuario para reproducir/cambiar canción, blindar el estado
@@ -665,6 +690,24 @@ function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = '
         replenishAutoplayQueue();
       }
     }
+  } else if (trackChanged && !state.isAutoplayQueue && state.isLocalContextQueue && source !== 'user' && source !== 'cache') {
+    const curQueue = (Array.isArray(state.liveQueueTracks) && state.liveQueueTracks.length > 0)
+      ? state.liveQueueTracks
+      : (Array.isArray(state.contextUpcomingTracks) ? state.contextUpcomingTracks : []);
+    if (curQueue.length > 0) {
+      const foundLocalIdx = curQueue.findIndex(t =>
+        (nextId && cleanTrackId(t.id || t.uri) === nextId) ||
+        (nextTitle && (t.title || t.name || '').trim().toLowerCase() === nextTitle.toLowerCase())
+      );
+      if (foundLocalIdx >= 0) {
+        const nextRemaining = curQueue.slice(foundLocalIdx + 1);
+        state.liveQueueTracks = nextRemaining;
+        state.contextUpcomingTracks = nextRemaining;
+        if (state.nowPlayingMode === 'queue' && typeof renderQueuePanelUI === 'function') {
+          renderQueuePanelUI();
+        }
+      }
+    }
   }
   const rawAlbId = trackObj.albumId
     || (trackObj.album && typeof trackObj.album === 'object' && trackObj.album.id)
@@ -709,6 +752,9 @@ function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = '
         contextId: state.activeContextId || '',
         contextUri: state.activeContextUri || ''
       });
+      if (typeof savePlaybackContextSnapshot === 'function') {
+        savePlaybackContextSnapshot(nextId, state.playingTrackUri);
+      }
       if (trackChanged && typeof HomeFeed !== 'undefined' && typeof HomeFeed.onTrackChanged === 'function') {
         HomeFeed.onTrackChanged({
           id: nextId,
@@ -992,6 +1038,21 @@ async function pollSpotifyCurrentPlayback(opts = {}) {
     }
     if (typeof updateShuffleButtonUI === 'function') updateShuffleButtonUI();
     if (typeof updateRepeatButtonUI === 'function') updateRepeatButtonUI();
+    if (
+      pb.context &&
+      pb.context.uri &&
+      !state.isLocalContextQueue &&
+      !state.isAutoplayQueue
+    ) {
+      const pbCtxUri = String(pb.context.uri);
+      if (pbCtxUri.startsWith('spotify:playlist:') || pbCtxUri.startsWith('spotify:album:')) {
+        const pbCtxType = pbCtxUri.startsWith('spotify:album:') ? 'album' : 'playlist';
+        if (!state.activeContextUri || state.activeContextUri !== pbCtxUri) {
+          state.activeContextType = pbCtxType;
+          state.activeContextUri = pbCtxUri;
+        }
+      }
+    }
     const rawSec = (pb.progress_ms || 0) / 1000;
     reconcileIncomingPlaybackState(pb.item, rawSec, isPlaying, 'poll');
 
@@ -3066,6 +3127,37 @@ async function fetchAndRenderQueueForCurrentTrack(trackObj) {
   // If autoplay recommendations are currently being fetched in parallel, wait for playSingleTrackWithAutoplay to populate
   if (state.autoplayLoading) {
     return;
+  }
+
+  // Before falling back to EchoRadio discovery, restore active non-radio context (e.g. Liked Songs past #250, Artist, Playlist/Album)
+  if (!state.isAutoplayQueue && state.activeContextType && state.playingTrackId) {
+    let restoredFromCtx = false;
+    if (typeof loadPlaybackContextSnapshot === 'function') {
+      const snap = loadPlaybackContextSnapshot(state.playingTrackId, state.playingTrackUri || '');
+      if (snap && snap.contextType === state.activeContextType && Array.isArray(snap.upcoming) && snap.upcoming.length > 0) {
+        state.contextUpcomingTracks = snap.upcoming;
+        state.liveQueueTracks = snap.upcoming;
+        if (snap.isLocalContextQueue) state.isLocalContextQueue = true;
+        restoredFromCtx = true;
+      }
+    }
+    if (!restoredFromCtx && (state.activeContextType === 'liked' || state.activeContextType === 'artist') && typeof resolveSavedContextForResume === 'function') {
+      const ctxRestored = await resolveSavedContextForResume(state.playingTrackId, state.playingTrackUri || '');
+      if (reqActionSeq !== playbackActionSeq || reqTrackId !== state.playingTrackId) return;
+      if (ctxRestored && Array.isArray(state.liveQueueTracks) && state.liveQueueTracks.length > 0) {
+        restoredFromCtx = true;
+      }
+    }
+    if (restoredFromCtx && Array.isArray(state.liveQueueTracks) && state.liveQueueTracks.length > 0) {
+      state.discoveryTracks = [];
+      state.queueLoading = false;
+      if (state.nowPlayingMode === 'queue') {
+        renderQueuePanelUI();
+      }
+      prewarmUpcomingSlice(state.liveQueueTracks);
+      updateNowPlayingRightPanelMode();
+      return;
+    }
   }
 
   // Priority 2: Queue is empty -> Query Spotify-native EchoRadio for musical discovery

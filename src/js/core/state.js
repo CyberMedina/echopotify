@@ -403,6 +403,91 @@ function prewarmImageUrls(urls) {
 const HOME_CACHE_KEY = 'sp_home_cache_v9';
 const LEGACY_HOME_CACHE_KEY = 'sp_home_cache_v8';
 const LAST_TRACK_CACHE_KEY = 'sp_last_played_track';
+const LAST_CONTEXT_QUEUE_KEY = 'sp_last_context_queue';
+
+function compactTrackForQueueStorage(t) {
+  if (!t) return null;
+  const rawId = t.id || '';
+  const rawUri = t.uri || (rawId && !String(rawId).startsWith('spotify:') ? `spotify:track:${rawId}` : '');
+  const cleanId = (typeof cleanTrackId === 'function')
+    ? cleanTrackId(rawId || rawUri)
+    : String(rawId || rawUri).replace(/^spotify:track:/, '');
+  const title = (t.title || t.name || '').trim();
+  if (!cleanId && !rawUri) return null;
+  const artist = typeof t.artist === 'string'
+    ? t.artist
+    : (Array.isArray(t.artists) ? t.artists.map(a => a && a.name).filter(Boolean).join(', ') : '');
+  const album = (t.album && typeof t.album === 'object') ? (t.album.name || '') : (t.album || '');
+  return {
+    id: cleanId || rawId,
+    uri: rawUri || (cleanId ? `spotify:track:${cleanId}` : ''),
+    title: title || 'Track',
+    artist,
+    album,
+    thumb: t.thumb || t.cover || '',
+    cover: t.coverLarge || t.cover || t.thumb || '',
+    duration: Number.isFinite(t.duration) ? t.duration : (t.duration_ms ? Math.round(t.duration_ms / 1000) : 0)
+  };
+}
+
+function savePlaybackContextSnapshot(trackId, trackUri) {
+  try {
+    const cid = (typeof cleanTrackId === 'function')
+      ? cleanTrackId(trackId || trackUri || state.playingTrackId || state.playingTrackUri)
+      : String(trackId || trackUri || state.playingTrackId || '').replace(/^spotify:track:/, '');
+    const uri = trackUri || state.playingTrackUri || (cid ? `spotify:track:${cid}` : '');
+    if (!cid && !uri) return;
+
+    const rawUpcoming = (Array.isArray(state.liveQueueTracks) && state.liveQueueTracks.length > 0)
+      ? state.liveQueueTracks
+      : (Array.isArray(state.contextUpcomingTracks) ? state.contextUpcomingTracks : []);
+    const upcoming = rawUpcoming.slice(0, 80).map(compactTrackForQueueStorage).filter(Boolean);
+    const history = (Array.isArray(state.playbackHistory) ? state.playbackHistory.slice(-25) : [])
+      .map(compactTrackForQueueStorage)
+      .filter(Boolean);
+
+    safeStorage.setItem(LAST_CONTEXT_QUEUE_KEY, JSON.stringify({
+      trackId: cid,
+      trackUri: uri,
+      contextType: state.activeContextType || '',
+      contextId: state.activeContextId || '',
+      contextUri: state.activeContextUri || '',
+      contextName: state.activeContextName || '',
+      isLocalContextQueue: Boolean(state.isLocalContextQueue),
+      isAutoplayQueue: Boolean(state.isAutoplayQueue),
+      shuffle: Boolean(typeof spotifyAuth !== 'undefined' && spotifyAuth && spotifyAuth.shuffleState),
+      upcoming,
+      history,
+      savedAt: Date.now()
+    }));
+  } catch (e) { }
+}
+
+function loadPlaybackContextSnapshot(expectedTrackId = '', expectedTrackUri = '') {
+  try {
+    const raw = safeStorage.getItem(LAST_CONTEXT_QUEUE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (parsed.savedAt && (Date.now() - parsed.savedAt) > 7 * 24 * 60 * 60 * 1000) return null;
+    const expCid = (typeof cleanTrackId === 'function')
+      ? cleanTrackId(expectedTrackId || expectedTrackUri)
+      : String(expectedTrackId || expectedTrackUri || '').replace(/^spotify:track:/, '');
+    if (expCid || expectedTrackUri) {
+      const snapCid = (typeof cleanTrackId === 'function')
+        ? cleanTrackId(parsed.trackId || parsed.trackUri)
+        : String(parsed.trackId || parsed.trackUri || '').replace(/^spotify:track:/, '');
+      const matches = Boolean(
+        (expCid && snapCid && expCid === snapCid) ||
+        (expectedTrackUri && parsed.trackUri && expectedTrackUri === parsed.trackUri)
+      );
+      if (!matches) return null;
+    }
+    return parsed;
+  } catch (e) {
+    return null;
+  }
+}
 
 function saveLastPlayedTrack(trackData) {
   try {

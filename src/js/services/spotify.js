@@ -1637,6 +1637,11 @@ async function playSingleTrackWithAutoplay(seedTrack) {
   });
 
   state.singleTrackPlayback = false;
+  state.isLocalContextQueue = false;
+  state.activeContextType = '';
+  state.activeContextId = '';
+  state.activeContextUri = '';
+  state.activeContextName = '';
   state.isAutoplayQueue = true;
   state.autoplayLoading = true;
   state.autoplaySeedTrackId = cleanId || seedTrack.uri;
@@ -1685,6 +1690,9 @@ async function playSingleTrackWithAutoplay(seedTrack) {
     const upcoming = state.autoplaySessionTracks.slice(1);
     state.contextUpcomingTracks = upcoming;
     state.liveQueueTracks = upcoming;
+    if (typeof savePlaybackContextSnapshot === 'function') {
+      savePlaybackContextSnapshot(cleanId || seedTrack.uri, seedTrack.uri);
+    }
     if (typeof renderQueuePanelUI === 'function') renderQueuePanelUI();
     if (typeof updateNowPlayingRightPanelMode === 'function') updateNowPlayingRightPanelMode();
 
