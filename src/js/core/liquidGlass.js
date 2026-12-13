@@ -1310,6 +1310,411 @@ const LiquidGlass = (() => {
     return { init, syncToScreen };
   })();
 
+  /* ==========================================================================
+     REUSABLE iOS 26 SLIDING LIQUID PILL (Segmented Controls)
+     - Applies the same zero-layout-thrashing spring physics & crystal press
+       swell to #librarySegmented, #themeSegmented, and #lgStyleSegmented.
+     - Zero active rAF at rest, listeners attached on-demand only while dragging.
+     ========================================================================== */
+  const slidingPillInstances = [];
+
+  function attachSlidingPill(containerEl, opts = {}) {
+    if (!containerEl || containerEl._lgSlidingPillAttached) return null;
+    const itemSelector = opts.itemSelector || 'button';
+    const items = Array.from(containerEl.querySelectorAll(itemSelector));
+    if (!items.length) return null;
+
+    containerEl._lgSlidingPillAttached = true;
+    containerEl.classList.add('lg-has-sliding-pill');
+
+    let pillEl = containerEl.querySelector(':scope > .lg-seg-pill');
+    if (!pillEl) {
+      pillEl = document.createElement('div');
+      pillEl.className = 'lg-seg-pill';
+      pillEl.setAttribute('aria-hidden', 'true');
+      containerEl.insertBefore(pillEl, containerEl.firstChild);
+    }
+
+    let metrics = [];
+    let refW = 0;
+    let refH = 0;
+    let refY = 0;
+    let minX = 0;
+    let maxX = 0;
+    let cachedLeft = 0;
+    let cachedScaleX = 1;
+
+    let curX = 0;
+    let curW = 0;
+    let targetX = 0;
+    let targetW = 0;
+    let velX = 0;
+    let curLift = 0;
+    let targetLift = 0;
+    let velLift = 0;
+    let rafId = null;
+    let lastTime = 0;
+
+    let isDown = false;
+    let isDrag = false;
+    let activePid = null;
+    let startClientX = 0;
+    let hoveredIdx = -1;
+    let suppressClickUntil = 0;
+    let winBound = false;
+
+    function getActiveIndex() {
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].classList.contains('active')) return i;
+      }
+      return 0;
+    }
+
+    function measure() {
+      const ch = containerEl.clientHeight || 0;
+      const next = [];
+      for (let i = 0; i < items.length; i++) {
+        const el = items[i];
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        if (w <= 0 || h <= 0) return false;
+        const x = el.offsetLeft;
+        const y = Math.max(0, (ch - h) * 0.5);
+        next.push({ el, x, y, w, h, cx: x + w * 0.5 });
+      }
+      metrics = next;
+      minX = next[0].x;
+      maxX = next[next.length - 1].x;
+      refW = next[0].w;
+      refH = next[0].h;
+      refY = next[0].y;
+      pillEl.style.width = `${refW.toFixed(1)}px`;
+      pillEl.style.height = `${refH.toFixed(1)}px`;
+
+      const rect = containerEl.getBoundingClientRect();
+      if (rect && rect.width > 0) {
+        cachedLeft = rect.left;
+        cachedScaleX = containerEl.offsetWidth / rect.width;
+      }
+      return true;
+    }
+
+    function applyTf(sx, sy) {
+      if (refW <= 0) return;
+      const wr = curW > 0 ? (curW / refW) : 1;
+      pillEl.style.transform = `translate3d(${curX.toFixed(2)}px, ${refY.toFixed(2)}px, 0) scale(${(sx * wr).toFixed(4)}, ${sy.toFixed(4)})`;
+    }
+
+    function step(now) {
+      rafId = null;
+      if (refW <= 0) return;
+      const dt = Math.min(0.032, Math.max(0.004, (now - lastTime) / 1000));
+      lastTime = now;
+
+      const k = isDrag ? 580 : 360;
+      const c = isDrag ? 36 : 27;
+      const dx = targetX - curX;
+      velX += (dx * k - velX * c) * dt;
+      curX += velX * dt;
+      curW += (targetW - curW) * Math.min(1, dt * 24);
+
+      if (!isDown && !isDrag && Math.abs(dx) < 10) {
+        targetLift = 0;
+      }
+      velLift += ((targetLift - curLift) * 380 - velLift * 28) * dt;
+      curLift = Math.max(0, curLift + velLift * dt);
+
+      const stretch = Math.min(0.14, Math.abs(velX) / 1500);
+      const sx = (1 + curLift * 0.045) * (1 + stretch);
+      const sy = (1 + curLift * 0.095) / (1 + stretch * 0.45);
+
+      const settled =
+        !isDown &&
+        !isDrag &&
+        targetLift <= 0.001 &&
+        Math.abs(dx) < 0.35 &&
+        Math.abs(velX) < 2 &&
+        curLift < 0.015;
+
+      if (settled) {
+        curX = targetX;
+        curW = targetW;
+        velX = 0;
+        curLift = 0;
+        velLift = 0;
+        applyTf(1, 1);
+        pillEl.classList.remove('is-active-crystal');
+        return;
+      }
+
+      applyTf(sx, sy);
+      rafId = requestAnimationFrame(step);
+    }
+
+    function ensureLoop() {
+      if (rafId !== null) return;
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(step);
+    }
+
+    function sync(animate = false) {
+      if (!metrics.length || !animate) {
+        if (!measure()) return;
+      }
+      const idx = getActiveIndex();
+      const m = metrics[idx];
+      if (!m) return;
+
+      const hasMove = curW > 0 && Math.abs(m.x - curX) > 1;
+      targetX = m.x;
+      targetW = m.w;
+
+      if (!animate || !hasMove) {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        curX = m.x;
+        curW = m.w;
+        velX = 0;
+        curLift = 0;
+        targetLift = 0;
+        velLift = 0;
+        applyTf(1, 1);
+        pillEl.classList.add('is-ready');
+        pillEl.classList.remove('is-active-crystal');
+        return;
+      }
+
+      pillEl.classList.add('is-ready', 'is-active-crystal');
+      targetLift = 1;
+      ensureLoop();
+    }
+
+    function findClosest(centerX) {
+      let best = 0;
+      let bestD = Infinity;
+      for (let i = 0; i < metrics.length; i++) {
+        const d = Math.abs(centerX - metrics[i].cx);
+        if (d < bestD) {
+          bestD = d;
+          best = i;
+        }
+      }
+      return best;
+    }
+
+    function detachWin() {
+      if (!winBound) return;
+      winBound = false;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+    }
+
+    function onMove(e) {
+      if (!isDown || e.pointerId !== activePid) return;
+      if (!isDrag && Math.abs(e.clientX - startClientX) > 5) {
+        isDrag = true;
+        targetLift = 1;
+        pillEl.classList.add('is-active-crystal');
+      }
+      if (!isDrag) return;
+      const lx = (e.clientX - cachedLeft) * cachedScaleX;
+      let desired = lx - curW * 0.5;
+      if (desired < minX) desired = minX + Math.atan((desired - minX) / 40) * 3;
+      else if (desired > maxX) desired = maxX + Math.atan((desired - maxX) / 40) * 3;
+      targetX = desired;
+      const idx = findClosest(desired + curW * 0.5);
+      if (idx !== hoveredIdx && metrics[idx]) {
+        hoveredIdx = idx;
+        targetW = metrics[idx].w;
+        if (window.Haptics && typeof window.Haptics.tick === 'function') window.Haptics.tick();
+      }
+      ensureLoop();
+    }
+
+    function endPtr(e, canceled) {
+      if (!isDown || (activePid !== null && e && e.pointerId !== activePid)) return;
+      detachWin();
+      const wasDrag = isDrag;
+      isDown = false;
+      isDrag = false;
+      activePid = null;
+      if (wasDrag) {
+        suppressClickUntil = performance.now() + 180;
+        const idx = canceled ? getActiveIndex() : findClosest(curX + curW * 0.5);
+        if (!canceled && items[idx] && idx !== getActiveIndex()) {
+          items[idx].click();
+        } else {
+          sync(true);
+        }
+      } else {
+        targetLift = 0;
+        if (curLift > 0.01) ensureLoop();
+      }
+    }
+
+    function onUp(e) { endPtr(e, false); }
+    function onCancel(e) { endPtr(e, true); }
+
+    containerEl.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (!measure()) return;
+      const activeIdx = getActiveIndex();
+      if (curW <= 0 && metrics[activeIdx]) {
+        curX = metrics[activeIdx].x;
+        curW = metrics[activeIdx].w;
+        targetX = curX;
+        targetW = curW;
+      }
+      isDown = true;
+      isDrag = false;
+      activePid = e.pointerId;
+      startClientX = e.clientX;
+      hoveredIdx = activeIdx;
+      const pressedBtn = e.target && e.target.closest ? e.target.closest(itemSelector) : null;
+      if (!pressedBtn || pressedBtn === items[activeIdx]) {
+        targetLift = 1;
+        pillEl.classList.add('is-active-crystal');
+        ensureLoop();
+      }
+      if (!winBound) {
+        winBound = true;
+        window.addEventListener('pointermove', onMove, { passive: true });
+        window.addEventListener('pointerup', onUp, { passive: true });
+        window.addEventListener('pointercancel', onCancel, { passive: true });
+      }
+    }, { passive: true });
+
+    containerEl.addEventListener('click', (e) => {
+      if (performance.now() < suppressClickUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      // After button handler toggles .active, glide smoothly to the new active segment
+      requestAnimationFrame(() => sync(true));
+    }, false);
+
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(() => {
+        if (!isDrag) sync(false);
+      });
+      ro.observe(containerEl);
+    }
+
+    const api = { el: containerEl, sync };
+    slidingPillInstances.push(api);
+    requestAnimationFrame(() => sync(false));
+    return api;
+  }
+
+  function syncSlidingPills(rootEl) {
+    for (let i = 0; i < slidingPillInstances.length; i++) {
+      const inst = slidingPillInstances[i];
+      if (!rootEl || (inst.el && rootEl.contains(inst.el))) {
+        inst.sync(false);
+      }
+    }
+  }
+
+  /* ==========================================================================
+     iOS 26 LIQUID GLASS TOGGLE SWITCHES (.apple-switch)
+     - Delegated zero-overhead pointer handler: pressing swells the elongated
+       pill thumb into a crystal lens; dragging across 50% toggles natively.
+     ========================================================================== */
+  let switchesInitialized = false;
+  function initLiquidSwitches() {
+    if (switchesInitialized || typeof document === 'undefined') return;
+    switchesInitialized = true;
+
+    let activeSw = null;
+    let activePid = null;
+    let startX = 0;
+    let didDrag = false;
+    let wasOn = false;
+    let dragSideOn = false;
+
+    function cleanup() {
+      window.removeEventListener('pointermove', onSwMove);
+      window.removeEventListener('pointerup', onSwUp);
+      window.removeEventListener('pointercancel', onSwCancel);
+      if (activeSw) {
+        activeSw.classList.remove('is-pressing', 'is-dragging-on', 'is-dragging-off');
+      }
+      activeSw = null;
+      activePid = null;
+      didDrag = false;
+    }
+
+    function onSwMove(e) {
+      if (!activeSw || e.pointerId !== activePid) return;
+      const dx = e.clientX - startX;
+      if (!didDrag && Math.abs(dx) > 6) {
+        didDrag = true;
+      }
+      if (!didDrag) return;
+      const nextOn = wasOn ? (dx > -12) : (dx > 12);
+      if (nextOn !== dragSideOn) {
+        dragSideOn = nextOn;
+        activeSw.classList.toggle('is-dragging-on', nextOn);
+        activeSw.classList.toggle('is-dragging-off', !nextOn);
+        if (window.Haptics && typeof window.Haptics.tick === 'function') window.Haptics.tick();
+      }
+    }
+
+    function onSwUp(e) {
+      if (!activeSw || (activePid !== null && e.pointerId !== activePid)) return;
+      const sw = activeSw;
+      const dragged = didDrag;
+      const wantOn = dragSideOn;
+      const origOn = wasOn;
+      cleanup();
+      if (dragged) {
+        sw._lgSuppressClickUntil = performance.now() + 180;
+        if (wantOn !== origOn) {
+          sw.click();
+        }
+      }
+    }
+
+    function onSwCancel() {
+      cleanup();
+    }
+
+    document.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const sw = e.target && e.target.closest ? e.target.closest('.apple-switch') : null;
+      if (!sw || sw.disabled || sw.classList.contains('is-disabled')) return;
+      activeSw = sw;
+      activePid = e.pointerId;
+      startX = e.clientX;
+      didDrag = false;
+      wasOn = sw.classList.contains('active');
+      dragSideOn = wasOn;
+      sw.classList.add('is-pressing');
+      window.addEventListener('pointermove', onSwMove, { passive: true });
+      window.addEventListener('pointerup', onSwUp, { passive: true });
+      window.addEventListener('pointercancel', onSwCancel, { passive: true });
+    }, { passive: true });
+
+    document.addEventListener('click', (e) => {
+      const sw = e.target && e.target.closest ? e.target.closest('.apple-switch') : null;
+      if (sw && sw._lgSuppressClickUntil && performance.now() < sw._lgSuppressClickUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
+  }
+
+  function initBuiltInSlidingPills() {
+    ['librarySegmented', 'themeSegmented', 'lgStyleSegmented'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) attachSlidingPill(el);
+    });
+  }
+
   function init() {
     let savedMode = 'auto';
     let savedStyle = 'balanced';
@@ -1345,6 +1750,8 @@ const LiquidGlass = (() => {
 
     applyMode(resolveMode(savedMode));
     DockDroplet.init();
+    initBuiltInSlidingPills();
+    initLiquidSwitches();
   }
 
   function scheduleInit() {
@@ -1379,7 +1786,9 @@ const LiquidGlass = (() => {
         applyMode(resolveMode('auto'));
       }
     },
-    syncDockDroplet: (screenName, opts) => DockDroplet.syncToScreen(screenName, opts)
+    syncDockDroplet: (screenName, opts) => DockDroplet.syncToScreen(screenName, opts),
+    attachSlidingPill,
+    syncSlidingPills
   };
 })();
 

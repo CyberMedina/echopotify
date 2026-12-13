@@ -1189,8 +1189,7 @@ syncLitePerfUI();
         alreadyAutoReloaded = sessionStorage.getItem('sp_auto_reloaded_build') === remoteBuild;
       } catch (e) { }
 
-      const settingsModal = document.getElementById('spotifyModal');
-      const isSettingsOpen = Boolean(settingsModal && settingsModal.classList.contains('open'));
+      const isSettingsOpen = Boolean(typeof state !== 'undefined' && state.activeScreen === 'settings');
 
       if (allowAutoReload && !state.isPlaying && !isSettingsOpen && !alreadyAutoReloaded) {
         try {

@@ -3301,34 +3301,59 @@ if (clearRecentBtnEl) {
   });
 }
 
-// Profile Modal Controls
+// Dedicated Account & Settings Screen Controls (#view-settings)
+function openSettingsScreen() {
+  if (typeof syncFullscreenSwitchUI === 'function') syncFullscreenSwitchUI();
+  if (typeof syncLyricsModeUI === 'function') syncLyricsModeUI();
+  if (typeof syncLiquidGlassSettingsUI === 'function') syncLiquidGlassSettingsUI();
+  const devLabel = document.getElementById('settingsActiveDeviceName');
+  if (devLabel) {
+    devLabel.textContent = (spotifyAuth && spotifyAuth.activeDeviceName) || 'Este dispositivo';
+  }
+  if (typeof switchScreen === 'function') {
+    switchScreen('settings');
+  }
+  if (window.AppUpdater && typeof window.AppUpdater.checkNow === 'function') {
+    window.AppUpdater.checkNow({ force: true, allowAutoReload: false });
+  }
+}
+
 document.querySelectorAll('.profile-btn').forEach(btn => {
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
-    if (typeof pushNativeBackStep === 'function') pushNativeBackStep('settings');
-    syncFullscreenSwitchUI();
-    if (typeof syncLyricsModeUI === 'function') syncLyricsModeUI();
-    if (typeof syncLiquidGlassSettingsUI === 'function') syncLiquidGlassSettingsUI();
-    spotifyModal.classList.add('open');
-    if (window.AppUpdater && typeof window.AppUpdater.checkNow === 'function') {
-      window.AppUpdater.checkNow({ force: true, allowAutoReload: false });
-    }
+    openSettingsScreen();
   });
 });
 
-const closeSpotifyModalBtn = document.getElementById('closeSpotifyModalBtn');
-if (closeSpotifyModalBtn) {
-  closeSpotifyModalBtn.addEventListener('click', () => {
-    spotifyModal.classList.remove('open');
+const settingsBackBtn = document.getElementById('settingsBackBtn');
+if (settingsBackBtn) {
+  settingsBackBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (typeof goBack === 'function') goBack();
   });
 }
-if (spotifyModal) {
-  spotifyModal.addEventListener('click', (e) => {
-    if (e.target === spotifyModal) {
-      spotifyModal.classList.remove('open');
+
+const settingsAudioOutputRow = document.getElementById('settingsAudioOutputRow');
+if (settingsAudioOutputRow) {
+  settingsAudioOutputRow.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (typeof openDevicesModal === 'function') openDevicesModal();
+  });
+}
+
+(function bindSettingsStickyHeader() {
+  const sec = document.getElementById('view-settings');
+  const bar = document.getElementById('settingsStickyBar');
+  if (!sec || !bar) return;
+  let lastScrolled = false;
+  sec.addEventListener('scroll', () => {
+    const isScrolled = sec.scrollTop > 28;
+    if (isScrolled !== lastScrolled) {
+      lastScrolled = isScrolled;
+      bar.classList.toggle('is-scrolled', isScrolled);
     }
-  });
-}
+  }, { passive: true });
+})();
 
 // Devices Modal Controls (Spotify Connect - Solo debajo del reproductor)
 const npDevRow = document.getElementById('npDeviceIndicatorRow');
@@ -3595,12 +3620,14 @@ function syncLiquidGlassSettingsUI() {
     });
   }
 
-  // Re-measure thumb travel when Settings opens or viewport resizes
+  // Re-measure thumb travel & sliding pills when Settings is active and viewport resizes
   window.addEventListener('resize', () => {
     lgCachedSliderTravel = 0;
-    const modal = document.getElementById('spotifyModal');
-    if (modal && modal.classList.contains('open')) {
+    if (typeof state !== 'undefined' && state.activeScreen === 'settings') {
       syncLiquidGlassSettingsUI();
+      if (typeof LiquidGlass !== 'undefined' && typeof LiquidGlass.syncSlidingPills === 'function') {
+        LiquidGlass.syncSlidingPills(document.getElementById('view-settings'));
+      }
     }
   }, { passive: true });
 
@@ -3634,14 +3661,56 @@ if (transferPlaybackBtn) {
   });
 }
 
-// Apple Music Now Playing "More Options" (•••) Action Sheet
+// Apple Music iOS 26 Floating Liquid Glass Context Popover (••• in Now Playing)
 (function initNowPlayingMoreSheet() {
   const moreBtn = document.getElementById('npSwitchDemoTrackBtn');
   const sheet = document.getElementById('npMoreSheet');
-  if (!moreBtn || !sheet) return;
+  const card = document.getElementById('npMorePopoverCard');
+  if (!moreBtn || !sheet || !card) return;
 
   function closeMoreSheet() {
     sheet.classList.remove('open');
+    moreBtn.classList.remove('is-popover-open');
+  }
+
+  function positionPopoverNearTrigger() {
+    const isMobile = document.body.classList.contains('layout-mobile');
+    const vpEl = document.getElementById('echoViewport');
+    const vpRect = vpEl ? vpEl.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+    const scale = isMobile ? 1 : (window._echoViewportScale || (vpEl && vpEl.offsetWidth ? vpRect.width / vpEl.offsetWidth : 1) || 1);
+    const containerW = isMobile ? window.innerWidth : (vpEl ? vpEl.offsetWidth : 1024);
+    const containerH = isMobile ? window.innerHeight : (vpEl ? vpEl.offsetHeight : 640);
+
+    const btnRect = moreBtn.getBoundingClientRect();
+    const btnRight = (btnRect.right - vpRect.left) / scale;
+    const btnTop = (btnRect.top - vpRect.top) / scale;
+    const btnBottom = (btnRect.bottom - vpRect.top) / scale;
+
+    const popW = card.offsetWidth || 272;
+    const popH = card.offsetHeight || 340;
+    const margin = 12;
+
+    // Align right edge of popover with trigger button, clamped neatly inside viewport
+    let left = Math.max(margin, Math.min(containerW - popW - margin, btnRight - popW));
+
+    // Prefer opening above the ••• button when it sits in the lower half (like Apple Music mobile/Now Playing)
+    const spaceBelow = containerH - btnBottom - margin;
+    const spaceAbove = btnTop - margin;
+    let top;
+    let originY;
+
+    if (spaceBelow >= popH + 8 || spaceBelow >= spaceAbove) {
+      top = Math.min(containerH - popH - margin, btnBottom + 10);
+      originY = 'top';
+    } else {
+      top = Math.max(margin, btnTop - popH - 10);
+      originY = 'bottom';
+    }
+
+    const originX = Math.max(24, Math.min(popW - 20, (btnRight - 18) - left));
+    card.style.left = `${left.toFixed(1)}px`;
+    card.style.top = `${top.toFixed(1)}px`;
+    card.style.transformOrigin = `${originX.toFixed(1)}px ${originY}`;
   }
 
   function openMoreSheet() {
@@ -3663,6 +3732,8 @@ if (transferPlaybackBtn) {
       likeIcon.setAttribute('stroke', isLiked ? '#1ed760' : 'currentColor');
     }
 
+    positionPopoverNearTrigger();
+    moreBtn.classList.add('is-popover-open');
     sheet.classList.add('open');
   }
 
@@ -3761,16 +3832,22 @@ if (transferPlaybackBtn) {
       if (favBtn) favBtn.click();
     } else if (action === 'lyrics') {
       closeMoreSheet();
-      const lyricsBtn = document.getElementById('npLyricsBtn');
+      const lyricsBtn = document.getElementById('npToggleLyricsBtn') || document.getElementById('npLyricsBtn');
       if (lyricsBtn) lyricsBtn.click();
     } else if (action === 'queue') {
       closeMoreSheet();
-      const queueBtn = document.getElementById('npQueueBtn');
+      const queueBtn = document.getElementById('npToggleQueueBtn') || document.getElementById('npQueueBtn');
       if (queueBtn) queueBtn.click();
     } else if (action === 'devices') {
       closeMoreSheet();
       const devBtn = document.getElementById('npDeviceIndicatorRow');
       if (devBtn) devBtn.click();
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && sheet.classList.contains('open')) {
+      closeMoreSheet();
     }
   });
 })();

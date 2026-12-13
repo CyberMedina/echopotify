@@ -25,7 +25,12 @@ if (typeof window !== 'undefined' && window.history && typeof window.history.rep
 }
 
 function handleAppBackAction() {
-  // 1. Close open modals/sheets first (Editorial / Devices / Settings)
+  // 1. Close open popovers/sheets first (More Popover / Editorial / Devices)
+  const npMoreSheet = document.getElementById('npMoreSheet');
+  if (npMoreSheet && npMoreSheet.classList.contains('open')) {
+    npMoreSheet.classList.remove('open');
+    return true;
+  }
   const editorialSheet = document.getElementById('albumEditorialSheet');
   if (editorialSheet && editorialSheet.classList.contains('open')) {
     editorialSheet.classList.remove('open');
@@ -35,17 +40,13 @@ function handleAppBackAction() {
     devicesModal.classList.remove('open');
     return true;
   }
-  if (typeof spotifyModal !== 'undefined' && spotifyModal && spotifyModal.classList.contains('open')) {
-    spotifyModal.classList.remove('open');
-    return true;
-  }
   // 2. Minimize Now Playing overlay
   if (state.isNowPlayingOpen) {
     closeNowPlaying();
     return true;
   }
-  // 3. Navigate back from Album / Artist detail
-  if (state.activeScreen === 'album' || state.activeScreen === 'artist') {
+  // 3. Navigate back from Album / Artist / Settings screen
+  if (state.activeScreen === 'album' || state.activeScreen === 'artist' || state.activeScreen === 'settings') {
     goBack();
     return true;
   }
@@ -135,10 +136,30 @@ function switchScreen(screenName, opts = {}) {
   const miniEl = document.getElementById('miniPlayer');
   if (screenName === 'login') {
     document.body.classList.add('login-view-active');
+    document.body.classList.remove('settings-view-active');
     if (miniEl) miniEl.style.display = 'none';
-  } else {
+  } else if (screenName === 'settings') {
     document.body.classList.remove('login-view-active');
+    document.body.classList.add('settings-view-active');
+    if (miniEl) miniEl.style.display = 'none';
+    const settingsSec = document.getElementById('view-settings');
+    if (settingsSec) {
+      settingsSec.scrollTop = 0;
+      const bar = document.getElementById('settingsStickyBar');
+      if (bar) bar.classList.remove('is-scrolled');
+    }
+    requestAnimationFrame(() => {
+      if (typeof syncLiquidGlassSettingsUI === 'function') syncLiquidGlassSettingsUI();
+      if (typeof LiquidGlass !== 'undefined' && typeof LiquidGlass.syncSlidingPills === 'function') {
+        LiquidGlass.syncSlidingPills(document.getElementById('view-settings'));
+      }
+    });
+  } else {
+    document.body.classList.remove('login-view-active', 'settings-view-active');
     if (miniEl && state.playingTrackId) miniEl.style.display = 'flex';
+    if (screenName === 'library' && typeof LiquidGlass !== 'undefined' && typeof LiquidGlass.syncSlidingPills === 'function') {
+      requestAnimationFrame(() => LiquidGlass.syncSlidingPills(document.getElementById('view-library')));
+    }
   }
 
   if (screenName === 'album') {

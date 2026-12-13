@@ -2430,10 +2430,10 @@ function updatePlayPauseIcons() {
     NativeMediaSession.syncPlaybackState();
   }
   const pauseMarkup = `
-    <rect x="5" y="3" width="5.2" height="18" rx="1.4"></rect>
-    <rect x="13.8" y="3" width="5.2" height="18" rx="1.4"></rect>
+    <rect x="5.2" y="3.2" width="5.2" height="17.6" rx="1.8"></rect>
+    <rect x="13.6" y="3.2" width="5.2" height="17.6" rx="1.8"></rect>
   `;
-  const playMarkup = `<polygon points="6 3.5 20 12 6 20.5 6 3.5"></polygon>`;
+  const playMarkup = `<path d="M6.8 4.86c0-1.18 1.27-1.92 2.3-1.34l11.2 6.46c1.02.59 1.02 2.09 0 2.68L9.1 19.12c-1.03.58-2.3-.16-2.3-1.34V4.86z"></path>`;
   npPlayPauseSvg.innerHTML = state.isPlaying ? pauseMarkup : playMarkup;
   document.getElementById('miniPauseIcon').innerHTML = state.isPlaying ? pauseMarkup : playMarkup;
 }
@@ -3383,6 +3383,10 @@ function updateActiveDeviceBadgeUI(device) {
 
   if (cachedDeviceOverlineEl) {
     cachedDeviceOverlineEl.textContent = 'REPRODUCIENDO EN';
+  }
+  const settingsDevName = document.getElementById('settingsActiveDeviceName');
+  if (settingsDevName) {
+    settingsDevName.textContent = name;
   }
   if (cachedDeviceNameEl) {
     cachedDeviceNameEl.textContent = name;

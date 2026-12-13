@@ -6,7 +6,7 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-build" content="2026.12.12-129" />
+  <meta name="app-build" content="2026.12.12-130" />
   <meta name="theme-color" content="#121212" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -69,11 +69,11 @@
   <link rel="stylesheet" href="src/css/base.css?v=7.6" />
   <link rel="stylesheet" href="src/css/views.css?v=10.11" />
   <link rel="stylesheet" href="src/css/now-playing.css?v=12.8" />
-  <link rel="stylesheet" href="src/css/theme-modals.css?v=10.1" />
+  <link rel="stylesheet" href="src/css/theme-modals.css?v=10.2" />
   <link rel="stylesheet" href="src/css/mobile-base.css?v=2.4" />
   <link rel="stylesheet" href="src/css/mobile-views.css?v=4.1" />
   <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=4.5" />
-  <link rel="stylesheet" href="src/css/liquid-glass.css?v=2.9" />
+  <link rel="stylesheet" href="src/css/liquid-glass.css?v=3.0" />
   <script>
     // Load Alexa HTML SDK & Spotify Web Playback SDK only outside native AndroidBridge (Echo Show 1st Gen uses native librespot)
     (function () {
@@ -154,6 +154,116 @@
        1024 x 640 LOGICAL CANVAS (1.25x @ 200 DPI FOR ECHO SHOW 8 3RD GEN)
        ==================================================================== -->
   <div class="echo-viewport" id="echoViewport">
+
+    <!-- Unified Apple SF Symbols-style Inline SVG Sprite (0 KB network, consistent rounded optical geometry) -->
+    <svg id="sfIconSprite" aria-hidden="true" focusable="false"
+      style="position:fixed;width:0;height:0;overflow:hidden;pointer-events:none;">
+      <defs>
+        <symbol id="sf-house-fill" viewBox="0 0 24 24">
+          <path fill="currentColor"
+            d="M11.12 3.16a1.4 1.4 0 0 1 1.76 0l7.35 5.92c.49.4.77.99.77 1.62v8.1a2.2 2.2 0 0 1-2.2 2.2h-3.6a1.1 1.1 0 0 1-1.1-1.1v-4.7a1.5 1.5 0 0 0-1.5-1.5h-1.2a1.5 1.5 0 0 0-1.5 1.5v4.7a1.1 1.1 0 0 1-1.1 1.1H5.2A2.2 2.2 0 0 1 3 18.8v-8.1c0-.63.28-1.22.77-1.62l7.35-5.92z" />
+        </symbol>
+        <symbol id="sf-library-fill" viewBox="0 0 24 24">
+          <rect x="6.5" y="2.8" width="11" height="1.9" rx="0.95" fill="currentColor" opacity="0.72" />
+          <rect x="4.5" y="5.8" width="15" height="2" rx="1" fill="currentColor" opacity="0.88" />
+          <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"
+            d="M5.6 9h12.8A2.6 2.6 0 0 1 21 11.6v7A2.6 2.6 0 0 1 18.4 21.2H5.6A2.6 2.6 0 0 1 3 18.6v-7A2.6 2.6 0 0 1 5.6 9zm8.4 3.05a.7.7 0 0 0-.86-.68l-2.6.62a.7.7 0 0 0-.54.68v3.52a1.65 1.65 0 1 0 1.25 1.6v-3.5l1.95-.46v2.1a1.65 1.65 0 1 0 1.25 1.6v-5.48h-.45z" />
+        </symbol>
+        <symbol id="sf-search" viewBox="0 0 24 24">
+          <circle cx="10.8" cy="10.8" r="6.8" fill="none" stroke="currentColor" stroke-width="2.35"
+            stroke-linecap="round" />
+          <path d="M16 16l4.2 4.2" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
+        </symbol>
+        <symbol id="sf-backward-fill" viewBox="0 0 24 24">
+          <path fill="currentColor"
+            d="M11.6 17.55c0 .9-.98 1.45-1.74.98L2.7 13.08a1.26 1.26 0 0 1 0-2.16l7.16-5.45c.76-.47 1.74.08 1.74.98v11.1zm10.2 0c0 .9-.98 1.45-1.74.98l-7.16-5.45a1.26 1.26 0 0 1 0-2.16l7.16-5.45c.76-.47 1.74.08 1.74.98v11.1z" />
+        </symbol>
+        <symbol id="sf-forward-fill" viewBox="0 0 24 24">
+          <path fill="currentColor"
+            d="M2.2 6.45c0-.9.98-1.45 1.74-.98l7.16 5.45a1.26 1.26 0 0 1 0 2.16l-7.16 5.45c-.76.47-1.74-.08-1.74-.98V6.45zm10.2 0c0-.9.98-1.45 1.74-.98l7.16 5.45a1.26 1.26 0 0 1 0 2.16l-7.16 5.45c-.76.47-1.74-.08-1.74-.98V6.45z" />
+        </symbol>
+        <symbol id="sf-quote-bubble" viewBox="0 0 24 24">
+          <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"
+            d="M6.4 3.2h11.2A3.6 3.6 0 0 1 21.2 6.8v7.6a3.6 3.6 0 0 1-3.6 3.6h-7.2l-3.7 2.85c-.62.48-1.5.04-1.5-.74V17.7A3.6 3.6 0 0 1 2.8 14.4V6.8a3.6 3.6 0 0 1 3.6-3.6zm3.2 4.9c-1.35 0-2.25 1.02-2.25 2.4 0 1.22.78 2.02 1.72 2.08-.12.66-.56 1.24-1.32 1.62a.65.65 0 0 0 .56 1.18c1.66-.78 2.58-2.22 2.58-4.24 0-1.92-.92-3.04-2.29-3.04zm5.8 0c-1.35 0-2.25 1.02-2.25 2.4 0 1.22.78 2.02 1.72 2.08-.12.66-.56 1.24-1.32 1.62a.65.65 0 0 0 .56 1.18c1.66-.78 2.58-2.22 2.58-4.24 0-1.92-.92-3.04-2.29-3.04z" />
+        </symbol>
+        <symbol id="sf-list-bullet" viewBox="0 0 24 24">
+          <circle cx="4.2" cy="6.5" r="1.45" fill="currentColor" />
+          <circle cx="4.2" cy="12" r="1.45" fill="currentColor" />
+          <circle cx="4.2" cy="17.5" r="1.45" fill="currentColor" />
+          <path d="M8.5 6.5h11.5M8.5 12h11.5M8.5 17.5h11.5" fill="none" stroke="currentColor" stroke-width="2.25"
+            stroke-linecap="round" />
+        </symbol>
+        <symbol id="sf-theme-auto" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="2" />
+          <path d="M12 3.4a8.6 8.6 0 0 1 0 17.2V3.4z" fill="currentColor" />
+        </symbol>
+        <symbol id="sf-sun-fill" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="4.6" fill="currentColor" />
+          <path d="M12 2.4v2.1M12 19.5v2.1M4.9 4.9l1.5 1.5M17.6 17.6l1.5 1.5M2.4 12h2.1M19.5 12h2.1M4.9 19.1l1.5-1.5M17.6 6.4l1.5-1.5"
+            fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+        </symbol>
+        <symbol id="sf-moon-fill" viewBox="0 0 24 24">
+          <path fill="currentColor"
+            d="M20.35 14.92A8.6 8.6 0 0 1 9.08 3.65a.75.75 0 0 0-.96-.94A9.2 9.2 0 1 0 21.29 15.88a.75.75 0 0 0-.94-.96z" />
+        </symbol>
+        <symbol id="sf-disc" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="8.8" fill="none" stroke="currentColor" stroke-width="2" />
+          <circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="2" />
+        </symbol>
+        <symbol id="sf-artist" viewBox="0 0 24 24">
+          <circle cx="12" cy="8.2" r="3.6" fill="none" stroke="currentColor" stroke-width="2" />
+          <path d="M5.2 19.5c.8-3.4 3.4-5.2 6.8-5.2s6 1.8 6.8 5.2" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" />
+        </symbol>
+        <symbol id="sf-airplay" viewBox="0 0 24 24">
+          <path d="M5.5 16.5H4.2A2.2 2.2 0 0 1 2 14.3V6.2A2.2 2.2 0 0 1 4.2 4h15.6A2.2 2.2 0 0 1 22 6.2v8.1a2.2 2.2 0 0 1-2.2 2.2h-1.3"
+            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M12 14.2l4.8 5.6a.65.65 0 0 1-.5 1.07H7.7a.65.65 0 0 1-.5-1.07l4.8-5.6z" fill="currentColor" />
+        </symbol>
+        <symbol id="sf-chevron-left" viewBox="0 0 24 24">
+          <path d="M15.2 5.4L8.6 12l6.6 6.6" fill="none" stroke="currentColor" stroke-width="2.4"
+            stroke-linecap="round" stroke-linejoin="round" />
+        </symbol>
+        <symbol id="sf-chevron-right" viewBox="0 0 24 24">
+          <path d="M9.2 6.2L15 12l-5.8 5.8" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round" />
+        </symbol>
+        <symbol id="sf-fullscreen" viewBox="0 0 24 24">
+          <path d="M8 4H5.5A1.5 1.5 0 0 0 4 5.5V8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M16 20h2.5a1.5 1.5 0 0 0 1.5-1.5V16"
+            fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" />
+        </symbol>
+        <symbol id="sf-sparkles" viewBox="0 0 24 24">
+          <path fill="currentColor"
+            d="M11.2 3.2c.3-.8 1.3-.8 1.6 0l1.4 3.8a3 3 0 0 0 1.8 1.8l3.8 1.4c.8.3.8 1.3 0 1.6l-3.8 1.4a3 3 0 0 0-1.8 1.8l-1.4 3.8c-.3.8-1.3.8-1.6 0l-1.4-3.8A3 3 0 0 0 8 13.2l-3.8-1.4c-.8-.3-.8-1.3 0-1.6L8 8.8A3 3 0 0 0 9.8 7l1.4-3.8z" />
+        </symbol>
+        <symbol id="sf-motion" viewBox="0 0 24 24">
+          <rect x="3.5" y="3.5" width="17" height="17" rx="4.2" fill="none" stroke="currentColor" stroke-width="2" />
+          <path fill="currentColor" d="M10.2 8.7c0-.7.76-1.12 1.36-.76l4.6 2.75a.88.88 0 0 1 0 1.52l-4.6 2.75c-.6.36-1.36-.06-1.36-.76V8.7z" />
+        </symbol>
+        <symbol id="sf-haptics" viewBox="0 0 24 24">
+          <rect x="7.5" y="4" width="9" height="16" rx="2.4" fill="none" stroke="currentColor" stroke-width="2" />
+          <path d="M4 8.5v7M20 8.5v7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+        </symbol>
+        <symbol id="sf-bolt" viewBox="0 0 24 24">
+          <path fill="currentColor"
+            d="M13.4 2.6a.85.85 0 0 0-1.52-.25L5.1 12.1a.85.85 0 0 0 .7 1.34h4.7l-.9 7.96a.85.85 0 0 0 1.52.6l7.78-9.75a.85.85 0 0 0-.66-1.38h-4.74l-.1-8.27z" />
+        </symbol>
+        <symbol id="sf-dev" viewBox="0 0 24 24">
+          <path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.5 5.5l-3 13" fill="none" stroke="currentColor"
+            stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+        </symbol>
+        <symbol id="sf-refresh" viewBox="0 0 24 24">
+          <path d="M20 5v5h-5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M19.4 14.5a7.8 7.8 0 1 1-1.6-7.7L20 10" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+        </symbol>
+        <symbol id="sf-logout" viewBox="0 0 24 24">
+          <path d="M10 19.5H6.2A2.2 2.2 0 0 1 4 17.3V6.7a2.2 2.2 0 0 1 2.2-2.2H10" fill="none" stroke="currentColor"
+            stroke-width="2.1" stroke-linecap="round" />
+          <path d="M15.2 8.2L19.5 12l-4.3 3.8M19 12H9.5" fill="none" stroke="currentColor" stroke-width="2.1"
+            stroke-linecap="round" stroke-linejoin="round" />
+        </symbol>
+      </defs>
+    </svg>
 
     <!-- Hardware-Accelerated Ambient Mesh Background -->
     <div class="ambient-bg" id="ambientBg"></div>
@@ -680,6 +790,251 @@
         <div class="grid-6-cols" id="libraryGrid6"></div>
       </section>
 
+      <!-- ================================================================
+           VIEW 5: DEDICATED ACCOUNT & SETTINGS SCREEN (iOS 26 / iPadOS 26 HIG)
+           ================================================================ -->
+      <section class="screen-view settings-screen-view" id="view-settings" aria-label="Cuenta y ajustes">
+        <div class="settings-sticky-bar" id="settingsStickyBar">
+          <button type="button" class="settings-back-btn" id="settingsBackBtn" aria-label="Atrás" title="Atrás">
+            <svg width="22" height="22" aria-hidden="true"><use href="#sf-chevron-left"></use></svg>
+          </button>
+          <span class="settings-sticky-title">Cuenta y ajustes</span>
+          <span class="settings-sticky-spacer" aria-hidden="true"></span>
+        </div>
+
+        <div class="settings-layout">
+          <!-- Left Rail (Echo Show / PC Split-View) | Top Hero (Mobile) -->
+          <div class="settings-rail">
+            <h1 class="settings-large-title">Cuenta y ajustes</h1>
+
+            <!-- Apple Music Account Profile Hero Card -->
+            <div class="settings-group settings-profile-card">
+              <div class="settings-profile-avatar-wrap">
+                <img
+                  src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23888'><path d='M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z'/></svg>"
+                  alt="Perfil" id="modalUserAvatar" crossorigin="anonymous" />
+              </div>
+              <div class="settings-profile-meta">
+                <h2 class="settings-profile-name" id="modalUserName">Spotify Echo</h2>
+                <div class="settings-profile-sub">
+                  <span class="settings-status-dot" id="spotifyStatusDot"></span>
+                  <span id="modalUserProduct">Spotify Premium</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Quick Audio Output Row -->
+            <div class="settings-group">
+              <button type="button" class="settings-row settings-row-btn" id="settingsAudioOutputRow">
+                <span class="settings-row-leading">
+                  <span class="settings-icon-badge badge-audio">
+                    <svg width="17" height="17" aria-hidden="true"><use href="#sf-airplay"></use></svg>
+                  </span>
+                  <span class="settings-row-label">Salida de audio</span>
+                </span>
+                <span class="settings-row-trailing">
+                  <span class="settings-row-value" id="settingsActiveDeviceName">Este dispositivo</span>
+                  <svg class="settings-row-chevron" width="16" height="16" aria-hidden="true"><use href="#sf-chevron-right"></use></svg>
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Main Inset Grouped Settings Stack -->
+          <div class="settings-content">
+            <!-- Group 1: Apariencia -->
+            <div class="settings-section">
+              <div class="settings-section-heading">Apariencia</div>
+              <div class="settings-group">
+                <div class="settings-row settings-row-block">
+                  <div class="theme-segmented-control settings-seg-full" id="themeSegmented">
+                    <button type="button" class="theme-seg-btn active" data-theme-val="auto">
+                      <svg width="16" height="16" aria-hidden="true"><use href="#sf-theme-auto"></use></svg>
+                      <span>Automático</span>
+                    </button>
+                    <button type="button" class="theme-seg-btn" data-theme-val="light">
+                      <svg width="16" height="16" aria-hidden="true"><use href="#sf-sun-fill"></use></svg>
+                      <span>Claro</span>
+                    </button>
+                    <button type="button" class="theme-seg-btn" data-theme-val="dark">
+                      <svg width="16" height="16" aria-hidden="true"><use href="#sf-moon-fill"></use></svg>
+                      <span>Oscuro</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="settings-row modal-setting-row" id="fullscreenSettingRow">
+                  <span class="settings-row-leading">
+                    <span class="settings-icon-badge badge-blue">
+                      <svg width="16" height="16" aria-hidden="true"><use href="#sf-fullscreen"></use></svg>
+                    </span>
+                    <span class="settings-row-label">Pantalla completa</span>
+                  </span>
+                  <button type="button" class="apple-switch" id="fullscreenToggleSwitch" role="switch"
+                    aria-checked="false" aria-label="Pantalla completa">
+                    <span class="apple-switch-thumb"></span>
+                  </button>
+                </div>
+              </div>
+              <p class="settings-section-footer" id="fullscreenSettingDesc">Automático alterna entre claro de día y oscuro de noche.</p>
+            </div>
+
+            <!-- Group 2: Liquid Glass (iOS 26 Display & Brightness pattern with Live Optical Preview) -->
+            <div class="settings-section">
+              <div class="settings-section-heading">Liquid Glass</div>
+              <div class="settings-group">
+                <div class="settings-row settings-row-block settings-glass-preview-wrap" aria-hidden="true">
+                  <div class="lg-live-preview">
+                    <div class="lg-live-preview-pill">
+                      <span class="lg-live-preview-dot"></span>
+                      <span class="lg-live-preview-dot"></span>
+                      <span class="lg-live-preview-dot active"></span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="settings-row settings-row-block">
+                  <div class="theme-segmented-control settings-seg-full" id="lgStyleSegmented" role="radiogroup"
+                    aria-label="Estilo Liquid Glass">
+                    <button type="button" class="theme-seg-btn" data-lg-style="clear">
+                      <span>Transparente</span>
+                    </button>
+                    <button type="button" class="theme-seg-btn active" data-lg-style="balanced">
+                      <span>Equilibrado</span>
+                    </button>
+                    <button type="button" class="theme-seg-btn" data-lg-style="tinted">
+                      <span>Tintado</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="settings-row settings-row-block">
+                  <div class="lg-slider-block settings-slider-block">
+                    <div class="lg-slider-header">
+                      <span class="lg-slider-label">Intensidad óptica</span>
+                      <span class="lg-slider-value" id="lgIntensityValue">62%</span>
+                    </div>
+                    <div class="lg-slider-control" id="lgSliderControl" style="--lg-slider-ratio: 0.62;">
+                      <div class="lg-slider-track" aria-hidden="true">
+                        <div class="lg-slider-fill"></div>
+                      </div>
+                      <div class="lg-slider-thumb" id="lgSliderThumb" aria-hidden="true"></div>
+                      <input type="range" class="lg-slider-native" id="lgIntensitySlider" min="0" max="100" step="2"
+                        value="62" aria-label="Intensidad óptica Liquid Glass" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <p class="settings-section-footer" id="lgCalibrationHint">Ajusta claridad, refracción y brillo del estilo seleccionado.</p>
+            </div>
+
+            <!-- Group 3: Reproducción -->
+            <div class="settings-section">
+              <div class="settings-section-heading">Reproducción</div>
+              <div class="settings-group">
+                <div class="settings-row modal-setting-row" id="lyricsModeSettingRow">
+                  <span class="settings-row-leading">
+                    <span class="settings-icon-badge badge-music">
+                      <svg width="16" height="16" aria-hidden="true"><use href="#sf-quote-bubble"></use></svg>
+                    </span>
+                    <span class="settings-row-label">Letras palabra por palabra</span>
+                  </span>
+                  <button type="button" class="apple-switch" id="wordByWordLyricsSwitch" role="switch" aria-checked="true"
+                    aria-label="Letras palabra por palabra">
+                    <span class="apple-switch-thumb"></span>
+                  </button>
+                </div>
+
+                <div class="settings-row modal-setting-row" id="motionArtworkSettingRow">
+                  <span class="settings-row-leading">
+                    <span class="settings-icon-badge badge-indigo">
+                      <svg width="16" height="16" aria-hidden="true"><use href="#sf-motion"></use></svg>
+                    </span>
+                    <span class="settings-row-label">Portadas animadas</span>
+                  </span>
+                  <button type="button" class="apple-switch" id="motionArtworkSwitch" role="switch" aria-checked="true"
+                    aria-label="Portadas animadas">
+                    <span class="apple-switch-thumb"></span>
+                  </button>
+                </div>
+
+                <div class="settings-row modal-setting-row" id="hapticsSettingRow">
+                  <span class="settings-row-leading">
+                    <span class="settings-icon-badge badge-teal">
+                      <svg width="16" height="16" aria-hidden="true"><use href="#sf-haptics"></use></svg>
+                    </span>
+                    <span class="settings-row-label">Respuesta háptica</span>
+                  </span>
+                  <button type="button" class="apple-switch" id="hapticsSwitch" role="switch" aria-checked="true"
+                    aria-label="Respuesta háptica">
+                    <span class="apple-switch-thumb"></span>
+                  </button>
+                </div>
+              </div>
+              <p class="settings-section-footer" id="hapticsSettingDesc">Sincronización karaoke, carátulas en movimiento y pulsos táctiles en controles.</p>
+            </div>
+
+            <!-- Group 4: Sistema -->
+            <div class="settings-section">
+              <div class="settings-section-heading">Sistema</div>
+              <div class="settings-group">
+                <div class="settings-row modal-setting-row" id="litePerfSettingRow">
+                  <span class="settings-row-leading">
+                    <span class="settings-icon-badge badge-amber">
+                      <svg width="16" height="16" aria-hidden="true"><use href="#sf-bolt"></use></svg>
+                    </span>
+                    <span class="settings-row-label">Modo ligero</span>
+                  </span>
+                  <button type="button" class="apple-switch" id="litePerfToggleSwitch" role="switch" aria-checked="false"
+                    aria-label="Modo ligero">
+                    <span class="apple-switch-thumb"></span>
+                  </button>
+                </div>
+
+                <div class="settings-row modal-setting-row" id="devModeSettingRow">
+                  <span class="settings-row-leading">
+                    <span class="settings-icon-badge badge-slate">
+                      <svg width="16" height="16" aria-hidden="true"><use href="#sf-dev"></use></svg>
+                    </span>
+                    <span class="settings-row-label">Opciones de desarrollador</span>
+                  </span>
+                  <button type="button" class="apple-switch" id="devModeToggleSwitch" role="switch" aria-checked="false"
+                    aria-label="Opciones de desarrollador">
+                    <span class="apple-switch-thumb"></span>
+                  </button>
+                </div>
+
+                <button type="button" class="settings-row settings-row-btn" id="forceUpdateAppBtn">
+                  <span class="settings-row-leading">
+                    <span class="settings-icon-badge badge-blue">
+                      <svg width="16" height="16" aria-hidden="true"><use href="#sf-refresh"></use></svg>
+                    </span>
+                    <span class="settings-row-label" id="appUpdateBtnLabel">Actualizar app</span>
+                  </span>
+                  <span class="settings-row-trailing">
+                    <span class="settings-row-value" id="appBuildVersionLabel"></span>
+                    <svg class="settings-row-chevron" width="16" height="16" aria-hidden="true"><use href="#sf-chevron-right"></use></svg>
+                  </span>
+                </button>
+              </div>
+              <p class="settings-section-footer" id="litePerfSettingDesc">Modo ligero reduce el blur y optimiza listas largas en Echo Show.</p>
+            </div>
+
+            <!-- Group 5: Destructive Sign-Out -->
+            <div class="settings-section settings-section-last">
+              <div class="settings-group">
+                <button type="button" class="settings-row settings-row-btn settings-row-destructive" id="logoutBtn">
+                  <span class="settings-row-leading">
+                    <svg width="18" height="18" aria-hidden="true"><use href="#sf-logout"></use></svg>
+                    <span class="settings-row-label">Cerrar sesión</span>
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
     </div>
 
     <!-- ==================================================================
@@ -707,14 +1062,11 @@
         </button>
         <button class="mini-ctrl-btn" id="miniPlayPauseBtn" title="Play / Pause">
           <svg id="miniPauseIcon" width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
-            <polygon points="6 4 20 12 6 20 6 4"></polygon>
+            <path d="M6.8 4.86c0-1.18 1.27-1.92 2.3-1.34l11.2 6.46c1.02.59 1.02 2.09 0 2.68L9.1 19.12c-1.03.58-2.3-.16-2.3-1.34V4.86z"></path>
           </svg>
         </button>
         <button class="mini-ctrl-btn" id="miniNextBtn" title="Next Track">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
-            <polygon points="4 5 13 12 4 19 4 5"></polygon>
-            <polygon points="13 5 22 12 13 19 13 5"></polygon>
-          </svg>
+          <svg width="22" height="22" aria-hidden="true"><use href="#sf-forward-fill"></use></svg>
         </button>
       </div>
     </div>
@@ -746,24 +1098,15 @@
       <div class="dock-liquid-base" id="dockLiquidBase" aria-hidden="true"></div>
       <div class="dock-liquid-droplet" id="dockLiquidDroplet" aria-hidden="true"></div>
       <button class="dock-tab active" data-nav="home">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12 3L4 9v12h5v-7h6v7h5V9z" />
-        </svg>
+        <svg width="25" height="25" aria-hidden="true"><use href="#sf-house-fill"></use></svg>
         <span>Home</span>
       </button>
       <button class="dock-tab" data-nav="library">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <rect x="4" y="6" width="16" height="14" rx="2"></rect>
-          <line x1="7" y1="3" x2="17" y2="3"></line>
-          <path d="M10 15V10l5 2.5-5 2.5z" fill="currentColor" stroke="none"></path>
-        </svg>
+        <svg width="25" height="25" aria-hidden="true"><use href="#sf-library-fill"></use></svg>
         <span>Library</span>
       </button>
       <button class="dock-tab" data-nav="search">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-          <circle cx="11" cy="11" r="7"></circle>
-          <line x1="20" y1="20" x2="16" y2="16"></line>
-        </svg>
+        <svg width="25" height="25" aria-hidden="true"><use href="#sf-search"></use></svg>
         <span>Search</span>
       </button>
     </nav>
@@ -866,24 +1209,18 @@
               </button>
 
               <button class="np-transport-btn" id="npPrevBtn" title="Previous">
-                <svg width="36" height="36" viewBox="0 0 24 24" fill="currentColor">
-                  <polygon points="11 5 2 12 11 19 11 5"></polygon>
-                  <polygon points="21 5 12 12 21 19 21 5"></polygon>
-                </svg>
+                <svg width="34" height="34" aria-hidden="true"><use href="#sf-backward-fill"></use></svg>
               </button>
 
               <button class="np-transport-btn play-pause-main" id="npPlayPauseBtn" title="Play / Pause">
                 <svg id="npPlayPauseSvg" width="42" height="42" viewBox="0 0 24 24" fill="currentColor">
-                  <rect x="5" y="3" width="5.2" height="18" rx="1.4"></rect>
-                  <rect x="13.8" y="3" width="5.2" height="18" rx="1.4"></rect>
+                  <rect x="5.2" y="3.2" width="5.2" height="17.6" rx="1.8"></rect>
+                  <rect x="13.6" y="3.2" width="5.2" height="17.6" rx="1.8"></rect>
                 </svg>
               </button>
 
               <button class="np-transport-btn" id="npNextBtn" title="Next">
-                <svg width="36" height="36" viewBox="0 0 24 24" fill="currentColor">
-                  <polygon points="3 5 12 12 3 19 3 5"></polygon>
-                  <polygon points="13 5 22 12 13 19 13 5"></polygon>
-                </svg>
+                <svg width="34" height="34" aria-hidden="true"><use href="#sf-forward-fill"></use></svg>
               </button>
 
               <button class="np-transport-btn small-icon" id="npRepeatBtn" title="Repetir en bucle">
@@ -984,21 +1321,11 @@
       <!-- Bottom-Right Apple Music Dual Pill Controls (Letras / Cola) -->
       <div class="np-dock-controls" id="npDockControls">
         <button class="np-dock-btn" id="npToggleLyricsBtn" type="button" title="Letras sincronizadas">
-          <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-9 11H7V9h4v4zm6 0h-4V9h4v4z" />
-          </svg>
+          <svg width="21" height="21" aria-hidden="true"><use href="#sf-quote-bubble"></use></svg>
           <span class="np-dock-label">Letra</span>
         </button>
         <button class="np-dock-btn" id="npToggleQueueBtn" type="button" title="A continuación (Cola)">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"
-            stroke-linecap="round" stroke-linejoin="round">
-            <line x1="8" y1="6" x2="21" y2="6"></line>
-            <line x1="8" y1="12" x2="21" y2="12"></line>
-            <line x1="8" y1="18" x2="21" y2="18"></line>
-            <circle cx="3.5" cy="6" r="1.5" fill="currentColor"></circle>
-            <circle cx="3.5" cy="12" r="1.5" fill="currentColor"></circle>
-            <circle cx="3.5" cy="18" r="1.5" fill="currentColor"></circle>
-          </svg>
+          <svg width="20" height="20" aria-hidden="true"><use href="#sf-list-bullet"></use></svg>
           <span class="np-dock-label">Cola</span>
         </button>
       </div>
@@ -1033,290 +1360,6 @@
       </div>
     </div>
 
-    <!-- ==================================================================
-         PROFILE / SETTINGS MODAL (Pixel-Perfect Echo Show Design System)
-         ================================================================== -->
-    <div class="spotify-modal-backdrop" id="spotifyModal">
-      <div class="spotify-modal-card">
-        <div class="modal-header">
-          <div class="modal-user-profile">
-            <div class="modal-user-avatar-wrap">
-              <img
-                src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23888'><path d='M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z'/></svg>"
-                alt="User" id="modalUserAvatar" crossorigin="anonymous" />
-            </div>
-            <h2 class="modal-user-name" id="modalUserName">Spotify Echo</h2>
-            <span id="modalUserProduct" style="display:none">Conectado a Spotify Premium</span>
-            <span id="spotifyStatusDot" style="display:none"></span>
-          </div>
-          <button class="modal-close-btn" id="closeSpotifyModalBtn" title="Cerrar">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"
-              stroke-linecap="round">
-              <line x1="18" y1="6" x2="6" y2="18"></line>
-              <line x1="6" y1="6" x2="18" y2="18"></line>
-            </svg>
-          </button>
-        </div>
-
-        <div class="modal-settings-grid">
-          <div class="modal-col-left">
-            <!-- Section 1: Apariencia de pantalla -->
-            <div class="modal-section-clean">
-              <div class="modal-section-title">Apariencia de pantalla</div>
-              <div class="modal-section-desc">Personaliza cómo se ve tu pantalla.</div>
-
-              <div class="theme-segmented-control" id="themeSegmented">
-                <button type="button" class="theme-seg-btn active" data-theme-val="auto">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round">
-                    <circle cx="12" cy="12" r="4"></circle>
-                    <path
-                      d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41">
-                    </path>
-                  </svg>
-                  <span>Automático</span>
-                </button>
-                <button type="button" class="theme-seg-btn" data-theme-val="light">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round">
-                    <circle cx="12" cy="12" r="5"></circle>
-                    <line x1="12" y1="1" x2="12" y2="3"></line>
-                    <line x1="12" y1="21" x2="12" y2="23"></line>
-                    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                    <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                    <line x1="1" y1="12" x2="3" y2="12"></line>
-                    <line x1="21" y1="12" x2="23" y2="12"></line>
-                    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                    <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-                  </svg>
-                  <span>Claro</span>
-                </button>
-                <button type="button" class="theme-seg-btn" data-theme-val="dark">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                  </svg>
-                  <span>Oscuro</span>
-                </button>
-              </div>
-
-              <!-- Fullscreen toggle row with iOS/Echo switch -->
-              <div class="modal-setting-row" id="fullscreenSettingRow">
-                <div class="modal-setting-left">
-                  <div class="modal-setting-icon">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                      stroke-linecap="round" stroke-linejoin="round">
-                      <path
-                        d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3">
-                      </path>
-                    </svg>
-                  </div>
-                  <div class="modal-setting-text">
-                    <div class="modal-setting-label">Pantalla completa</div>
-                    <div class="modal-setting-desc" id="fullscreenSettingDesc">Usa toda la pantalla de tu Echo Show.
-                    </div>
-                  </div>
-                </div>
-                <button type="button" class="apple-switch" id="fullscreenToggleSwitch" role="switch"
-                  aria-checked="false" aria-label="Pantalla completa">
-                  <span class="apple-switch-thumb"></span>
-                </button>
-              </div>
-
-              <!-- Word-by-word vs Line-by-line Lyrics toggle row -->
-              <div class="modal-setting-row" id="lyricsModeSettingRow">
-                <div class="modal-setting-left">
-                  <div class="modal-setting-icon">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                      stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-                    </svg>
-                  </div>
-                  <div class="modal-setting-text">
-                    <div class="modal-setting-label">Letras palabra por palabra</div>
-                    <div class="modal-setting-desc">Efecto karaoke sincronizado. Si se desactiva, resalta la línea
-                      completa.</div>
-                  </div>
-                </div>
-                <button type="button" class="apple-switch" id="wordByWordLyricsSwitch" role="switch" aria-checked="true"
-                  aria-label="Letras palabra por palabra">
-                  <span class="apple-switch-thumb"></span>
-                </button>
-              </div>
-
-              <!-- Apple Music Animated Artwork toggle row -->
-              <div class="modal-setting-row" id="motionArtworkSettingRow">
-                <div class="modal-setting-left">
-                  <div class="modal-setting-icon">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                      stroke-linecap="round" stroke-linejoin="round">
-                      <rect x="2" y="2" width="20" height="20" rx="4"></rect>
-                      <polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"></polygon>
-                    </svg>
-                  </div>
-                  <div class="modal-setting-text">
-                    <div class="modal-setting-label">Portadas animadas</div>
-                    <div class="modal-setting-desc">Muestra carátulas en movimiento de Apple Music en Now Playing y
-                      Álbumes.</div>
-                  </div>
-                </div>
-                <button type="button" class="apple-switch" id="motionArtworkSwitch" role="switch" aria-checked="true"
-                  aria-label="Portadas animadas">
-                  <span class="apple-switch-thumb"></span>
-                </button>
-              </div>
-
-              <!-- Calibrated Haptic Feedback toggle row (Android PWA) -->
-              <div class="modal-setting-row" id="hapticsSettingRow">
-                <div class="modal-setting-left">
-                  <div class="modal-setting-icon">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"
-                      stroke-linecap="round" stroke-linejoin="round">
-                      <rect x="7" y="4" width="10" height="16" rx="2.5"></rect>
-                      <path d="M3.5 8.5v7"></path>
-                      <path d="M20.5 8.5v7"></path>
-                    </svg>
-                  </div>
-                  <div class="modal-setting-text">
-                    <div class="modal-setting-label">Respuesta háptica</div>
-                    <div class="modal-setting-desc" id="hapticsSettingDesc">Pulsos táctiles sutiles al interactuar con
-                      controles en móvil.</div>
-                  </div>
-                </div>
-                <button type="button" class="apple-switch" id="hapticsSwitch" role="switch" aria-checked="true"
-                  aria-label="Respuesta háptica">
-                  <span class="apple-switch-thumb"></span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div class="modal-col-right">
-            <!-- Section 1B: Liquid Glass (iOS 26 Optical Calibration) -->
-            <div class="modal-section-clean modal-section-glass">
-              <div class="modal-section-title">Liquid Glass</div>
-              <div class="modal-section-desc">Calibra transparencia y refracción óptica al estilo iOS 26.</div>
-
-              <div class="theme-segmented-control" id="lgStyleSegmented" role="radiogroup" aria-label="Estilo Liquid Glass">
-                <button type="button" class="theme-seg-btn" data-lg-style="clear">
-                  <span>Transparente</span>
-                </button>
-                <button type="button" class="theme-seg-btn active" data-lg-style="balanced">
-                  <span>Equilibrado</span>
-                </button>
-                <button type="button" class="theme-seg-btn" data-lg-style="tinted">
-                  <span>Tintado</span>
-                </button>
-              </div>
-
-              <div class="lg-slider-block">
-                <div class="lg-slider-header">
-                  <span class="lg-slider-label">Intensidad de refracción</span>
-                  <span class="lg-slider-value" id="lgIntensityValue">62%</span>
-                </div>
-                <div class="lg-slider-control" id="lgSliderControl" style="--lg-slider-ratio: 0.62;">
-                  <div class="lg-slider-track" aria-hidden="true">
-                    <div class="lg-slider-fill"></div>
-                  </div>
-                  <div class="lg-slider-thumb" id="lgSliderThumb" aria-hidden="true"></div>
-                  <input type="range" class="lg-slider-native" id="lgIntensitySlider" min="0" max="100" step="2" value="62"
-                    aria-label="Intensidad de refracción Liquid Glass" />
-                </div>
-                <div class="lg-slider-hint" id="lgCalibrationHint">Desliza el dedo sobre la barra inferior para mover la gota refractiva.</div>
-              </div>
-            </div>
-
-            <!-- Section 2: Opciones de desarrollador -->
-            <div class="modal-section-clean modal-section-dev">
-              <div class="modal-section-title">Desarrollador</div>
-              <div class="modal-section-desc">Herramientas técnicas de diagnóstico y depuración.</div>
-
-              <div class="modal-setting-row" id="devModeSettingRow">
-                <div class="modal-setting-left">
-                  <div class="modal-setting-icon">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                      stroke-linecap="round" stroke-linejoin="round">
-                      <path
-                        d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83">
-                      </path>
-                      <circle cx="12" cy="12" r="3"></circle>
-                    </svg>
-                  </div>
-                  <div class="modal-setting-text">
-                    <div class="modal-setting-label">Opciones para desarrolladores</div>
-                    <div class="modal-setting-desc">Habilita el panel de diagnóstico (Logs) y el registro de eventos en
-                      vivo.</div>
-                  </div>
-                </div>
-                <button type="button" class="apple-switch" id="devModeToggleSwitch" role="switch" aria-checked="false"
-                  aria-label="Opciones para desarrolladores">
-                  <span class="apple-switch-thumb"></span>
-                </button>
-              </div>
-
-              <div class="modal-setting-row" id="litePerfSettingRow" style="margin-top: 10px;">
-                <div class="modal-setting-left">
-                  <div class="modal-setting-icon">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                      stroke-linecap="round" stroke-linejoin="round">
-                      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-                    </svg>
-                  </div>
-                  <div class="modal-setting-text">
-                    <div class="modal-setting-label">Modo ligero</div>
-                    <div class="modal-setting-desc" id="litePerfSettingDesc">Optimiza blur, sombras y listas largas (activo por defecto en Echo Show 8 1.ª gen).</div>
-                  </div>
-                </div>
-                <button type="button" class="apple-switch" id="litePerfToggleSwitch" role="switch" aria-checked="false"
-                  aria-label="Modo ligero">
-                  <span class="apple-switch-thumb"></span>
-                </button>
-              </div>
-
-              <button type="button" class="modal-action-card-btn" id="forceUpdateAppBtn" style="margin-top: 12px;">
-                <div class="modal-action-left">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="23 4 23 10 17 10"></polyline>
-                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
-                  </svg>
-                  <span id="appUpdateBtnLabel">Actualizar app</span>
-                </div>
-                <div style="display: flex; align-items: center; gap: 8px;">
-                  <span id="appBuildVersionLabel" style="font-size: 12.5px; opacity: 0.62;"></span>
-                  <svg class="modal-action-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="9 18 15 12 9 6"></polyline>
-                  </svg>
-                </div>
-              </button>
-            </div>
-
-            <!-- Section 3: Cuenta -->
-            <div class="modal-section-clean modal-section-account">
-              <div class="modal-section-title">Cuenta</div>
-              <div class="modal-section-desc">Desconecta tu cuenta de este dispositivo.</div>
-
-              <button type="button" class="modal-action-card-btn" id="logoutBtn">
-                <div class="modal-action-left">
-                  <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-                    <polyline points="16 17 21 12 16 7"></polyline>
-                    <line x1="21" y1="12" x2="9" y2="12"></line>
-                  </svg>
-                  <span>Cerrar sesión</span>
-                </div>
-                <svg class="modal-action-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none"
-                  stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="9 18 15 12 9 6"></polyline>
-                </svg>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
     <!-- Dedicated Apple Music Editorial Notes Sheet ("Notas del editor") using unified Devices Sheet UI -->
     <div class="spotify-modal-backdrop devices-backdrop" id="albumEditorialSheet" role="dialog" aria-modal="true"
       aria-labelledby="albumEditorialSheetTitle">
@@ -1345,82 +1388,46 @@
       </div>
     </div>
 
-    <!-- Apple Music Now Playing "More Options" Action Sheet (•••) using unified Devices Sheet UI -->
-    <div class="spotify-modal-backdrop devices-backdrop" id="npMoreSheet" role="dialog" aria-modal="true"
-      aria-label="Más opciones">
-      <div class="devices-flyout-card np-more-flyout-card">
-        <div class="devices-flyout-header">
-          <div class="devices-header-left">
-            <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48'/>" alt=""
-              class="devices-np-thumb" id="npMoreCover" crossorigin="anonymous" decoding="async" />
-            <div class="devices-header-titles">
-              <div class="devices-header-title" id="npMoreTitle">Canción</div>
-              <div class="devices-header-subtitle" id="npMoreArtist">Artista</div>
-            </div>
+    <!-- Apple Music iOS 26 Floating Liquid Glass Context Popover (••• in Now Playing) -->
+    <div class="lg-popover-backdrop" id="npMoreSheet" role="dialog" aria-modal="true" aria-label="Más opciones">
+      <div class="lg-popover-card" id="npMorePopoverCard">
+        <div class="lg-popover-header">
+          <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'/>" alt=""
+            class="lg-popover-thumb" id="npMoreCover" crossorigin="anonymous" decoding="async" />
+          <div class="lg-popover-titles">
+            <div class="lg-popover-title" id="npMoreTitle">Canción</div>
+            <div class="lg-popover-subtitle" id="npMoreArtist">Artista</div>
           </div>
-          <button type="button" class="devices-flyout-close" id="npMoreSheetClose" aria-label="Cerrar" title="Cerrar">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
-              stroke-linecap="round">
-              <line x1="18" y1="6" x2="6" y2="18"></line>
-              <line x1="6" y1="6" x2="18" y2="18"></line>
-            </svg>
-          </button>
         </div>
-        <div class="devices-content-body np-more-actions" id="npMoreActions">
-          <button type="button" class="np-more-row" data-np-more-action="album" id="npMoreGoAlbumBtn">
-            <span class="np-more-row-label">Ir al álbum</span>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-              stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="9"></circle>
-              <circle cx="12" cy="12" r="2.6"></circle>
-            </svg>
-          </button>
-          <button type="button" class="np-more-row" data-np-more-action="artist" id="npMoreGoArtistBtn">
-            <span class="np-more-row-label">Ir al artista</span>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-              stroke-linecap="round" stroke-linejoin="round">
-              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-              <circle cx="12" cy="7" r="4"></circle>
-            </svg>
-          </button>
-          <button type="button" class="np-more-row" data-np-more-action="like" id="npMoreLikeBtn">
-            <span class="np-more-row-label" id="npMoreLikeLabel">Guardar en Tus me gusta</span>
-            <svg id="npMoreLikeIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <div class="lg-popover-list" id="npMoreActions">
+          <button type="button" class="lg-popover-item" data-np-more-action="like" id="npMoreLikeBtn">
+            <span class="lg-popover-label" id="npMoreLikeLabel">Guardar en Tus me gusta</span>
+            <svg id="npMoreLikeIcon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z">
               </path>
             </svg>
           </button>
-          <button type="button" class="np-more-row" data-np-more-action="lyrics">
-            <span class="np-more-row-label">Ver letra</span>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-              stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-            </svg>
+          <button type="button" class="lg-popover-item" data-np-more-action="album" id="npMoreGoAlbumBtn">
+            <span class="lg-popover-label">Ir al álbum</span>
+            <svg width="19" height="19" aria-hidden="true"><use href="#sf-disc"></use></svg>
           </button>
-          <button type="button" class="np-more-row" data-np-more-action="queue">
-            <span class="np-more-row-label">Ver cola</span>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-              stroke-linecap="round" stroke-linejoin="round">
-              <line x1="8" y1="6" x2="21" y2="6"></line>
-              <line x1="8" y1="12" x2="21" y2="12"></line>
-              <line x1="8" y1="18" x2="21" y2="18"></line>
-              <circle cx="4" cy="6" r="1" fill="currentColor"></circle>
-              <circle cx="4" cy="12" r="1" fill="currentColor"></circle>
-              <circle cx="4" cy="18" r="1" fill="currentColor"></circle>
-            </svg>
+          <button type="button" class="lg-popover-item" data-np-more-action="artist" id="npMoreGoArtistBtn">
+            <span class="lg-popover-label">Ir al artista</span>
+            <svg width="19" height="19" aria-hidden="true"><use href="#sf-artist"></use></svg>
           </button>
-          <button type="button" class="np-more-row" data-np-more-action="devices">
-            <span class="np-more-row-label">Dispositivos</span>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-              stroke-linecap="round" stroke-linejoin="round">
-              <path d="M10 16H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v1"></path>
-              <line x1="6" y1="20" x2="10" y2="20"></line>
-              <line x1="8" y1="16" x2="8" y2="20"></line>
-              <rect x="13" y="9" width="9" height="12" rx="2"></rect>
-              <circle cx="17.5" cy="16.5" r="2.2"></circle>
-            </svg>
+          <button type="button" class="lg-popover-item" data-np-more-action="lyrics">
+            <span class="lg-popover-label">Ver letra</span>
+            <svg width="19" height="19" aria-hidden="true"><use href="#sf-quote-bubble"></use></svg>
+          </button>
+          <button type="button" class="lg-popover-item" data-np-more-action="queue">
+            <span class="lg-popover-label">Ver cola</span>
+            <svg width="19" height="19" aria-hidden="true"><use href="#sf-list-bullet"></use></svg>
+          </button>
+          <button type="button" class="lg-popover-item" data-np-more-action="devices">
+            <span class="lg-popover-label">Salida de audio</span>
+            <svg width="19" height="19" aria-hidden="true"><use href="#sf-airplay"></use></svg>
           </button>
         </div>
       </div>
@@ -1487,7 +1494,7 @@
   <script src="src/js/core/dom.js?v=7.9"></script>
   <script src="src/js/core/viewport.js?v=1.4"></script>
   <script src="src/js/core/haptics.js?v=1.1"></script>
-  <script src="src/js/core/liquidGlass.js?v=2.0"></script>
+  <script src="src/js/core/liquidGlass.js?v=2.1"></script>
   <script src="src/js/core/perfProfiler.js?v=1.3"></script>
   <script src="src/js/core/color.js?v=7.6"></script>
 
@@ -1503,12 +1510,12 @@
   <!-- UI Views & Renderers -->
   <script src="src/js/views/catalog.js?v=8.8"></script>
   <script src="src/js/views/details.js?v=8.7"></script>
-  <script src="src/js/views/player.js?v=13.6"></script>
+  <script src="src/js/views/player.js?v=13.7"></script>
 
   <!-- Controllers & Bootstrap -->
-  <script src="src/js/controllers/navigation.js?v=9.9"></script>
-  <script src="src/js/controllers/events.js?v=13.9"></script>
-  <script src="src/js/main.js?v=10.6"></script>
+  <script src="src/js/controllers/navigation.js?v=10.0"></script>
+  <script src="src/js/controllers/events.js?v=14.0"></script>
+  <script src="src/js/main.js?v=10.7"></script>
 </body>
 
 </html>

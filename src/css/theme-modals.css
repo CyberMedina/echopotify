@@ -947,6 +947,9 @@ body.album-dark-active .skeleton-shimmer {
 
 body.login-view-active .bottom-dock,
 body.login-view-active #miniPlayer,
+body.settings-view-active .bottom-dock,
+body.settings-view-active #miniPlayer,
+body.settings-view-active .mobile-detail-fab,
 body.album-view-active .bottom-dock,
 body.artist-view-active .bottom-dock {
   display: none !important;
