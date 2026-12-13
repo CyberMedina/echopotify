@@ -3361,7 +3361,7 @@ function updateActiveDeviceBadgeUI(device) {
   const isLocalDevice = Boolean(
     (webPlayerDeviceId && device.id && device.id === webPlayerDeviceId) ||
     (spotifyAuth.engineDeviceId && device.id && device.id === spotifyAuth.engineDeviceId) ||
-    (name && name.toLowerCase().includes('spotiecho'))
+    (!device.id && name && name.toLowerCase().includes('spotiecho'))
   );
   const badgeKey = `${device.id || ''}|${name}|${device.type || ''}|${isLocalDevice ? '1' : '0'}`;
   if (badgeKey === lastRenderedDeviceBadgeKey) return;

@@ -268,7 +268,11 @@ window.NativeMediaSession = (function initNativeMediaSession() {
     syncNativeAndroidNotification();
   }
 
-  function syncNativeAndroidNotification() {
+  let lastNativeNotifyKey = '';
+  let lastNativeNotifyAt = 0;
+  let lastNativeNotifyPosMs = 0;
+
+  function syncNativeAndroidNotification(force = false) {
     if (typeof window === 'undefined' || !window.SpotiEchoNative || typeof window.SpotiEchoNative.updateMediaNotification !== 'function') {
       return;
     }
@@ -279,15 +283,28 @@ window.NativeMediaSession = (function initNativeMediaSession() {
     const cover = (state.playingCover && !String(state.playingCover).startsWith('data:'))
       ? String(state.playingCover)
       : ((state.playingThumb && !String(state.playingThumb).startsWith('data:')) ? String(state.playingThumb) : '');
+    const isPlaying = Boolean(state.isPlaying);
     const durMs = Math.max(0, Math.round((Number(state.durationSec) || 0) * 1000));
     const posMs = Math.max(0, Math.round((Number(state.currentTimeSec) || 0) * 1000));
+
+    const key = `${title}|${artist}|${album}|${cover}|${isPlaying ? 1 : 0}`;
+    const now = Date.now();
+    const expectedPos = isPlaying ? (lastNativeNotifyPosMs + (now - lastNativeNotifyAt)) : lastNativeNotifyPosMs;
+    const posDriftMs = Math.abs(posMs - expectedPos);
+    if (!force && key === lastNativeNotifyKey && posDriftMs < 4500 && (now - lastNativeNotifyAt) < 25000) {
+      return;
+    }
+    lastNativeNotifyKey = key;
+    lastNativeNotifyAt = now;
+    lastNativeNotifyPosMs = posMs;
+
     try {
       window.SpotiEchoNative.updateMediaNotification(
         title,
         artist,
         album,
         cover,
-        Boolean(state.isPlaying),
+        isPlaying,
         durMs,
         posMs
       );

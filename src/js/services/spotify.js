@@ -117,6 +117,14 @@ let webPlayer = null;
 let webPlayerDeviceId = null;
 let playbackActionSeq = 0;
 
+function getLocalWebPlayerName() {
+  if (typeof window !== 'undefined' && window.SpotiEchoNative) return 'SpotiEcho (App)';
+  if (typeof Viewport !== 'undefined' && typeof Viewport.isMobilePortrait === 'function' && Viewport.isMobilePortrait()) {
+    return 'SpotiEcho (Móvil)';
+  }
+  return 'SpotiEcho (PC)';
+}
+
 function hasNativeAudioEngine() {
   return Boolean(typeof bridge !== 'undefined' && bridge && spotifyAuth.engineDeviceName);
 }
@@ -291,14 +299,15 @@ function handleWebPlayerStateChanged(sdkState) {
   const cur = sdkState.track_window.current_track;
   if (webPlayerDeviceId) {
     webPlayerTransferredOnce = true;
+    const localPlayerName = getLocalWebPlayerName();
     spotifyAuth.activeDeviceId = webPlayerDeviceId;
-    spotifyAuth.activeDeviceName = 'SpotiEcho Web Player';
+    spotifyAuth.activeDeviceName = localPlayerName;
     spotifyAuth.activeDeviceType = 'Computer';
     state.lastConfirmedApiDeviceId = webPlayerDeviceId;
     if (typeof updateActiveDeviceBadgeUI === 'function') {
       updateActiveDeviceBadgeUI({
         id: webPlayerDeviceId,
-        name: 'SpotiEcho Web Player',
+        name: localPlayerName,
         type: 'Computer',
         is_active: true
       });
@@ -446,7 +455,7 @@ function initWebPlayer() {
   ensureWebPlayerReadyPromise();
   try {
     webPlayer = new window.Spotify.Player({
-      name: 'SpotiEcho Web Player',
+      name: getLocalWebPlayerName(),
       getOAuthToken: async cb => {
         const tokenIsFresh = Boolean(spotifyAuth.accessToken && lastTokenRefreshAt && (Date.now() - lastTokenRefreshAt < 25 * 60 * 1000));
         if (spotifyAuth.refreshToken && !tokenIsFresh) {
@@ -477,13 +486,14 @@ function initWebPlayer() {
         )
       );
       if (!isConfirmedExternalPlayback) {
+        const localPlayerName = getLocalWebPlayerName();
         spotifyAuth.activeDeviceId = device_id;
-        spotifyAuth.activeDeviceName = 'SpotiEcho Web Player';
+        spotifyAuth.activeDeviceName = localPlayerName;
         spotifyAuth.activeDeviceType = 'Computer';
         if (typeof updateActiveDeviceBadgeUI === 'function') {
           updateActiveDeviceBadgeUI({
             id: device_id,
-            name: 'SpotiEcho Web Player',
+            name: localPlayerName,
             type: 'Computer',
             is_active: true
           });
@@ -794,13 +804,14 @@ async function resolvePlaybackDeviceId() {
 
   // 2. Si el Web Player del navegador está listo, usarlo
   if (webPlayerDeviceId) {
+    const localPlayerName = getLocalWebPlayerName();
     spotifyAuth.activeDeviceId = webPlayerDeviceId;
-    spotifyAuth.activeDeviceName = 'SpotiEcho Web Player';
+    spotifyAuth.activeDeviceName = localPlayerName;
     spotifyAuth.activeDeviceType = 'Computer';
     if (typeof updateActiveDeviceBadgeUI === 'function') {
       updateActiveDeviceBadgeUI({
         id: webPlayerDeviceId,
-        name: 'SpotiEcho Web Player',
+        name: localPlayerName,
         type: 'Computer',
         is_active: true
       });
@@ -811,13 +822,14 @@ async function resolvePlaybackDeviceId() {
   // 3. Esperar brevemente a que el Web Playback SDK local termine de registrarse antes de consultar la API
   const readyDevId = await waitForWebPlayerReady(3500);
   if (readyDevId) {
+    const localPlayerName = getLocalWebPlayerName();
     spotifyAuth.activeDeviceId = readyDevId;
-    spotifyAuth.activeDeviceName = 'SpotiEcho Web Player';
+    spotifyAuth.activeDeviceName = localPlayerName;
     spotifyAuth.activeDeviceType = 'Computer';
     if (typeof updateActiveDeviceBadgeUI === 'function') {
       updateActiveDeviceBadgeUI({
         id: readyDevId,
-        name: 'SpotiEcho Web Player',
+        name: localPlayerName,
         type: 'Computer',
         is_active: true
       });
@@ -870,7 +882,7 @@ async function fetchAvailableDevices() {
       );
       if (shouldAdoptActive) {
         spotifyAuth.activeDeviceId = active.id;
-        spotifyAuth.activeDeviceName = (active.id === webPlayerDeviceId) ? 'SpotiEcho Web Player' : active.name;
+        spotifyAuth.activeDeviceName = (active.id === webPlayerDeviceId) ? getLocalWebPlayerName() : active.name;
         spotifyAuth.activeDeviceType = active.type;
         if (typeof updateActiveDeviceBadgeUI === 'function') {
           updateActiveDeviceBadgeUI({
@@ -896,13 +908,14 @@ async function fetchAvailableDevices() {
       } else if (!spotifyAuth.activeDeviceId && webPlayerDeviceId) {
         const localWebDev = res.devices.find(d => d.id === webPlayerDeviceId);
         if (localWebDev) {
+          const localPlayerName = getLocalWebPlayerName();
           spotifyAuth.activeDeviceId = localWebDev.id;
-          spotifyAuth.activeDeviceName = 'SpotiEcho Web Player';
+          spotifyAuth.activeDeviceName = localPlayerName;
           spotifyAuth.activeDeviceType = localWebDev.type;
           if (typeof updateActiveDeviceBadgeUI === 'function') {
             updateActiveDeviceBadgeUI({
               ...localWebDev,
-              name: 'SpotiEcho Web Player'
+              name: localPlayerName
             });
           }
         }
@@ -935,7 +948,7 @@ async function transferPlaybackToDevice(deviceId, play = true, options = {}) {
     state.lastConfirmedApiDeviceId = deviceId;
     if (deviceId === webPlayerDeviceId) {
       webPlayerTransferredOnce = true;
-      spotifyAuth.activeDeviceName = 'SpotiEcho Web Player';
+      spotifyAuth.activeDeviceName = getLocalWebPlayerName();
       spotifyAuth.activeDeviceType = 'Computer';
     } else if (Array.isArray(spotifyAuth.availableDevices)) {
       const matched = spotifyAuth.availableDevices.find(d => d.id === deviceId);
