@@ -119,7 +119,12 @@ let playbackActionSeq = 0;
 
 function getLocalWebPlayerName() {
   if (typeof window !== 'undefined' && window.SpotiEchoNative) return 'SpotiEcho (App)';
-  if (typeof Viewport !== 'undefined' && typeof Viewport.isMobilePortrait === 'function' && Viewport.isMobilePortrait()) {
+  const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+  if (/Silk\//i.test(ua)) return 'SpotiEcho (Echo Show)';
+  if (
+    (typeof Viewport !== 'undefined' && typeof Viewport.isMobilePortrait === 'function' && Viewport.isMobilePortrait()) ||
+    /Android|iPhone|iPad|iPod|Mobile/i.test(ua)
+  ) {
     return 'SpotiEcho (Móvil)';
   }
   return 'SpotiEcho (PC)';

@@ -932,7 +932,7 @@ async function pollSpotifyCurrentPlayback(opts = {}) {
         }
         updateActiveDeviceBadgeUI({
           id: webPlayerDeviceId,
-          name: 'SpotiEcho Web Player',
+          name: (typeof getLocalWebPlayerName === 'function') ? getLocalWebPlayerName() : 'SpotiEcho Web Player',
           type: 'Computer',
           is_active: true
         });
@@ -966,7 +966,9 @@ async function pollSpotifyCurrentPlayback(opts = {}) {
       );
       if (shouldAdoptDevice) {
         spotifyAuth.activeDeviceId = pb.device.id;
-        spotifyAuth.activeDeviceName = (pb.device.id === webPlayerDeviceId) ? 'SpotiEcho Web Player' : pb.device.name;
+        spotifyAuth.activeDeviceName = (pb.device.id === webPlayerDeviceId)
+          ? ((typeof getLocalWebPlayerName === 'function') ? getLocalWebPlayerName() : 'SpotiEcho Web Player')
+          : pb.device.name;
         spotifyAuth.activeDeviceType = pb.device.type;
         if (isPlaying) {
           state.lastConfirmedApiDeviceId = pb.device.id;
