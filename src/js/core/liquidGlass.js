@@ -40,7 +40,7 @@ const LiquidGlass = (() => {
       blurRefract:  [7.0, 1.0],
       pillScale:    [0, 44],
       circleScale:  [0, 36],
-      dropScale:    [0, 22],
+      dropScale:    [10, 32],
       rimOpacity:   [0.55, 1.0],
       rimWidth:     [1.1, 1.65]
     },
@@ -54,7 +54,7 @@ const LiquidGlass = (() => {
       blurRefract:  [10.0, 1.8],
       pillScale:    [0, 36],
       circleScale:  [0, 30],
-      dropScale:    [0, 18],
+      dropScale:    [10, 26],
       rimOpacity:   [0.45, 0.96],
       rimWidth:     [1.0, 1.5]
     },
@@ -68,7 +68,7 @@ const LiquidGlass = (() => {
       blurRefract:  [18.0, 4.5],
       pillScale:    [0, 24],
       circleScale:  [0, 20],
-      dropScale:    [0, 14],
+      dropScale:    [8, 20],
       rimOpacity:   [0.32, 0.85],
       rimWidth:     [0.9, 1.3]
     }
@@ -233,13 +233,12 @@ const LiquidGlass = (() => {
           dy = -ny * mag;
         }
 
-        // Gentle radial magnifying dome across interior (used on Dock loupe droplet)
+        // Isotropic convex magnifying dome across interior (1:1 aspect-preserving optical loupe)
         if (domeMagnify > 0) {
-          const edgeGuard = Math.min(1, (-d) / 3);
-          const normX = px / halfW;
-          const normY = py / halfH;
-          dx += -normX * bezel * domeMagnify * edgeGuard;
-          dy += -normY * bezel * domeMagnify * edgeGuard;
+          const edgeGuard = Math.min(1, (-d) / 3.5);
+          const domeGain = (bezel * domeMagnify) / halfW;
+          dx += -px * domeGain * edgeGuard;
+          dy += -py * domeGain * edgeGuard;
         }
 
         dxBuf[idx] = dx;
@@ -287,8 +286,8 @@ const LiquidGlass = (() => {
       const circleUrl = createSnellDisplacementDataUrl(96, 96, 48, 26);
       const pillUrl = createSnellDisplacementDataUrl(224, 56, 28, 20);
       const cardUrl = createSnellDisplacementDataUrl(192, 120, 22, 18);
-      // Clean 1:1 Snell convex bezel for the dock droplet (zero coordinate shift, zero chromatic ghosting)
-      const dropletUrl = createSnellDisplacementDataUrl(144, 56, 28, 16, { domeMagnify: 0 });
+      // iOS 26 magnifying crystal loupe: Snell convex meniscus bezel + 1:1 isotropic dome lens
+      const dropletUrl = createSnellDisplacementDataUrl(160, 76, 38, 22, { domeMagnify: 0.28 });
 
       if (!circleUrl || !pillUrl || !cardUrl || !dropletUrl) return;
 
@@ -514,180 +513,434 @@ const LiquidGlass = (() => {
 
   /* ==========================================================================
      iOS 26 INTERACTIVE MOVING LIQUID DROPLET (#bottomDock)
-     - Tap any tab: droplet glides with damped spring + jelly squash & stretch
-       while briefly elevating into a magnifying chromatic Liquid Glass loupe.
-     - Touch & Drag across the dock: droplet tracks finger 1:1 with edge rubber-
-       banding, bends/magnifies icons directly beneath it, fires Haptics.tick()
-       crossing each tab, and switches screen on release.
-     - At rest (idle): pure CSS pill at z-index: 1 (0% extra GPU cost on scroll).
+     - Dual-layer zero-flicker optical handoff:
+         1. .dock-liquid-base (z-index: 1, behind tabs) — zero-cost CSS resting pill.
+         2. .dock-liquid-droplet (z-index: 6, OVER tabs) — crystal-clear Snell
+            magnifying lens active ONLY while pressing, dragging, or gliding.
+            At rest: visibility:hidden, backdrop-filter:none, 0 active rAF, 0 GPU cost.
+     - Zero layout thrashing: all tab metrics & dock bounds cached once at
+       pointerdown / ResizeObserver; rAF loop mutates ONLY GPU compositor transforms.
+     - 3 coupled scalar springs: position X, lift swell (0->1), volume-conserving
+       jelly stretch/squish, plus flick velocity projection & dock edge rubber-band.
      ========================================================================== */
   const DockDroplet = (() => {
     let dockEl = null;
+    let baseEl = null;
     let dropletEl = null;
     let tabs = [];
     let initialized = false;
 
+    // Cached layout geometry (zero DOM reads during pointermove or rAF)
+    let tabMetrics = [];
+    let baseW = 0;
+    let baseH = 0;
+    let baseY = 0;
+    let boundsMinX = 0;
+    let boundsMaxX = 0;
+    let cachedDockLeft = 0;
+    let cachedDockScaleX = 1;
+
+    // Coupled spring state
     let curX = 0;
-    let curY = 0;
     let curW = 0;
-    let curH = 0;
     let targetX = 0;
     let targetW = 0;
     let velX = 0;
 
+    let curLift = 0;
+    let targetLift = 0;
+    let velLift = 0;
+
+    let curStretch = 0;
+    let velStretch = 0;
+
+    let dockRubberX = 0;
+    let targetDockRubberX = 0;
+    let velDockRubberX = 0;
+    let dockRubberApplied = false;
+
+    let curSheenX = 0;
+    let overscrollMag = 0;
+    let arrivalSquishDone = false;
+
+    // Pointer interaction state
     let isPointerDown = false;
     let isDragging = false;
+    let isLoupeVisible = false;
+    let isBaseHidden = false;
     let activePointerId = null;
     let pointerStartClientX = 0;
-    let lastLocalX = 0;
-    let lastMoveTime = 0;
-    let dragVelocity = 0;
     let hoveredNav = '';
+    let pressedTabNav = '';
     let suppressNextClickUntil = 0;
+    let windowListenersAttached = false;
 
     let rafId = null;
     let lastFrameTime = 0;
-    let settleTimer = null;
-    let activeScaleX = 1;
-    let activeScaleY = 1;
+    let holdTimer = null;
+    let tapGraceTimer = null;
+
+    function prefersReducedMotion() {
+      try {
+        return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      } catch (_) {
+        return false;
+      }
+    }
 
     function getActiveTab() {
-      return tabs.find(t => t.classList.contains('active')) || tabs[0] || null;
-    }
-
-    function getTabMetrics(tab) {
-      if (!tab || !dockEl) return null;
-      const h = tab.offsetHeight;
-      const dockInnerH = dockEl.clientHeight || h;
-      const centeredY = Math.max(0, (dockInnerH - h) * 0.5);
-      return {
-        x: tab.offsetLeft,
-        y: centeredY,
-        w: tab.offsetWidth,
-        h,
-        nav: tab.getAttribute('data-nav') || ''
-      };
-    }
-
-    function getBounds() {
-      if (!tabs.length) return { minX: 0, maxX: 0 };
-      const first = getTabMetrics(tabs[0]);
-      const last = getTabMetrics(tabs[tabs.length - 1]);
-      return {
-        minX: first ? first.x : 0,
-        maxX: last ? last.x : 0
-      };
-    }
-
-    function applyTransform(sx, sy) {
-      if (!dropletEl) return;
-      dropletEl.style.width = `${curW.toFixed(1)}px`;
-      dropletEl.style.height = `${curH.toFixed(1)}px`;
-      dropletEl.style.transform = `translate3d(${curX.toFixed(2)}px, ${curY.toFixed(2)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
-    }
-
-    function enterLiquidLoupe(dragging) {
-      if (!dropletEl) return;
-      clearTimeout(settleTimer);
-      settleTimer = null;
-      dropletEl.classList.add('is-liquid-active');
-      dropletEl.classList.toggle('is-dragging', Boolean(dragging));
-    }
-
-    function scheduleExitLiquidLoupe(delayMs = 150) {
-      clearTimeout(settleTimer);
-      settleTimer = setTimeout(() => {
-        settleTimer = null;
-        if (!isPointerDown && !isDragging && dropletEl) {
-          dropletEl.classList.remove('is-liquid-active', 'is-dragging');
-        }
-      }, delayMs);
-    }
-
-    function clearHoveredTabClasses() {
-      tabs.forEach(t => t.classList.remove('is-droplet-hover'));
-    }
-
-    function findClosestTabByCenter(centerX) {
-      let best = tabs[0] || null;
-      let bestDist = Infinity;
       for (let i = 0; i < tabs.length; i++) {
-        const m = getTabMetrics(tabs[i]);
-        if (!m) continue;
-        const c = m.x + m.w * 0.5;
-        const d = Math.abs(centerX - c);
+        if (tabs[i].classList.contains('active')) return tabs[i];
+      }
+      return tabs[0] || null;
+    }
+
+    function cacheLayoutMetrics() {
+      if (!dockEl || !tabs.length) return false;
+      const dockInnerH = dockEl.clientHeight || 0;
+      const next = [];
+      for (let i = 0; i < tabs.length; i++) {
+        const el = tabs[i];
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        if (w <= 0 || h <= 0) return false;
+        const x = el.offsetLeft;
+        const y = Math.max(0, (dockInnerH - h) * 0.5);
+        next.push({
+          el,
+          iconEl: el.querySelector('svg'),
+          labelEl: el.querySelector('span'),
+          x,
+          y,
+          w,
+          h,
+          cx: x + w * 0.5,
+          nav: el.getAttribute('data-nav') || '',
+          lastIconTf: '',
+          lastLabelTf: ''
+        });
+      }
+
+      tabMetrics = next;
+      boundsMinX = next[0].x;
+      boundsMaxX = next[next.length - 1].x;
+
+      const refW = next[0].w;
+      const refH = next[0].h;
+      const refY = next[0].y;
+      if (Math.abs(refW - baseW) > 0.25 || Math.abs(refH - baseH) > 0.25 || Math.abs(refY - baseY) > 0.25) {
+        baseW = refW;
+        baseH = refH;
+        baseY = refY;
+        const wPx = `${baseW.toFixed(1)}px`;
+        const hPx = `${baseH.toFixed(1)}px`;
+        if (baseEl) {
+          baseEl.style.width = wPx;
+          baseEl.style.height = hPx;
+        }
+        if (dropletEl) {
+          dropletEl.style.width = wPx;
+          dropletEl.style.height = hPx;
+        }
+      }
+
+      const wasRubber = dockRubberApplied;
+      if (wasRubber) clearDockRubberBand();
+      const rect = dockEl.getBoundingClientRect();
+      if (rect && rect.width > 0) {
+        cachedDockLeft = rect.left;
+        cachedDockScaleX = dockEl.offsetWidth / rect.width;
+      }
+      if (wasRubber) applyDockRubberBand(dockRubberX);
+      return true;
+    }
+
+    function getMetricByNav(nav) {
+      if (!tabMetrics.length) return null;
+      if (nav) {
+        for (let i = 0; i < tabMetrics.length; i++) {
+          if (tabMetrics[i].nav === nav) return tabMetrics[i];
+        }
+      }
+      const active = getActiveTab();
+      const activeNav = active ? active.getAttribute('data-nav') : '';
+      for (let i = 0; i < tabMetrics.length; i++) {
+        if (tabMetrics[i].nav === activeNav) return tabMetrics[i];
+      }
+      return tabMetrics[0];
+    }
+
+    function findClosestMetricByCenter(centerX) {
+      if (!tabMetrics.length) return null;
+      let best = tabMetrics[0];
+      let bestDist = Math.abs(centerX - best.cx);
+      for (let i = 1; i < tabMetrics.length; i++) {
+        const d = Math.abs(centerX - tabMetrics[i].cx);
         if (d < bestDist) {
           bestDist = d;
-          best = tabs[i];
+          best = tabMetrics[i];
         }
       }
       return best;
     }
 
+    function placeBaseAt(x, w) {
+      if (!baseEl || baseW <= 0) return;
+      const sx = w > 0 ? (w / baseW) : 1;
+      baseEl.style.transform = Math.abs(sx - 1) > 0.004
+        ? `translate3d(${x.toFixed(2)}px, ${baseY.toFixed(2)}px, 0) scaleX(${sx.toFixed(4)})`
+        : `translate3d(${x.toFixed(2)}px, ${baseY.toFixed(2)}px, 0)`;
+    }
+
+    function applyDropletTransform(sx, sy, opacity) {
+      if (!dropletEl || baseW <= 0) return;
+      const widthRatio = curW > 0 ? (curW / baseW) : 1;
+      const finalSx = sx * widthRatio;
+      dropletEl.style.transform = `translate3d(${curX.toFixed(2)}px, ${baseY.toFixed(2)}px, 0) scale(${finalSx.toFixed(4)}, ${sy.toFixed(4)})`;
+      if (typeof opacity === 'number') {
+        dropletEl.style.opacity = opacity.toFixed(3);
+      }
+    }
+
+    function setLoupeVisible(visible) {
+      if (!dropletEl || isLoupeVisible === visible) return;
+      isLoupeVisible = visible;
+      if (visible) {
+        dropletEl.classList.add('is-liquid-active');
+      } else {
+        dropletEl.classList.remove('is-liquid-active', 'is-dragging');
+        dropletEl.style.opacity = '';
+        dropletEl.style.removeProperty('--lg-sheen-x');
+      }
+    }
+
+    function setBaseHidden(hidden) {
+      if (!dockEl || isBaseHidden === hidden) return;
+      isBaseHidden = hidden;
+      dockEl.classList.toggle('is-droplet-active', hidden);
+    }
+
+    function clearHoveredTabClasses() {
+      for (let i = 0; i < tabs.length; i++) {
+        tabs[i].classList.remove('is-droplet-hover');
+      }
+    }
+
+    function clearProximityIconTransforms() {
+      for (let i = 0; i < tabMetrics.length; i++) {
+        const m = tabMetrics[i];
+        if (m.iconEl && m.lastIconTf) {
+          m.iconEl.style.transform = '';
+          m.lastIconTf = '';
+        }
+        if (m.labelEl && m.lastLabelTf) {
+          m.labelEl.style.transform = '';
+          m.lastLabelTf = '';
+        }
+      }
+    }
+
+    /**
+     * Real convex-lens optical refraction parallax & isotropic magnification
+     * applied directly to tab icons & labels via pure GPU compositor transforms.
+     * - Eliminates Chromium nested-SVG double-vision/coordinate bugs completely.
+     * - Pulls approaching/departing icons gently inward across the curved meniscus
+     *   (dx = -u * (1 - u^2) * bendPx) and magnifies sharply at center (u = 0).
+     */
+    function updateProximityIconLensing() {
+      if (!tabMetrics.length || curLift <= 0.01) {
+        clearProximityIconTransforms();
+        return;
+      }
+      const centerX = curX + curW * 0.5;
+      const lensRadius = Math.max(40, curW * 0.76);
+      const lift = Math.min(1.08, curLift);
+
+      for (let i = 0; i < tabMetrics.length; i++) {
+        const m = tabMetrics[i];
+        const rel = (m.cx - centerX) / lensRadius; // [-1, 1] inside lens influence
+        const absRel = Math.abs(rel);
+        if (absRel >= 1) {
+          if (m.iconEl && m.lastIconTf) {
+            m.iconEl.style.transform = '';
+            m.lastIconTf = '';
+          }
+          if (m.labelEl && m.lastLabelTf) {
+            m.labelEl.style.transform = '';
+            m.lastLabelTf = '';
+          }
+          continue;
+        }
+
+        const oneMinusU2 = 1 - absRel * absRel;
+        const dome = oneMinusU2 * oneMinusU2 * lift; // smooth bell: 1 at center, 0 at rim
+        // Optical refraction pull toward lens center as icon crosses the curved meniscus
+        const bendX = -rel * oneMinusU2 * 5.2 * lift;
+
+        if (m.iconEl) {
+          const sc = 1 + dome * 0.145;
+          const ty = -dome * 1.4;
+          const tf = `translate3d(${bendX.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sc.toFixed(3)})`;
+          if (tf !== m.lastIconTf) {
+            m.iconEl.style.transform = tf;
+            m.lastIconTf = tf;
+          }
+        }
+        if (m.labelEl) {
+          const scL = 1 + dome * 0.085;
+          const bendXL = bendX * 0.72;
+          const tyL = dome * 0.6;
+          const tfL = `translate3d(${bendXL.toFixed(2)}px, ${tyL.toFixed(2)}px, 0) scale(${scL.toFixed(3)})`;
+          if (tfL !== m.lastLabelTf) {
+            m.labelEl.style.transform = tfL;
+            m.lastLabelTf = tfL;
+          }
+        }
+      }
+    }
+
+    function clearDockRubberBand() {
+      if (!dockEl || !dockRubberApplied) return;
+      dockRubberApplied = false;
+      dockEl.style.removeProperty('--dock-rubber-x');
+      dockEl.style.removeProperty('--dock-rubber-sx');
+      dockEl.style.removeProperty('--dock-rubber-sy');
+    }
+
+    function applyDockRubberBand(rx) {
+      if (!dockEl) return;
+      if (Math.abs(rx) < 0.06) {
+        clearDockRubberBand();
+        return;
+      }
+      dockRubberApplied = true;
+      const absNorm = Math.min(1, Math.abs(rx) / 6);
+      const sx = 1 + absNorm * 0.018;
+      const sy = 1 - absNorm * 0.008;
+      dockEl.style.setProperty('--dock-rubber-x', `${rx.toFixed(2)}px`);
+      dockEl.style.setProperty('--dock-rubber-sx', sx.toFixed(4));
+      dockEl.style.setProperty('--dock-rubber-sy', sy.toFixed(4));
+    }
+
     function stepSpring(now) {
       rafId = null;
-      if (!dropletEl || !dockEl) return;
+      if (!dropletEl || !dockEl || baseW <= 0) return;
 
       const dt = Math.min(0.032, Math.max(0.004, (now - lastFrameTime) / 1000));
       lastFrameTime = now;
+      const reduced = prefersReducedMotion();
 
-      if (isDragging) {
-        // Smooth follow during finger drag + velocity-coupled jelly deformation
-        const followRate = 1 - Math.exp(-36 * dt);
-        const prevX = curX;
-        curX += (targetX - curX) * followRate;
-        curW += (targetW - curW) * followRate;
-        const instVel = (curX - prevX) / dt;
-        dragVelocity = dragVelocity * 0.65 + instVel * 0.35;
+      // 1. Horizontal position spring (tight responsive mass on drag, lively Apple spring on glide/snap)
+      const posStiffness = isDragging ? 620 : 340;
+      const posDamping = isDragging ? 38 : 25;
+      const dispX = targetX - curX;
+      const accX = dispX * posStiffness - velX * posDamping;
+      velX += accX * dt;
+      curX += velX * dt;
+      curW += (targetW - curW) * Math.min(1, dt * 22);
 
-        const stretch = Math.min(0.11, Math.abs(dragVelocity) * 0.00018);
-        const targetSx = 1.03 + stretch;
-        const targetSy = 1.04 - stretch * 0.30;
-        activeScaleX += (targetSx - activeScaleX) * 0.32;
-        activeScaleY += (targetSy - activeScaleY) * 0.32;
-        applyTransform(activeScaleX, activeScaleY);
-
-        rafId = requestAnimationFrame(stepSpring);
-        return;
+      // 2. Arrival squish & smooth landing handoff
+      if (!isPointerDown && !isDragging) {
+        if (!arrivalSquishDone && Math.abs(dispX) < 16) {
+          arrivalSquishDone = true;
+          if (!reduced) {
+            const impact = Math.min(1.4, Math.max(0.22, Math.abs(velX) * 0.0018));
+            velStretch -= impact;
+          }
+          targetLift = 0;
+          placeBaseAt(targetX, targetW);
+        }
       }
 
-      // Critically-lively Apple spring physics (stiffness + damping)
-      const stiffness = 340;
-      const damping = 26;
-      const disp = targetX - curX;
-      const accel = disp * stiffness - velX * damping;
-      velX += accel * dt;
-      curX += velX * dt;
-      curW += (targetW - curW) * Math.min(1, dt * 18);
+      // 3. Lift/swell spring (0 = resting pill, 1 = elevated overhanging iOS 26 crystal loupe)
+      const liftStiffness = targetLift > 0.5 ? 430 : 290;
+      const liftDamping = targetLift > 0.5 ? 27 : 26;
+      const accLift = (targetLift - curLift) * liftStiffness - velLift * liftDamping;
+      velLift += accLift * dt;
+      curLift = Math.max(0, curLift + velLift * dt);
 
-      // Squash & stretch proportional to glide speed, plus subtle swell while pressed
-      const speedStretch = Math.min(0.11, Math.abs(velX) * 0.00016);
-      const restSx = isPointerDown ? 1.03 : 1.0;
-      const restSy = isPointerDown ? 1.04 : 1.0;
-      const desiredSx = restSx + speedStretch;
-      const desiredSy = restSy - speedStretch * 0.32;
-      activeScaleX += (desiredSx - activeScaleX) * Math.min(1, dt * 22);
-      activeScaleY += (desiredSy - activeScaleY) * Math.min(1, dt * 22);
+      // 4. Volume-conserving jelly stretch/squish spring
+      const desiredStretch = reduced
+        ? 0
+        : (Math.min(0.22, Math.abs(velX) / 1280) + Math.min(0.08, overscrollMag * 0.0024));
+      const stretchStiffness = 280;
+      const stretchDamping = 17;
+      const accStretch = (desiredStretch - curStretch) * stretchStiffness - velStretch * stretchDamping;
+      velStretch += accStretch * dt;
+      curStretch = Math.max(-0.14, Math.min(0.28, curStretch + velStretch * dt));
 
+      // 5. Dock container edge rubber-band spring
+      const accRubber = (targetDockRubberX - dockRubberX) * 380 - velDockRubberX * 26;
+      velDockRubberX += accRubber * dt;
+      dockRubberX += velDockRubberX * dt;
+      if (!reduced) {
+        applyDockRubberBand(dockRubberX);
+      }
+
+      // 6. Compute final liquid lens scales (overhangs dock top/bottom like real iOS 26!)
+      const liftClamped = Math.min(1.10, curLift);
+      const swellX = reduced ? 1 : (1 + liftClamped * 0.11);
+      const swellY = reduced ? 1 : (1 + liftClamped * 0.21);
+      const sx = Math.max(0.88, swellX * (1 + curStretch));
+      const sy = Math.max(0.88, swellY / (1 + curStretch * 0.56));
+
+      // 7. Synchronized dual-layer crossfade (base behind icon <-> crystal loupe over icon)
+      if (targetLift > 0.5) {
+        setBaseHidden(true);
+        setLoupeVisible(true);
+      } else if (curLift < 0.58) {
+        placeBaseAt(targetX, targetW);
+        setBaseHidden(false);
+      }
+
+      const loupeOpacity = targetLift > 0.5
+        ? Math.min(1, curLift * 2.5)
+        : Math.max(0, Math.min(1, curLift / 0.52));
+
+      // Velocity-reactive specular meniscus highlight angle (pure GPU transform on ::after)
+      const targetSheenX = reduced ? 0 : Math.max(-14, Math.min(14, velX * 0.018));
+      curSheenX += (targetSheenX - curSheenX) * Math.min(1, dt * 18);
+      if (isLoupeVisible) {
+        dropletEl.style.setProperty('--lg-sheen-x', `${curSheenX.toFixed(2)}px`);
+      }
+
+      // 8. Check complete settle -> zero idle GPU/CPU footprint
       const settled =
         !isPointerDown &&
+        !isDragging &&
+        targetLift <= 0.001 &&
         Math.abs(targetX - curX) < 0.35 &&
-        Math.abs(velX) < 1.5 &&
-        Math.abs(activeScaleX - 1) < 0.006 &&
-        Math.abs(activeScaleY - 1) < 0.006;
+        Math.abs(velX) < 2.0 &&
+        curLift < 0.015 &&
+        Math.abs(velLift) < 0.08 &&
+        Math.abs(curStretch) < 0.008 &&
+        Math.abs(dockRubberX) < 0.08;
 
       if (settled) {
         curX = targetX;
         curW = targetW;
         velX = 0;
-        activeScaleX = 1;
-        activeScaleY = 1;
-        applyTransform(1, 1);
-        scheduleExitLiquidLoupe(120);
+        curLift = 0;
+        velLift = 0;
+        curStretch = 0;
+        velStretch = 0;
+        dockRubberX = 0;
+        targetDockRubberX = 0;
+        velDockRubberX = 0;
+        overscrollMag = 0;
+        curSheenX = 0;
+
+        placeBaseAt(curX, curW);
+        setBaseHidden(false);
+        setLoupeVisible(false);
+        clearDockRubberBand();
+        clearProximityIconTransforms();
+        dockEl.classList.remove('is-droplet-scrubbing');
         return;
       }
 
-      applyTransform(activeScaleX, activeScaleY);
+      applyDropletTransform(sx, sy, loupeOpacity);
+      updateProximityIconLensing();
       rafId = requestAnimationFrame(stepSpring);
     }
 
@@ -699,15 +952,23 @@ const LiquidGlass = (() => {
 
     function syncToScreen(screenName, opts = {}) {
       if (!initialized || !dockEl || !dropletEl) return;
-      const tab = (screenName && tabs.find(t => t.getAttribute('data-nav') === screenName)) || getActiveTab();
-      const m = getTabMetrics(tab);
+      if (!tabMetrics.length || !opts.animate) {
+        if (!cacheLayoutMetrics()) return;
+      }
+      const m = getMetricByNav(screenName);
       if (!m || m.w <= 0) return;
 
-      const animate = Boolean(opts.animate) && curW > 0 && Math.abs(m.x - curX) > 2;
-      curY = m.y;
-      curH = m.h;
+      clearTimeout(tapGraceTimer);
+      tapGraceTimer = null;
+
+      const hasDistance = curW > 0 && Math.abs(m.x - curX) > 1.5;
+      const isCurrentlyActive = curLift > 0.02 || Math.abs(velX) > 2 || isLoupeVisible;
+      const animate = Boolean(opts.animate) && (hasDistance || isCurrentlyActive);
+
       targetX = m.x;
       targetW = m.w;
+      targetDockRubberX = 0;
+      overscrollMag = 0;
 
       if (!animate) {
         if (rafId !== null) {
@@ -717,68 +978,148 @@ const LiquidGlass = (() => {
         curX = m.x;
         curW = m.w;
         velX = 0;
-        activeScaleX = 1;
-        activeScaleY = 1;
-        applyTransform(1, 1);
+        curLift = 0;
+        targetLift = 0;
+        velLift = 0;
+        curStretch = 0;
+        velStretch = 0;
+        dockRubberX = 0;
+        velDockRubberX = 0;
+        curSheenX = 0;
+
+        placeBaseAt(curX, curW);
+        if (baseEl) baseEl.classList.add('is-ready');
         dropletEl.classList.add('is-ready');
-        if (!isPointerDown && !isDragging) {
-          dropletEl.classList.remove('is-liquid-active', 'is-dragging');
-        }
+        setBaseHidden(false);
+        setLoupeVisible(false);
+        clearDockRubberBand();
+        clearProximityIconTransforms();
+        dockEl.classList.remove('is-droplet-scrubbing');
         return;
       }
 
+      if (baseEl) baseEl.classList.add('is-ready');
       dropletEl.classList.add('is-ready');
-      enterLiquidLoupe(false);
+      // If gliding to a new tab, keep crystal loupe lifted until arrival; if already right on target after drag, land smoothly
+      if (hasDistance) {
+        targetLift = 1;
+        arrivalSquishDone = false;
+        setBaseHidden(true);
+        setLoupeVisible(true);
+      } else {
+        targetLift = 0;
+        arrivalSquishDone = true;
+        placeBaseAt(targetX, targetW);
+      }
       ensureLoopRunning();
     }
 
     function clientXToDockLocal(clientX) {
-      const rect = dockEl.getBoundingClientRect();
-      if (!rect || rect.width <= 0) return 0;
-      const scaleX = dockEl.offsetWidth / rect.width;
-      return (clientX - rect.left) * scaleX;
+      return (clientX - cachedDockLeft) * cachedDockScaleX;
+    }
+
+    function attachWindowPointerListeners() {
+      if (windowListenersAttached) return;
+      windowListenersAttached = true;
+      window.addEventListener('pointermove', onPointerMove, { passive: true });
+      window.addEventListener('pointerup', onPointerUp, { passive: true });
+      window.addEventListener('pointercancel', onPointerCancel, { passive: true });
+    }
+
+    function detachWindowPointerListeners() {
+      if (!windowListenersAttached) return;
+      windowListenersAttached = false;
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+    }
+
+    function onPointerUp(e) {
+      finishPointer(e, false);
+    }
+
+    function onPointerCancel(e) {
+      finishPointer(e, true);
     }
 
     function onPointerDown(e) {
       if (!dockEl || !dropletEl) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
 
-      const activeTab = getActiveTab();
-      const activeM = getTabMetrics(activeTab);
+      if (!cacheLayoutMetrics()) return;
+      const activeM = getMetricByNav(null);
       if (!activeM || activeM.w <= 0) return;
 
-      // Sync baseline if layout changed
+      clearTimeout(holdTimer);
+      clearTimeout(tapGraceTimer);
+      holdTimer = null;
+      tapGraceTimer = null;
+
       if (curW <= 0) {
         curX = activeM.x;
-        curY = activeM.y;
         curW = activeM.w;
-        curH = activeM.h;
         targetX = activeM.x;
         targetW = activeM.w;
       }
 
+      const pressedBtn = e.target && e.target.closest ? e.target.closest('.dock-tab') : null;
+      pressedTabNav = pressedBtn ? (pressedBtn.getAttribute('data-nav') || '') : '';
+
       isPointerDown = true;
       isDragging = false;
+      arrivalSquishDone = false;
       activePointerId = e.pointerId;
       pointerStartClientX = e.clientX;
-      lastLocalX = clientXToDockLocal(e.clientX);
-      lastMoveTime = performance.now();
-      dragVelocity = 0;
       hoveredNav = activeM.nav;
+      overscrollMag = 0;
+      targetDockRubberX = 0;
 
-      enterLiquidLoupe(false);
+      if (baseEl) baseEl.classList.add('is-ready');
+      dropletEl.classList.add('is-ready');
+      targetLift = 1;
+      setBaseHidden(true);
+      setLoupeVisible(true);
+      attachWindowPointerListeners();
       ensureLoopRunning();
+
+      // Press-and-hold on another tab smoothly attracts the crystal droplet right under your finger
+      if (pressedTabNav && pressedTabNav !== activeM.nav) {
+        holdTimer = setTimeout(() => {
+          holdTimer = null;
+          if (!isPointerDown || isDragging) return;
+          const pm = getMetricByNav(pressedTabNav);
+          if (!pm) return;
+          isDragging = true;
+          dockEl.classList.add('is-droplet-scrubbing');
+          dropletEl.classList.add('is-dragging');
+          targetX = pm.x;
+          targetW = pm.w;
+          hoveredNav = pm.nav;
+          clearHoveredTabClasses();
+          pm.el.classList.add('is-droplet-hover');
+          if (window.Haptics && typeof window.Haptics.tick === 'function') {
+            window.Haptics.tick();
+          }
+          ensureLoopRunning();
+        }, 145);
+      }
     }
 
     function onPointerMove(e) {
       if (!isPointerDown || e.pointerId !== activePointerId || !dockEl) return;
 
       const dxScreen = e.clientX - pointerStartClientX;
-      const localX = clientXToDockLocal(e.clientX);
-
-      if (!isDragging && Math.abs(dxScreen) > 7) {
+      if (!isDragging && Math.abs(dxScreen) > 5) {
+        clearTimeout(holdTimer);
+        holdTimer = null;
         isDragging = true;
-        enterLiquidLoupe(true);
+        dockEl.classList.add('is-droplet-scrubbing');
+        dropletEl.classList.add('is-dragging');
+        const initialMetric = getMetricByNav(hoveredNav);
+        if (initialMetric && initialMetric.el) {
+          clearHoveredTabClasses();
+          initialMetric.el.classList.add('is-droplet-hover');
+        }
         try {
           if (typeof dockEl.setPointerCapture === 'function') {
             dockEl.setPointerCapture(e.pointerId);
@@ -788,30 +1129,33 @@ const LiquidGlass = (() => {
 
       if (!isDragging) return;
 
-      const now = performance.now();
-      const dtMs = Math.max(4, now - lastMoveTime);
-      dragVelocity = ((localX - lastLocalX) / dtMs) * 1000;
-      lastLocalX = localX;
-      lastMoveTime = now;
+      const localX = clientXToDockLocal(e.clientX);
+      const rawDesiredX = localX - curW * 0.5;
+      let desiredX = rawDesiredX;
+      let over = 0;
 
-      const bounds = getBounds();
-      let desiredX = localX - curW * 0.5;
-      if (desiredX < bounds.minX) {
-        desiredX = bounds.minX + (desiredX - bounds.minX) * 0.24;
-      } else if (desiredX > bounds.maxX) {
-        desiredX = bounds.maxX + (desiredX - bounds.maxX) * 0.24;
+      // Tight, graceful rubber-band resistance at left/right dock caps (authentic iOS 26 feel)
+      if (rawDesiredX < boundsMinX) {
+        over = rawDesiredX - boundsMinX; // negative
+        const damped = Math.atan(over / 44) * 7.5;
+        desiredX = boundsMinX + damped;
+      } else if (rawDesiredX > boundsMaxX) {
+        over = rawDesiredX - boundsMaxX; // positive
+        const damped = Math.atan(over / 44) * 7.5;
+        desiredX = boundsMaxX + damped;
       }
+
+      overscrollMag = Math.abs(over);
+      targetDockRubberX = over === 0 ? 0 : Math.max(-6, Math.min(6, Math.atan(over / 64) * 5.5));
       targetX = desiredX;
 
-      const closestTab = findClosestTabByCenter(desiredX + curW * 0.5);
-      if (closestTab) {
-        const nav = closestTab.getAttribute('data-nav') || '';
-        const m = getTabMetrics(closestTab);
-        if (m) targetW = m.w;
-        if (nav && nav !== hoveredNav) {
-          hoveredNav = nav;
+      const closest = findClosestMetricByCenter(desiredX + curW * 0.5);
+      if (closest) {
+        targetW = closest.w;
+        if (closest.nav && closest.nav !== hoveredNav) {
+          hoveredNav = closest.nav;
           clearHoveredTabClasses();
-          closestTab.classList.add('is-droplet-hover');
+          closest.el.classList.add('is-droplet-hover');
           if (window.Haptics && typeof window.Haptics.tick === 'function') {
             window.Haptics.tick();
           }
@@ -824,13 +1168,18 @@ const LiquidGlass = (() => {
     function finishPointer(e, canceled) {
       if (!isPointerDown || (activePointerId !== null && e && e.pointerId !== activePointerId)) return;
 
+      clearTimeout(holdTimer);
+      holdTimer = null;
+      detachWindowPointerListeners();
+
       const wasDragging = isDragging;
-      const finalNav = hoveredNav;
       const pid = activePointerId;
 
       isPointerDown = false;
       isDragging = false;
       activePointerId = null;
+      overscrollMag = 0;
+      targetDockRubberX = 0;
       clearHoveredTabClasses();
 
       try {
@@ -840,23 +1189,38 @@ const LiquidGlass = (() => {
       } catch (_) {}
 
       if (dropletEl) dropletEl.classList.remove('is-dragging');
+      if (dockEl) dockEl.classList.remove('is-droplet-scrubbing');
 
       if (wasDragging) {
-        suppressNextClickUntil = performance.now() + 180;
-        if (!canceled && finalNav) {
+        suppressNextClickUntil = performance.now() + 200;
+        if (!canceled) {
+          // Flick momentum projection: fast horizontal swipe reliably advances to adjacent tab
+          const maxProj = baseW > 0 ? baseW * 0.56 : 64;
+          const projOffset = Math.max(-maxProj, Math.min(maxProj, velX * 0.068));
+          const projectedMetric = findClosestMetricByCenter(curX + curW * 0.5 + projOffset);
+          const finalNav = (projectedMetric && projectedMetric.nav) || hoveredNav;
+
           const currentActive = getActiveTab();
           const currentNav = currentActive ? currentActive.getAttribute('data-nav') : '';
-          if (finalNav !== currentNav && typeof window.switchScreen === 'function') {
+          if (finalNav && finalNav !== currentNav && typeof window.switchScreen === 'function') {
             window.switchScreen(finalNav);
           } else {
-            syncToScreen(finalNav, { animate: true });
+            syncToScreen(finalNav || currentNav, { animate: true });
           }
         } else {
           syncToScreen(null, { animate: true });
         }
       } else {
-        // Regular tap: let click handler switch screen (or gently release swell)
-        ensureLoopRunning();
+        // Brief grace window so click -> switchScreen() launches seamlessly without a 1-frame dip
+        tapGraceTimer = setTimeout(() => {
+          tapGraceTimer = null;
+          if (!isPointerDown && !isDragging) {
+            targetLift = 0;
+            arrivalSquishDone = true;
+            placeBaseAt(targetX, targetW);
+            ensureLoopRunning();
+          }
+        }, 42);
       }
     }
 
@@ -865,6 +1229,15 @@ const LiquidGlass = (() => {
       dockEl = document.getElementById('bottomDock');
       dropletEl = document.getElementById('dockLiquidDroplet');
       if (!dockEl || !dropletEl) return;
+
+      baseEl = document.getElementById('dockLiquidBase');
+      if (!baseEl) {
+        baseEl = document.createElement('div');
+        baseEl.id = 'dockLiquidBase';
+        baseEl.className = 'dock-liquid-base';
+        baseEl.setAttribute('aria-hidden', 'true');
+        dockEl.insertBefore(baseEl, dropletEl);
+      }
 
       tabs = Array.from(dockEl.querySelectorAll('.dock-tab'));
       if (!tabs.length) return;
@@ -881,9 +1254,6 @@ const LiquidGlass = (() => {
       }, true);
 
       dockEl.addEventListener('pointerdown', onPointerDown, { passive: true });
-      window.addEventListener('pointermove', onPointerMove, { passive: true });
-      window.addEventListener('pointerup', (e) => finishPointer(e, false), { passive: true });
-      window.addEventListener('pointercancel', (e) => finishPointer(e, true), { passive: true });
 
       // Keep droplet pixel-aligned across mobile/desktop/Echo Show resizes
       if (typeof ResizeObserver === 'function') {
