@@ -192,6 +192,7 @@ window.NativeMediaSession = (function initNativeMediaSession() {
     const thumb = state.playingThumb || cover;
 
     syncDocumentTitle(title, artist);
+    syncNativeAndroidNotification();
     if (!supported || typeof MediaMetadata === 'undefined') return;
     bindActionHandlers();
 
@@ -251,7 +252,9 @@ window.NativeMediaSession = (function initNativeMediaSession() {
   }
 
   function syncPlaybackState() {
-    if (!supported || typeof state === 'undefined') return;
+    if (typeof state === 'undefined') return;
+    syncNativeAndroidNotification();
+    if (!supported) return;
     bindActionHandlers();
     syncAudioAnchor();
     try {
