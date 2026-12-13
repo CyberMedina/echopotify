@@ -114,6 +114,7 @@ window.NativeMediaSession = (function initNativeMediaSession() {
       spotifyFetch(`/me/player/seek?position_ms=${seekMs}`, { method: 'PUT' });
     }
     syncPositionState(true);
+    syncNativeAndroidNotification();
   }
 
   function bindActionHandlers() {
@@ -261,12 +262,54 @@ window.NativeMediaSession = (function initNativeMediaSession() {
       }
     } catch (_) { }
     syncPositionState(true);
+    syncNativeAndroidNotification();
   }
+
+  function syncNativeAndroidNotification() {
+    if (typeof window === 'undefined' || !window.SpotiEchoNative || typeof window.SpotiEchoNative.updateMediaNotification !== 'function') {
+      return;
+    }
+    if (typeof state === 'undefined') return;
+    const title = (state.playingTrackTitle || '').trim();
+    const artist = (state.playingArtist || 'Spotify').trim();
+    const album = (state.playingAlbumTitle || '').trim();
+    const cover = (state.playingCover && !String(state.playingCover).startsWith('data:'))
+      ? String(state.playingCover)
+      : ((state.playingThumb && !String(state.playingThumb).startsWith('data:')) ? String(state.playingThumb) : '');
+    const durMs = Math.max(0, Math.round((Number(state.durationSec) || 0) * 1000));
+    const posMs = Math.max(0, Math.round((Number(state.currentTimeSec) || 0) * 1000));
+    try {
+      window.SpotiEchoNative.updateMediaNotification(
+        title,
+        artist,
+        album,
+        cover,
+        Boolean(state.isPlaying),
+        durMs,
+        posMs
+      );
+    } catch (_) { }
+  }
+
+  window.handleNativeMediaAction = (action, seekSec) => {
+    if (action === 'play') {
+      if (typeof state !== 'undefined' && !state.isPlaying && typeof togglePlayPause === 'function') togglePlayPause();
+    } else if (action === 'pause') {
+      if (typeof state !== 'undefined' && state.isPlaying && typeof togglePlayPause === 'function') togglePlayPause();
+    } else if (action === 'next') {
+      if (typeof skipNextTrack === 'function') skipNextTrack();
+    } else if (action === 'prev') {
+      if (typeof skipPrevTrack === 'function') skipPrevTrack();
+    } else if (action === 'seek' && typeof seekSec === 'number' && seekSec >= 0) {
+      seekToSeconds(seekSec);
+    }
+  };
 
   function sync(forceReassert = false) {
     syncAudioAnchor();
     syncMetadata(Boolean(forceReassert));
     syncPlaybackState();
+    syncNativeAndroidNotification();
     if (forceReassert) scheduleReassert();
   }
 

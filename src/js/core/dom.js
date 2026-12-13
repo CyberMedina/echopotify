@@ -189,14 +189,18 @@ function syncSystemBarsColor(forceRepaint = false) {
     document.body.style.backgroundColor = bottomColor;
   }
 
-  // En APK nativo (Capacitor): fullscreen inmersivo en Now Playing y Álbum, standalone edge-to-edge en el resto
+  // En APK nativo (Capacitor): modo standalone edge-to-edge en TODAS las pantallas con íconos adaptables al tema
   if (typeof window !== 'undefined' && window.SpotiEchoNative && typeof window.SpotiEchoNative.setImmersive === 'function') {
-    const wantImmersive = Boolean(
-      typeof state !== 'undefined' && (state.isNowPlayingOpen || state.activeScreen === 'album')
-    );
-    const lightIcons = !isDark && !wantImmersive;
+    let lightIcons = !isDark;
+    if (typeof state !== 'undefined' && state.isNowPlayingOpen) {
+      lightIcons = false;
+    } else if (typeof state !== 'undefined' && state.activeScreen === 'album') {
+      lightIcons = Boolean(document.body && document.body.classList.contains('album-light-active'));
+    } else if (typeof state !== 'undefined' && state.activeScreen === 'artist') {
+      lightIcons = false;
+    }
     try {
-      window.SpotiEchoNative.setImmersive(wantImmersive, lightIcons);
+      window.SpotiEchoNative.setImmersive(false, lightIcons);
     } catch (_) { }
   }
 }
