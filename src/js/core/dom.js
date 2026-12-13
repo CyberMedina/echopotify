@@ -188,5 +188,16 @@ function syncSystemBarsColor(forceRepaint = false) {
   if (document.body) {
     document.body.style.backgroundColor = bottomColor;
   }
+
+  // En APK nativo (Capacitor): fullscreen inmersivo en Now Playing y Álbum, standalone edge-to-edge en el resto
+  if (typeof window !== 'undefined' && window.SpotiEchoNative && typeof window.SpotiEchoNative.setImmersive === 'function') {
+    const wantImmersive = Boolean(
+      typeof state !== 'undefined' && (state.isNowPlayingOpen || state.activeScreen === 'album')
+    );
+    const lightIcons = !isDark && !wantImmersive;
+    try {
+      window.SpotiEchoNative.setImmersive(wantImmersive, lightIcons);
+    } catch (_) { }
+  }
 }
 
