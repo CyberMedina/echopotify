@@ -765,7 +765,8 @@ body.album-dark-active .bottom-dock.has-liquid-droplet .dock-tab.is-droplet-hove
   color: #ffffff;
 }
 
-/* Layer 1: Zero-Cost Resting Active Pill (z-index: 1 behind tabs, 0 backdrop filters, 0 idle GPU cost) */
+/* Layer 1: Zero-Cost Resting Active Pill (z-index: 1 behind tabs, 0 backdrop filters, 0 idle GPU cost)
+   During motion, JS drives opacity + transform in 1:1 lockstep with .dock-liquid-droplet -> zero double-border! */
 .dock-liquid-base {
   position: absolute;
   top: 0;
@@ -777,7 +778,6 @@ body.album-dark-active .bottom-dock.has-liquid-droplet .dock-tab.is-droplet-hove
   transform-origin: center center;
   background: var(--lg-tint-droplet);
   box-shadow: var(--lg-shadow-droplet);
-  transition: opacity 0.16s ease-out;
 }
 
 .dock-liquid-base.is-ready {
@@ -785,8 +785,7 @@ body.album-dark-active .bottom-dock.has-liquid-droplet .dock-tab.is-droplet-hove
 }
 
 .bottom-dock.is-droplet-active .dock-liquid-base {
-  opacity: 0;
-  transition: opacity 0.09s ease-out;
+  will-change: transform, opacity;
 }
 
 /* Layer 2: iOS 26 Elevated Crystal Magnifying Loupe (z-index: 6 OVER tabs, active ONLY during touch/slide/glide) */
@@ -806,20 +805,20 @@ body.album-dark-active .bottom-dock.has-liquid-droplet .dock-tab.is-droplet-hove
   -webkit-backdrop-filter: none;
 }
 
-/* Prismatic Fresnel Rim (1.5px thick curved glass edge catchlight — zero extra SVG passes!) */
+/* Precision 1.25px Prismatic Fresnel Bevel Rim (crisp Apple iOS 26 curved glass catchlight) */
 .dock-liquid-droplet::before {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 1.5px;
+  padding: 1.25px;
   background: linear-gradient(
-    145deg,
-    rgba(255, 255, 255, 1) 0%,
-    rgba(205, 238, 255, 0.84) 22%,
-    rgba(255, 255, 255, 0.22) 48%,
-    rgba(255, 214, 240, 0.68) 76%,
-    rgba(255, 255, 255, 0.96) 100%
+    140deg,
+    rgba(255, 255, 255, 0.98) 0%,
+    rgba(214, 240, 255, 0.72) 20%,
+    rgba(255, 255, 255, 0.16) 48%,
+    rgba(255, 220, 242, 0.56) 78%,
+    rgba(255, 255, 255, 0.92) 100%
   );
   -webkit-mask:
     linear-gradient(#fff 0 0) content-box,
@@ -833,76 +832,76 @@ body.album-dark-active .bottom-dock.has-liquid-droplet .dock-tab.is-droplet-hove
   z-index: 3;
 }
 
-/* Curved Upper Specular Meniscus Sheen (velocity-reactive via pure GPU translate3d, 0 repaint!) */
+/* Razor-Thin Curved Edge Glass Specular Highlight (strictly confined to outer bevel, zero interior fog!) */
 .dock-liquid-droplet::after {
   content: '';
   position: absolute;
-  inset: -2px -16px;
+  inset: 0 -14px;
   border-radius: inherit;
   pointer-events: none;
   z-index: 2;
   background:
     radial-gradient(
-      62% 36% at 50% 6%,
-      rgba(255, 255, 255, 0.64) 0%,
-      rgba(255, 255, 255, 0.16) 52%,
+      52% 14% at 50% 0%,
+      rgba(255, 255, 255, 0.44) 0%,
+      rgba(255, 255, 255, 0.08) 60%,
       rgba(255, 255, 255, 0) 100%
     ),
     radial-gradient(
-      54% 28% at 50% 96%,
-      rgba(255, 255, 255, 0.34) 0%,
+      46% 11% at 50% 100%,
+      rgba(255, 255, 255, 0.22) 0%,
       rgba(255, 255, 255, 0) 100%
     );
   transform: translate3d(var(--lg-sheen-x, 0px), 0, 0);
 }
 
-/* Active Loupe Mode: Crystal-clear refractive glass lens floating ABOVE the icons (zero displacement ghosting!) */
+/* Active Loupe Mode: Crystal-clear transparent glass lens floating ABOVE the icons (zero haze, zero ghosting!) */
 .dock-liquid-droplet.is-liquid-active {
   visibility: visible;
   will-change: transform, opacity;
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.28) 0%,
-    rgba(255, 255, 255, 0.04) 30%,
-    rgba(255, 255, 255, 0.01) 68%,
-    rgba(255, 255, 255, 0.18) 100%
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.015) 26%,
+    rgba(255, 255, 255, 0.005) 74%,
+    rgba(255, 255, 255, 0.08) 100%
   );
   box-shadow:
-    0 12px 28px rgba(15, 20, 28, 0.18),
-    0 2px 8px rgba(15, 20, 28, 0.09),
-    inset 0 2.5px 3px rgba(255, 255, 255, 0.98),
-    inset 0 -2px 4px rgba(255, 255, 255, 0.72),
-    inset 0 0 11px rgba(15, 20, 28, 0.07);
-  backdrop-filter: saturate(190%) brightness(1.07) contrast(1.05);
-  -webkit-backdrop-filter: saturate(190%) brightness(1.07) contrast(1.05);
+    0 10px 24px rgba(15, 20, 28, 0.16),
+    0 2px 6px rgba(15, 20, 28, 0.08),
+    inset 0 1.25px 1.25px rgba(255, 255, 255, 0.94),
+    inset 0 -1.25px 1.5px rgba(255, 255, 255, 0.56),
+    inset 0 0 8px rgba(15, 20, 28, 0.05);
+  backdrop-filter: saturate(185%) brightness(1.06) contrast(1.04);
+  -webkit-backdrop-filter: saturate(185%) brightness(1.06) contrast(1.04);
 }
 
 body.theme-dark .dock-liquid-droplet.is-liquid-active,
 body.album-dark-active .dock-liquid-droplet.is-liquid-active {
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.18) 0%,
-    rgba(255, 255, 255, 0.025) 32%,
-    rgba(255, 255, 255, 0.01) 68%,
-    rgba(255, 255, 255, 0.10) 100%
+    rgba(255, 255, 255, 0.065) 0%,
+    rgba(255, 255, 255, 0.01) 26%,
+    rgba(255, 255, 255, 0.005) 74%,
+    rgba(255, 255, 255, 0.035) 100%
   );
   box-shadow:
-    0 14px 32px rgba(0, 0, 0, 0.50),
-    0 3px 10px rgba(0, 0, 0, 0.28),
-    inset 0 2px 2.5px rgba(255, 255, 255, 0.84),
-    inset 0 -2px 3.5px rgba(255, 255, 255, 0.28),
-    inset 0 0 14px rgba(255, 255, 255, 0.09);
+    0 12px 28px rgba(0, 0, 0, 0.48),
+    0 2px 8px rgba(0, 0, 0, 0.26),
+    inset 0 1px 1px rgba(255, 255, 255, 0.72),
+    inset 0 -1px 1.5px rgba(255, 255, 255, 0.22),
+    inset 0 0 10px rgba(255, 255, 255, 0.04);
 }
 
 body.theme-dark .dock-liquid-droplet::before,
 body.album-dark-active .dock-liquid-droplet::before {
   background: linear-gradient(
-    145deg,
-    rgba(255, 255, 255, 0.92) 0%,
-    rgba(182, 230, 255, 0.58) 24%,
-    rgba(255, 255, 255, 0.14) 50%,
-    rgba(255, 200, 236, 0.48) 76%,
-    rgba(255, 255, 255, 0.82) 100%
+    140deg,
+    rgba(255, 255, 255, 0.86) 0%,
+    rgba(182, 230, 255, 0.46) 22%,
+    rgba(255, 255, 255, 0.10) 48%,
+    rgba(255, 204, 236, 0.36) 78%,
+    rgba(255, 255, 255, 0.74) 100%
   );
 }
 
@@ -910,14 +909,14 @@ body.theme-dark .dock-liquid-droplet::after,
 body.album-dark-active .dock-liquid-droplet::after {
   background:
     radial-gradient(
-      62% 36% at 50% 6%,
-      rgba(255, 255, 255, 0.40) 0%,
-      rgba(255, 255, 255, 0.09) 52%,
+      52% 14% at 50% 0%,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.04) 60%,
       rgba(255, 255, 255, 0) 100%
     ),
     radial-gradient(
-      54% 28% at 50% 96%,
-      rgba(255, 255, 255, 0.18) 0%,
+      46% 11% at 50% 100%,
+      rgba(255, 255, 255, 0.10) 0%,
       rgba(255, 255, 255, 0) 100%
     );
 }

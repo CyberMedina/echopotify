@@ -566,6 +566,7 @@ const LiquidGlass = (() => {
     // Pointer interaction state
     let isPointerDown = false;
     let isDragging = false;
+    let isTapGliding = false;
     let isLoupeVisible = false;
     let isBaseHidden = false;
     let activePointerId = null;
@@ -690,15 +691,32 @@ const LiquidGlass = (() => {
       baseEl.style.transform = Math.abs(sx - 1) > 0.004
         ? `translate3d(${x.toFixed(2)}px, ${baseY.toFixed(2)}px, 0) scaleX(${sx.toFixed(4)})`
         : `translate3d(${x.toFixed(2)}px, ${baseY.toFixed(2)}px, 0)`;
+      baseEl.style.opacity = '';
     }
 
-    function applyDropletTransform(sx, sy, opacity) {
-      if (!dropletEl || baseW <= 0) return;
+    function applyUnifiedMorph(sx, sy, loupeOpacity, baseOpacity) {
+      if (baseW <= 0) return;
       const widthRatio = curW > 0 ? (curW / baseW) : 1;
       const finalSx = sx * widthRatio;
-      dropletEl.style.transform = `translate3d(${curX.toFixed(2)}px, ${baseY.toFixed(2)}px, 0) scale(${finalSx.toFixed(4)}, ${sy.toFixed(4)})`;
-      if (typeof opacity === 'number') {
-        dropletEl.style.opacity = opacity.toFixed(3);
+      const tf = `translate3d(${curX.toFixed(2)}px, ${baseY.toFixed(2)}px, 0) scale(${finalSx.toFixed(4)}, ${sy.toFixed(4)})`;
+
+      if (baseEl) {
+        if (baseOpacity > 0.005) {
+          baseEl.style.transform = tf;
+          baseEl.style.opacity = baseOpacity.toFixed(3);
+        } else if (baseEl.style.opacity !== '0') {
+          baseEl.style.opacity = '0';
+        }
+      }
+
+      if (dropletEl) {
+        if (loupeOpacity > 0.005) {
+          setLoupeVisible(true);
+          dropletEl.style.transform = tf;
+          dropletEl.style.opacity = loupeOpacity.toFixed(3);
+        } else {
+          setLoupeVisible(false);
+        }
       }
     }
 
@@ -714,10 +732,10 @@ const LiquidGlass = (() => {
       }
     }
 
-    function setBaseHidden(hidden) {
-      if (!dockEl || isBaseHidden === hidden) return;
-      isBaseHidden = hidden;
-      dockEl.classList.toggle('is-droplet-active', hidden);
+    function setDockActive(active) {
+      if (!dockEl || isBaseHidden === active) return;
+      isBaseHidden = active;
+      dockEl.classList.toggle('is-droplet-active', active);
     }
 
     function clearHoveredTabClasses() {
@@ -841,20 +859,28 @@ const LiquidGlass = (() => {
 
       // 2. Arrival squish & smooth landing handoff
       if (!isPointerDown && !isDragging) {
-        if (!arrivalSquishDone && Math.abs(dispX) < 16) {
+        if (!arrivalSquishDone && Math.abs(dispX) < 18) {
           arrivalSquishDone = true;
           if (!reduced) {
-            const impact = Math.min(1.4, Math.max(0.22, Math.abs(velX) * 0.0018));
+            const impact = Math.min(1.2, Math.max(0.18, Math.abs(velX) * 0.0016));
             velStretch -= impact;
           }
           targetLift = 0;
-          placeBaseAt(targetX, targetW);
+        }
+        // Keep active highlight traveling smoothly WITH the droplet during a tap-glide
+        if (isTapGliding) {
+          const midMetric = findClosestMetricByCenter(curX + curW * 0.5);
+          if (midMetric && midMetric.nav && midMetric.nav !== hoveredNav) {
+            hoveredNav = midMetric.nav;
+            clearHoveredTabClasses();
+            midMetric.el.classList.add('is-droplet-hover');
+          }
         }
       }
 
       // 3. Lift/swell spring (0 = resting pill, 1 = elevated overhanging iOS 26 crystal loupe)
-      const liftStiffness = targetLift > 0.5 ? 430 : 290;
-      const liftDamping = targetLift > 0.5 ? 27 : 26;
+      const liftStiffness = targetLift > 0.5 ? 440 : 300;
+      const liftDamping = targetLift > 0.5 ? 28 : 27;
       const accLift = (targetLift - curLift) * liftStiffness - velLift * liftDamping;
       velLift += accLift * dt;
       curLift = Math.max(0, curLift + velLift * dt);
@@ -862,12 +888,12 @@ const LiquidGlass = (() => {
       // 4. Volume-conserving jelly stretch/squish spring
       const desiredStretch = reduced
         ? 0
-        : (Math.min(0.22, Math.abs(velX) / 1280) + Math.min(0.08, overscrollMag * 0.0024));
+        : (Math.min(0.20, Math.abs(velX) / 1320) + Math.min(0.06, overscrollMag * 0.002));
       const stretchStiffness = 280;
-      const stretchDamping = 17;
+      const stretchDamping = 18;
       const accStretch = (desiredStretch - curStretch) * stretchStiffness - velStretch * stretchDamping;
       velStretch += accStretch * dt;
-      curStretch = Math.max(-0.14, Math.min(0.28, curStretch + velStretch * dt));
+      curStretch = Math.max(-0.12, Math.min(0.26, curStretch + velStretch * dt));
 
       // 5. Dock container edge rubber-band spring
       const accRubber = (targetDockRubberX - dockRubberX) * 380 - velDockRubberX * 26;
@@ -877,30 +903,22 @@ const LiquidGlass = (() => {
         applyDockRubberBand(dockRubberX);
       }
 
-      // 6. Compute final liquid lens scales (overhangs dock top/bottom like real iOS 26!)
-      const liftClamped = Math.min(1.10, curLift);
-      const swellX = reduced ? 1 : (1 + liftClamped * 0.11);
-      const swellY = reduced ? 1 : (1 + liftClamped * 0.21);
-      const sx = Math.max(0.88, swellX * (1 + curStretch));
-      const sy = Math.max(0.88, swellY / (1 + curStretch * 0.56));
+      // 6. Refined Apple Music iOS 26 proportions (elegant overhang ~4.5–5px top/bottom)
+      const liftClamped = Math.min(1.08, curLift);
+      const swellX = reduced ? 1 : (1 + liftClamped * 0.09);
+      const swellY = reduced ? 1 : (1 + liftClamped * 0.17);
+      const sx = Math.max(0.90, swellX * (1 + curStretch));
+      const sy = Math.max(0.90, swellY / (1 + curStretch * 0.54));
 
-      // 7. Synchronized dual-layer crossfade (base behind icon <-> crystal loupe over icon)
-      if (targetLift > 0.5) {
-        setBaseHidden(true);
-        setLoupeVisible(true);
-      } else if (curLift < 0.58) {
-        placeBaseAt(targetX, targetW);
-        setBaseHidden(false);
-      }
-
-      const loupeOpacity = targetLift > 0.5
-        ? Math.min(1, curLift * 2.5)
-        : Math.max(0, Math.min(1, curLift / 0.52));
+      // 7. Lockstep single-object morph (base & crystal loupe share exact transform -> 0% double border!)
+      const rawT = Math.max(0, Math.min(1, (curLift - 0.08) / 0.62));
+      const loupeOpacity = rawT * rawT * (3 - 2 * rawT);
+      const baseOpacity = 1 - loupeOpacity;
 
       // Velocity-reactive specular meniscus highlight angle (pure GPU transform on ::after)
-      const targetSheenX = reduced ? 0 : Math.max(-14, Math.min(14, velX * 0.018));
+      const targetSheenX = reduced ? 0 : Math.max(-12, Math.min(12, velX * 0.016));
       curSheenX += (targetSheenX - curSheenX) * Math.min(1, dt * 18);
-      if (isLoupeVisible) {
+      if (loupeOpacity > 0.005) {
         dropletEl.style.setProperty('--lg-sheen-x', `${curSheenX.toFixed(2)}px`);
       }
 
@@ -929,17 +947,19 @@ const LiquidGlass = (() => {
         velDockRubberX = 0;
         overscrollMag = 0;
         curSheenX = 0;
+        isTapGliding = false;
 
         placeBaseAt(curX, curW);
-        setBaseHidden(false);
+        setDockActive(false);
         setLoupeVisible(false);
         clearDockRubberBand();
         clearProximityIconTransforms();
+        clearHoveredTabClasses();
         dockEl.classList.remove('is-droplet-scrubbing');
         return;
       }
 
-      applyDropletTransform(sx, sy, loupeOpacity);
+      applyUnifiedMorph(sx, sy, loupeOpacity, baseOpacity);
       updateProximityIconLensing();
       rafId = requestAnimationFrame(stepSpring);
     }
@@ -986,30 +1006,39 @@ const LiquidGlass = (() => {
         dockRubberX = 0;
         velDockRubberX = 0;
         curSheenX = 0;
+        isTapGliding = false;
 
         placeBaseAt(curX, curW);
         if (baseEl) baseEl.classList.add('is-ready');
         dropletEl.classList.add('is-ready');
-        setBaseHidden(false);
+        setDockActive(false);
         setLoupeVisible(false);
         clearDockRubberBand();
         clearProximityIconTransforms();
+        clearHoveredTabClasses();
         dockEl.classList.remove('is-droplet-scrubbing');
         return;
       }
 
       if (baseEl) baseEl.classList.add('is-ready');
       dropletEl.classList.add('is-ready');
-      // If gliding to a new tab, keep crystal loupe lifted until arrival; if already right on target after drag, land smoothly
+      setDockActive(true);
+      // If gliding to a new tab, bloom crystal loupe mid-flight & carry highlight with it; if already right on target, land smoothly
       if (hasDistance) {
         targetLift = 1;
         arrivalSquishDone = false;
-        setBaseHidden(true);
-        setLoupeVisible(true);
+        isTapGliding = true;
+        dockEl.classList.add('is-droplet-scrubbing');
+        const startMetric = findClosestMetricByCenter(curX + curW * 0.5);
+        if (startMetric && startMetric.el) {
+          hoveredNav = startMetric.nav;
+          clearHoveredTabClasses();
+          startMetric.el.classList.add('is-droplet-hover');
+        }
       } else {
         targetLift = 0;
         arrivalSquishDone = true;
-        placeBaseAt(targetX, targetW);
+        isTapGliding = false;
       }
       ensureLoopRunning();
     }
@@ -1076,20 +1105,25 @@ const LiquidGlass = (() => {
 
       if (baseEl) baseEl.classList.add('is-ready');
       dropletEl.classList.add('is-ready');
-      targetLift = 1;
-      setBaseHidden(true);
-      setLoupeVisible(true);
+      isTapGliding = false;
       attachWindowPointerListeners();
-      ensureLoopRunning();
 
-      // Press-and-hold on another tab smoothly attracts the crystal droplet right under your finger
-      if (pressedTabNav && pressedTabNav !== activeM.nav) {
+      // Only bloom immediately when pressing the ALREADY-active tab (tapping an inactive tab glides cleanly on click, or attracts on hold/drag!)
+      const pressedActiveTab = !pressedTabNav || pressedTabNav === activeM.nav;
+      if (pressedActiveTab) {
+        targetLift = 1;
+        setDockActive(true);
+        ensureLoopRunning();
+      } else {
+        // Press-and-hold on another tab smoothly attracts the crystal droplet right under your finger
         holdTimer = setTimeout(() => {
           holdTimer = null;
           if (!isPointerDown || isDragging) return;
           const pm = getMetricByNav(pressedTabNav);
           if (!pm) return;
           isDragging = true;
+          targetLift = 1;
+          setDockActive(true);
           dockEl.classList.add('is-droplet-scrubbing');
           dropletEl.classList.add('is-dragging');
           targetX = pm.x;
@@ -1101,7 +1135,7 @@ const LiquidGlass = (() => {
             window.Haptics.tick();
           }
           ensureLoopRunning();
-        }, 145);
+        }, 130);
       }
     }
 
@@ -1113,6 +1147,9 @@ const LiquidGlass = (() => {
         clearTimeout(holdTimer);
         holdTimer = null;
         isDragging = true;
+        isTapGliding = false;
+        targetLift = 1;
+        setDockActive(true);
         dockEl.classList.add('is-droplet-scrubbing');
         dropletEl.classList.add('is-dragging');
         const initialMetric = getMetricByNav(hoveredNav);
@@ -1134,19 +1171,19 @@ const LiquidGlass = (() => {
       let desiredX = rawDesiredX;
       let over = 0;
 
-      // Tight, graceful rubber-band resistance at left/right dock caps (authentic iOS 26 feel)
+      // Tight, graceful rubber-band hugging the rounded dock caps (authentic Apple Music iOS 26 feel)
       if (rawDesiredX < boundsMinX) {
         over = rawDesiredX - boundsMinX; // negative
-        const damped = Math.atan(over / 44) * 7.5;
+        const damped = Math.atan(over / 48) * 3.5;
         desiredX = boundsMinX + damped;
       } else if (rawDesiredX > boundsMaxX) {
         over = rawDesiredX - boundsMaxX; // positive
-        const damped = Math.atan(over / 44) * 7.5;
+        const damped = Math.atan(over / 48) * 3.5;
         desiredX = boundsMaxX + damped;
       }
 
       overscrollMag = Math.abs(over);
-      targetDockRubberX = over === 0 ? 0 : Math.max(-6, Math.min(6, Math.atan(over / 64) * 5.5));
+      targetDockRubberX = over === 0 ? 0 : Math.max(-4.5, Math.min(4.5, Math.atan(over / 64) * 4.2));
       targetX = desiredX;
 
       const closest = findClosestMetricByCenter(desiredX + curW * 0.5);
@@ -1210,14 +1247,13 @@ const LiquidGlass = (() => {
         } else {
           syncToScreen(null, { animate: true });
         }
-      } else {
-        // Brief grace window so click -> switchScreen() launches seamlessly without a 1-frame dip
+      } else if (curLift > 0.005 || targetLift > 0) {
+        // Brief grace window so tapping the active tab melts smoothly back to rest without jumping base opacity
         tapGraceTimer = setTimeout(() => {
           tapGraceTimer = null;
-          if (!isPointerDown && !isDragging) {
+          if (!isPointerDown && !isDragging && !isTapGliding) {
             targetLift = 0;
             arrivalSquishDone = true;
-            placeBaseAt(targetX, targetW);
             ensureLoopRunning();
           }
         }, 42);
