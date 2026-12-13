@@ -24,33 +24,48 @@ if (typeof window !== 'undefined' && window.history && typeof window.history.rep
   } catch (_) {}
 }
 
+function handleAppBackAction() {
+  // 1. Close open modals/sheets first (Editorial / Devices / Settings)
+  const editorialSheet = document.getElementById('albumEditorialSheet');
+  if (editorialSheet && editorialSheet.classList.contains('open')) {
+    editorialSheet.classList.remove('open');
+    return true;
+  }
+  if (typeof devicesModal !== 'undefined' && devicesModal && devicesModal.classList.contains('open')) {
+    devicesModal.classList.remove('open');
+    return true;
+  }
+  if (typeof spotifyModal !== 'undefined' && spotifyModal && spotifyModal.classList.contains('open')) {
+    spotifyModal.classList.remove('open');
+    return true;
+  }
+  // 2. Minimize Now Playing overlay
+  if (state.isNowPlayingOpen) {
+    closeNowPlaying();
+    return true;
+  }
+  // 3. Navigate back from Album / Artist detail
+  if (state.activeScreen === 'album' || state.activeScreen === 'artist') {
+    goBack();
+    return true;
+  }
+  // 4. Return from Library / Search to Home
+  if (state.activeScreen === 'library' || state.activeScreen === 'search') {
+    switchScreen('home', { isBack: true });
+    return true;
+  }
+  return false;
+}
+
+if (typeof window !== 'undefined') {
+  window.handleNativeBackPress = handleAppBackAction;
+}
+
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('popstate', () => {
     isHandlingNativePopState = true;
     try {
-      // 1. Close open modals first (Devices / Settings)
-      if (typeof devicesModal !== 'undefined' && devicesModal && devicesModal.classList.contains('open')) {
-        devicesModal.classList.remove('open');
-        return;
-      }
-      if (typeof spotifyModal !== 'undefined' && spotifyModal && spotifyModal.classList.contains('open')) {
-        spotifyModal.classList.remove('open');
-        return;
-      }
-      // 2. Minimize Now Playing overlay
-      if (state.isNowPlayingOpen) {
-        closeNowPlaying();
-        return;
-      }
-      // 3. Navigate back from Album / Artist detail
-      if (state.activeScreen === 'album' || state.activeScreen === 'artist') {
-        goBack();
-        return;
-      }
-      // 4. Return from Library / Search to Home
-      if (state.activeScreen === 'library' || state.activeScreen === 'search') {
-        switchScreen('home', { isBack: true });
-      }
+      handleAppBackAction();
     } finally {
       isHandlingNativePopState = false;
     }
