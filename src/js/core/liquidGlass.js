@@ -1610,11 +1610,11 @@ const LiquidGlass = (() => {
     return api;
   }
 
-  function syncSlidingPills(rootEl) {
+  function syncSlidingPills(rootEl, animate = false) {
     for (let i = 0; i < slidingPillInstances.length; i++) {
       const inst = slidingPillInstances[i];
-      if (!rootEl || (inst.el && rootEl.contains(inst.el))) {
-        inst.sync(false);
+      if (!rootEl || (inst.el && (inst.el === rootEl || rootEl.contains(inst.el)))) {
+        inst.sync(animate);
       }
     }
   }

@@ -458,8 +458,7 @@ function renderUserProfile(profile) {
   }
   const modalProduct = document.getElementById('modalUserProduct');
   if (modalProduct) {
-    const plan = profile.product ? (profile.product.charAt(0).toUpperCase() + profile.product.slice(1)) : 'Premium';
-    modalProduct.textContent = `Spotify ${plan} • Conectado`;
+    modalProduct.textContent = profile.email || 'Cuenta de Spotify';
   }
 }
 

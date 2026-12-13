@@ -3301,18 +3301,20 @@ if (clearRecentBtnEl) {
   });
 }
 
-// Dedicated Account & Settings Screen Controls (#view-settings)
+// Dedicated Settings Screen Controls (#view-settings)
 function openSettingsScreen() {
   if (typeof syncFullscreenSwitchUI === 'function') syncFullscreenSwitchUI();
   if (typeof syncLyricsModeUI === 'function') syncLyricsModeUI();
   if (typeof syncLiquidGlassSettingsUI === 'function') syncLiquidGlassSettingsUI();
-  const devLabel = document.getElementById('settingsActiveDeviceName');
-  if (devLabel) {
-    devLabel.textContent = (spotifyAuth && spotifyAuth.activeDeviceName) || 'Este dispositivo';
-  }
   if (typeof switchScreen === 'function') {
     switchScreen('settings');
   }
+  requestAnimationFrame(() => {
+    const settingsEl = document.getElementById('view-settings');
+    if (typeof LiquidGlass !== 'undefined' && typeof LiquidGlass.syncSlidingPills === 'function') {
+      LiquidGlass.syncSlidingPills(settingsEl, false);
+    }
+  });
   if (window.AppUpdater && typeof window.AppUpdater.checkNow === 'function') {
     window.AppUpdater.checkNow({ force: true, allowAutoReload: false });
   }
@@ -3333,21 +3335,13 @@ if (settingsBackBtn) {
   });
 }
 
-const settingsAudioOutputRow = document.getElementById('settingsAudioOutputRow');
-if (settingsAudioOutputRow) {
-  settingsAudioOutputRow.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (typeof openDevicesModal === 'function') openDevicesModal();
-  });
-}
-
 (function bindSettingsStickyHeader() {
   const sec = document.getElementById('view-settings');
   const bar = document.getElementById('settingsStickyBar');
   if (!sec || !bar) return;
   let lastScrolled = false;
   sec.addEventListener('scroll', () => {
-    const isScrolled = sec.scrollTop > 28;
+    const isScrolled = sec.scrollTop > 8;
     if (isScrolled !== lastScrolled) {
       lastScrolled = isScrolled;
       bar.classList.toggle('is-scrolled', isScrolled);
@@ -3433,14 +3427,16 @@ function applyTheme(mode, updateUI = true) {
   }
 
   if (updateUI) {
-    document.querySelectorAll('#themeSegmented .theme-seg-btn').forEach(btn => {
-      const val = btn.getAttribute('data-theme-val');
-      if (val === mode) {
-        btn.classList.add('active');
-      } else {
-        btn.classList.remove('active');
+    const seg = document.getElementById('themeSegmented');
+    if (seg) {
+      seg.querySelectorAll('.theme-seg-btn').forEach(btn => {
+        const val = btn.getAttribute('data-theme-val');
+        btn.classList.toggle('active', val === mode);
+      });
+      if (typeof LiquidGlass !== 'undefined' && typeof LiquidGlass.syncSlidingPills === 'function') {
+        LiquidGlass.syncSlidingPills(seg, true);
       }
-    });
+    }
   }
 
   if (autoThemeTimer) clearInterval(autoThemeTimer);
@@ -3462,7 +3458,6 @@ if (themeSegmented) {
   themeSegmented.querySelectorAll('.theme-seg-btn').forEach(btn => {
     btn.addEventListener('click', (e) => {
       e.preventDefault();
-      e.stopPropagation();
       const mode = btn.getAttribute('data-theme-val');
       if (mode) {
         applyTheme(mode, true);
@@ -3520,11 +3515,9 @@ function syncLiquidGlassSettingsUI() {
   const hintEl = document.getElementById('lgCalibrationHint');
   if (hintEl) {
     if (mode === 'lite') {
-      hintEl.textContent = 'Modo ligero activo en este dispositivo para mantener 60 FPS fluidos.';
-    } else if (typeof LiquidGlass.isRefractionSupported === 'function' && !LiquidGlass.isRefractionSupported()) {
-      hintEl.textContent = 'Cristal esmerilado nativo + gota táctil interactiva en la barra inferior.';
+      hintEl.textContent = 'El modo ligero reduce el desenfoque para mejorar el rendimiento.';
     } else {
-      hintEl.textContent = 'Ajusta claridad, refracción y brillo del estilo seleccionado (guardado por modo).';
+      hintEl.textContent = 'Ajusta la transparencia y el contraste del efecto.';
     }
   }
 }
@@ -3535,11 +3528,13 @@ function syncLiquidGlassSettingsUI() {
     seg.querySelectorAll('[data-lg-style]').forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.preventDefault();
-        e.stopPropagation();
         const nextStyle = btn.getAttribute('data-lg-style');
         if (nextStyle && typeof LiquidGlass !== 'undefined' && typeof LiquidGlass.setStyle === 'function') {
           LiquidGlass.setStyle(nextStyle);
           syncLiquidGlassSettingsUI();
+          if (typeof LiquidGlass.syncSlidingPills === 'function') {
+            LiquidGlass.syncSlidingPills(seg, true);
+          }
         }
       });
     });

@@ -63,11 +63,9 @@ async function loadAllRealSpotifyData() {
   // 1. User Profile
   let currentUserProfile = null;
   if (me && me.display_name) {
-    if (spotifyStatusDot) spotifyStatusDot.classList.add('connected');
-    if (spotifyStatusText) spotifyStatusText.textContent = `Conectado: ${me.display_name} (${me.product || 'Premium'})`;
     const avatarUrl = (me.images && me.images.length > 0) ? getSpotifyImage(me.images, 'small') : null;
     spotifyAuth.userId = me.id || '';
-    currentUserProfile = { id: me.id || '', name: me.display_name, avatar: avatarUrl, product: me.product };
+    currentUserProfile = { id: me.id || '', name: me.display_name, email: me.email || '', avatar: avatarUrl, product: me.product };
     renderUserProfile(currentUserProfile);
   }
 

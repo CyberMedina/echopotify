@@ -2244,18 +2244,35 @@ body.hw-tier-low .lg-popover-card {
    12. DEDICATED ACCOUNT & SETTINGS SCREEN (#view-settings — iOS 26 / iPadOS 26 HIG)
    -------------------------------------------------------------------------- */
 .settings-screen-view {
-  padding: 20px 48px 40px 48px;
+  padding: 0 48px 40px 48px;
 }
 
 .settings-sticky-bar {
   position: sticky;
   top: 0;
-  z-index: 20;
+  z-index: 25;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 52px;
-  margin: -6px 0 12px 0;
+  margin: 0 -48px 12px -48px;
+  padding: 14px 48px 10px 48px;
+  background: transparent;
+  border-bottom: 1px solid transparent;
+  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.settings-sticky-bar.is-scrolled {
+  background: rgba(242, 237, 230, 0.86);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  border-bottom-color: rgba(23, 26, 29, 0.08);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+}
+
+body.theme-dark .settings-sticky-bar.is-scrolled {
+  background: rgba(15, 17, 21, 0.88);
+  border-bottom-color: rgba(255, 255, 255, 0.09);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
 }
 
 .settings-back-btn {
@@ -2317,7 +2334,7 @@ body.hw-tier-low .lg-popover-card {
 
 .settings-rail {
   position: sticky;
-  top: 64px;
+  top: 82px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -2426,21 +2443,13 @@ body.theme-dark .settings-group {
 }
 
 .settings-profile-sub {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 4px;
-  font-size: 13px;
-  font-weight: 500;
+  margin-top: 3px;
+  font-size: 13.5px;
+  font-weight: 400;
   color: var(--text-secondary);
-}
-
-.settings-status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #34c759;
-  flex-shrink: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Clean 1-Line Settings Rows with Indented Hairline Dividers */
@@ -2571,7 +2580,6 @@ body.theme-dark .settings-row-btn:active {
   color: #ffffff;
 }
 
-.settings-icon-badge.badge-audio { background: linear-gradient(155deg, #32ade6 0%, #0a84ff 100%); }
 .settings-icon-badge.badge-blue { background: linear-gradient(155deg, #3898ff 0%, #007aff 100%); }
 .settings-icon-badge.badge-music { background: linear-gradient(155deg, #ff375f 0%, #fa243c 100%); }
 .settings-icon-badge.badge-indigo { background: linear-gradient(155deg, #7d7aff 0%, #5856d6 100%); }
@@ -2696,28 +2704,16 @@ body:not(.theme-dark) .lg-live-preview {
 /* Mobile Portrait Responsive Layout (1-Column Native iOS 26 Settings) */
 body.layout-mobile .settings-screen-view {
   padding:
-    calc(var(--safe-top) + 6px)
+    0
     calc(16px + var(--safe-right))
     calc(var(--mobile-bottom-offset) + 28px)
     calc(16px + var(--safe-left));
 }
 
 body.layout-mobile .settings-sticky-bar {
-  margin: 0 -16px 8px -16px;
-  padding: 4px 16px;
-  height: 54px;
-  transition: background 0.2s ease, border-color 0.2s ease;
-}
-
-body.layout-mobile .settings-sticky-bar.is-scrolled {
-  background: var(--lg-tint-strong);
-  backdrop-filter: var(--lg-bf-bar);
-  -webkit-backdrop-filter: var(--lg-bf-bar);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-body.layout-mobile:not(.theme-dark) .settings-sticky-bar.is-scrolled {
-  border-bottom-color: rgba(23, 26, 29, 0.07);
+  margin: 0 calc((16px + var(--safe-right)) * -1) 8px calc((16px + var(--safe-left)) * -1);
+  padding: calc(var(--safe-top) + 8px) calc(16px + var(--safe-right)) 10px calc(16px + var(--safe-left));
+  height: auto;
 }
 
 body.layout-mobile .settings-layout {

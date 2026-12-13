@@ -321,13 +321,7 @@ function syncFullscreenSwitchUI() {
     row.setAttribute('aria-disabled', isManaged ? 'true' : 'false');
   }
   if (desc) {
-    if (isPwa) {
-      desc.textContent = 'Activo automáticamente en modo PWA.';
-    } else if (isNativeEchoBridge()) {
-      desc.textContent = 'Activo automáticamente en tu Echo Show.';
-    } else {
-      desc.textContent = 'Usa toda la pantalla de tu Echo Show.';
-    }
+    desc.textContent = 'Automático cambia entre claro y oscuro según la hora del día.';
   }
   if (typeof isTextInputFocused !== 'function' || !isTextInputFocused()) {
     if (typeof scheduleFitViewport === 'function') {
@@ -513,7 +507,7 @@ function syncHapticsUI() {
   const sw = document.getElementById('hapticsSwitch');
   if (row) row.classList.toggle('is-disabled', !supported);
   if (desc && !supported) {
-    desc.textContent = 'No disponible en este navegador o dispositivo.';
+    desc.textContent = 'Controla la animación de letras y portadas. La respuesta háptica no está disponible en este dispositivo.';
   }
   if (sw) {
     sw.classList.toggle('active', isEnabled);
@@ -692,8 +686,8 @@ function syncLitePerfUI() {
   const desc = document.getElementById('litePerfSettingDesc');
   if (desc && typeof isDetectedLowHwTier !== 'undefined' && isDetectedLowHwTier) {
     desc.textContent = isEnabled
-      ? 'Activo automáticamente para tu Echo Show 8 1.ª gen (MT8163).'
-      : 'Desactivado manualmente. Actívalo para máxima fluidez en Echo Show 8 1.ª gen.';
+      ? 'Activo automáticamente para mejorar la fluidez en este dispositivo.'
+      : 'El modo ligero reduce los efectos visuales para mejorar la fluidez.';
   }
 }
 
@@ -1031,7 +1025,7 @@ syncLitePerfUI();
       if (hasUpdate) {
         btnLabel.textContent = 'Nueva versión disponible';
       } else {
-        btnLabel.textContent = 'Actualizar app';
+        btnLabel.textContent = 'Buscar actualizaciones';
       }
     }
 
@@ -1041,7 +1035,7 @@ syncLitePerfUI();
       } else if (status === 'checking') {
         buildLabel.textContent = 'Buscando…';
       } else if (status === 'up_to_date' && currentBuild) {
-        buildLabel.textContent = `Al día · v${currentBuild}`;
+        buildLabel.textContent = `v${currentBuild}`;
       } else if (currentBuild) {
         buildLabel.textContent = `v${currentBuild}`;
       }

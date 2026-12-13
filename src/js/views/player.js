@@ -3384,10 +3384,6 @@ function updateActiveDeviceBadgeUI(device) {
   if (cachedDeviceOverlineEl) {
     cachedDeviceOverlineEl.textContent = 'REPRODUCIENDO EN';
   }
-  const settingsDevName = document.getElementById('settingsActiveDeviceName');
-  if (settingsDevName) {
-    settingsDevName.textContent = name;
-  }
   if (cachedDeviceNameEl) {
     cachedDeviceNameEl.textContent = name;
   }

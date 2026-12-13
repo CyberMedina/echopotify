@@ -6,7 +6,7 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-build" content="2026.12.13-131" />
+  <meta name="app-build" content="2026.12.13-133" />
   <meta name="theme-color" content="#121212" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -73,7 +73,7 @@
   <link rel="stylesheet" href="src/css/mobile-base.css?v=2.4" />
   <link rel="stylesheet" href="src/css/mobile-views.css?v=4.1" />
   <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=4.5" />
-  <link rel="stylesheet" href="src/css/liquid-glass.css?v=3.0" />
+  <link rel="stylesheet" href="src/css/liquid-glass.css?v=3.2" />
   <script>
     // Load Alexa HTML SDK & Spotify Web Playback SDK only outside native AndroidBridge (Echo Show 1st Gen uses native librespot)
     (function () {
@@ -194,17 +194,17 @@
             stroke-linecap="round" />
         </symbol>
         <symbol id="sf-theme-auto" viewBox="0 0 24 24">
-          <circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="2" />
-          <path d="M12 3.4a8.6 8.6 0 0 1 0 17.2V3.4z" fill="currentColor" />
+          <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"
+            d="M12 2.75a9.25 9.25 0 1 0 0 18.5 9.25 9.25 0 0 0 0-18.5zm0 2a7.25 7.25 0 0 1 0 14.5V4.75z" />
         </symbol>
         <symbol id="sf-sun-fill" viewBox="0 0 24 24">
-          <circle cx="12" cy="12" r="4.6" fill="currentColor" />
-          <path d="M12 2.4v2.1M12 19.5v2.1M4.9 4.9l1.5 1.5M17.6 17.6l1.5 1.5M2.4 12h2.1M19.5 12h2.1M4.9 19.1l1.5-1.5M17.6 6.4l1.5-1.5"
-            fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+          <circle cx="12" cy="12" r="4.85" fill="currentColor" />
+          <path d="M12 2.5v2.2M12 19.3v2.2M5.28 5.28l1.56 1.56M17.16 17.16l1.56 1.56M2.5 12h2.2M19.3 12h2.2M5.28 18.72l1.56-1.56M17.16 6.84l1.56-1.56"
+            fill="none" stroke="currentColor" stroke-width="2.35" stroke-linecap="round" />
         </symbol>
         <symbol id="sf-moon-fill" viewBox="0 0 24 24">
           <path fill="currentColor"
-            d="M20.35 14.92A8.6 8.6 0 0 1 9.08 3.65a.75.75 0 0 0-.96-.94A9.2 9.2 0 1 0 21.29 15.88a.75.75 0 0 0-.94-.96z" />
+            d="M19.86 15.14A8.1 8.1 0 0 1 9.36 4.14c.16-.58-.38-1.1-.97-.93A9.05 9.05 0 1 0 20.8 16.11c.17-.59-.35-1.13-.94-.97z" />
         </symbol>
         <symbol id="sf-disc" viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="8.8" fill="none" stroke="currentColor" stroke-width="2" />
@@ -229,32 +229,35 @@
             stroke-linecap="round" stroke-linejoin="round" />
         </symbol>
         <symbol id="sf-fullscreen" viewBox="0 0 24 24">
-          <path d="M8 4H5.5A1.5 1.5 0 0 0 4 5.5V8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M16 20h2.5a1.5 1.5 0 0 0 1.5-1.5V16"
-            fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" />
+          <path fill="none" stroke="currentColor" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round"
+            d="M10.2 10.2L4.8 4.8M4.8 9.4V4.8h4.6M13.8 13.8l5.4 5.4M19.2 14.6v4.6h-4.6" />
         </symbol>
         <symbol id="sf-sparkles" viewBox="0 0 24 24">
           <path fill="currentColor"
             d="M11.2 3.2c.3-.8 1.3-.8 1.6 0l1.4 3.8a3 3 0 0 0 1.8 1.8l3.8 1.4c.8.3.8 1.3 0 1.6l-3.8 1.4a3 3 0 0 0-1.8 1.8l-1.4 3.8c-.3.8-1.3.8-1.6 0l-1.4-3.8A3 3 0 0 0 8 13.2l-3.8-1.4c-.8-.3-.8-1.3 0-1.6L8 8.8A3 3 0 0 0 9.8 7l1.4-3.8z" />
         </symbol>
         <symbol id="sf-motion" viewBox="0 0 24 24">
-          <rect x="3.5" y="3.5" width="17" height="17" rx="4.2" fill="none" stroke="currentColor" stroke-width="2" />
-          <path fill="currentColor" d="M10.2 8.7c0-.7.76-1.12 1.36-.76l4.6 2.75a.88.88 0 0 1 0 1.52l-4.6 2.75c-.6.36-1.36-.06-1.36-.76V8.7z" />
+          <rect x="6.2" y="2.8" width="11.6" height="1.9" rx="0.95" fill="currentColor" opacity="0.65" />
+          <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"
+            d="M6.4 6.2h11.2A2.9 2.9 0 0 1 20.5 9.1v9.5a2.9 2.9 0 0 1-2.9 2.9H6.4a2.9 2.9 0 0 1-2.9-2.9V9.1a2.9 2.9 0 0 1 2.9-2.9zm3.8 4.45c0-.68.74-1.1 1.33-.75l4.4 2.6c.57.34.57 1.16 0 1.5l-4.4 2.6c-.59.35-1.33-.07-1.33-.75v-5.2z" />
         </symbol>
         <symbol id="sf-haptics" viewBox="0 0 24 24">
-          <rect x="7.5" y="4" width="9" height="16" rx="2.4" fill="none" stroke="currentColor" stroke-width="2" />
-          <path d="M4 8.5v7M20 8.5v7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+          <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"
+            d="M9.6 4h4.8A2.1 2.1 0 0 1 16.5 6.1v11.8a2.1 2.1 0 0 1-2.1 2.1H9.6a2.1 2.1 0 0 1-2.1-2.1V6.1A2.1 2.1 0 0 1 9.6 4zm1.4 2.1a.65.65 0 0 0 0 1.3h2a.65.65 0 0 0 0-1.3h-2z" />
+          <path fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round"
+            d="M4.8 9.2a4.8 4.8 0 0 0 0 5.6M2.4 7.3a7.8 7.8 0 0 0 0 9.4M19.2 9.2a4.8 4.8 0 0 1 0 5.6M21.6 7.3a7.8 7.8 0 0 1 0 9.4" />
         </symbol>
         <symbol id="sf-bolt" viewBox="0 0 24 24">
           <path fill="currentColor"
-            d="M13.4 2.6a.85.85 0 0 0-1.52-.25L5.1 12.1a.85.85 0 0 0 .7 1.34h4.7l-.9 7.96a.85.85 0 0 0 1.52.6l7.78-9.75a.85.85 0 0 0-.66-1.38h-4.74l-.1-8.27z" />
+            d="M13.65 2.4a.75.75 0 0 0-1.34-.24L5.35 12.1a.78.78 0 0 0 .64 1.22h4.76l-.98 8.28a.75.75 0 0 0 1.35.53l7.53-10.1a.78.78 0 0 0-.62-1.25h-4.7l.32-8.38z" />
         </symbol>
         <symbol id="sf-dev" viewBox="0 0 24 24">
-          <path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.5 5.5l-3 13" fill="none" stroke="currentColor"
-            stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+          <path fill="currentColor"
+            d="M14.7 3.7a4.6 4.6 0 0 0-5.85.56l-.45.45c-.35.35-.2.95.28 1.07 1.15.28 1.98.8 2.42 1.54l-6.6 6.6a1.95 1.95 0 0 0 0 2.76l.82.82a1.95 1.95 0 0 0 2.76 0l6.6-6.6c.48.28.9.72 1.24 1.32a.72.72 0 0 0 1.13.15l2.38-2.38a.95.95 0 0 0 0-1.34l-2.9-2.9a4.7 4.7 0 0 0-1.83-2.05z" />
         </symbol>
         <symbol id="sf-refresh" viewBox="0 0 24 24">
-          <path d="M20 5v5h-5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M19.4 14.5a7.8 7.8 0 1 1-1.6-7.7L20 10" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+          <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"
+            d="M12 2.6a9.4 9.4 0 1 0 0 18.8 9.4 9.4 0 0 0 0-18.8zm0 4.65c.6 0 1.08.48 1.08 1.08v5.12l1.82-1.82a1.05 1.05 0 1 1 1.48 1.48l-3.62 3.62a1.08 1.08 0 0 1-1.52 0l-3.62-3.62a1.05 1.05 0 1 1 1.48-1.48l1.82 1.82V8.33c0-.6.48-1.08 1.08-1.08z" />
         </symbol>
         <symbol id="sf-logout" viewBox="0 0 24 24">
           <path d="M10 19.5H6.2A2.2 2.2 0 0 1 4 17.3V6.7a2.2 2.2 0 0 1 2.2-2.2H10" fill="none" stroke="currentColor"
@@ -791,23 +794,23 @@
       </section>
 
       <!-- ================================================================
-           VIEW 5: DEDICATED ACCOUNT & SETTINGS SCREEN (iOS 26 / iPadOS 26 HIG)
+           VIEW 5: DEDICATED SETTINGS SCREEN (iOS 26 / iPadOS 26 HIG)
            ================================================================ -->
-      <section class="screen-view settings-screen-view" id="view-settings" aria-label="Cuenta y ajustes">
+      <section class="screen-view settings-screen-view" id="view-settings" aria-label="Ajustes">
         <div class="settings-sticky-bar" id="settingsStickyBar">
           <button type="button" class="settings-back-btn" id="settingsBackBtn" aria-label="Atrás" title="Atrás">
             <svg width="22" height="22" aria-hidden="true"><use href="#sf-chevron-left"></use></svg>
           </button>
-          <span class="settings-sticky-title">Cuenta y ajustes</span>
+          <span class="settings-sticky-title">Ajustes</span>
           <span class="settings-sticky-spacer" aria-hidden="true"></span>
         </div>
 
         <div class="settings-layout">
           <!-- Left Rail (Echo Show / PC Split-View) | Top Hero (Mobile) -->
           <div class="settings-rail">
-            <h1 class="settings-large-title">Cuenta y ajustes</h1>
+            <h1 class="settings-large-title">Ajustes</h1>
 
-            <!-- Apple Music Account Profile Hero Card -->
+            <!-- Apple Settings Account Profile Card -->
             <div class="settings-group settings-profile-card">
               <div class="settings-profile-avatar-wrap">
                 <img
@@ -815,28 +818,11 @@
                   alt="Perfil" id="modalUserAvatar" crossorigin="anonymous" />
               </div>
               <div class="settings-profile-meta">
-                <h2 class="settings-profile-name" id="modalUserName">Spotify Echo</h2>
+                <h2 class="settings-profile-name" id="modalUserName">SpotiEcho</h2>
                 <div class="settings-profile-sub">
-                  <span class="settings-status-dot" id="spotifyStatusDot"></span>
-                  <span id="modalUserProduct">Spotify Premium</span>
+                  <span id="modalUserProduct">Cuenta de Spotify</span>
                 </div>
               </div>
-            </div>
-
-            <!-- Quick Audio Output Row -->
-            <div class="settings-group">
-              <button type="button" class="settings-row settings-row-btn" id="settingsAudioOutputRow">
-                <span class="settings-row-leading">
-                  <span class="settings-icon-badge badge-audio">
-                    <svg width="17" height="17" aria-hidden="true"><use href="#sf-airplay"></use></svg>
-                  </span>
-                  <span class="settings-row-label">Salida de audio</span>
-                </span>
-                <span class="settings-row-trailing">
-                  <span class="settings-row-value" id="settingsActiveDeviceName">Este dispositivo</span>
-                  <svg class="settings-row-chevron" width="16" height="16" aria-hidden="true"><use href="#sf-chevron-right"></use></svg>
-                </span>
-              </button>
             </div>
           </div>
 
@@ -876,10 +862,10 @@
                   </button>
                 </div>
               </div>
-              <p class="settings-section-footer" id="fullscreenSettingDesc">Automático alterna entre claro de día y oscuro de noche.</p>
+              <p class="settings-section-footer" id="fullscreenSettingDesc">Automático cambia entre claro y oscuro según la hora del día.</p>
             </div>
 
-            <!-- Group 2: Liquid Glass (iOS 26 Display & Brightness pattern with Live Optical Preview) -->
+            <!-- Group 2: Liquid Glass -->
             <div class="settings-section">
               <div class="settings-section-heading">Liquid Glass</div>
               <div class="settings-group">
@@ -895,7 +881,7 @@
 
                 <div class="settings-row settings-row-block">
                   <div class="theme-segmented-control settings-seg-full" id="lgStyleSegmented" role="radiogroup"
-                    aria-label="Estilo Liquid Glass">
+                    aria-label="Estilo de Liquid Glass">
                     <button type="button" class="theme-seg-btn" data-lg-style="clear">
                       <span>Transparente</span>
                     </button>
@@ -911,7 +897,7 @@
                 <div class="settings-row settings-row-block">
                   <div class="lg-slider-block settings-slider-block">
                     <div class="lg-slider-header">
-                      <span class="lg-slider-label">Intensidad óptica</span>
+                      <span class="lg-slider-label">Intensidad</span>
                       <span class="lg-slider-value" id="lgIntensityValue">62%</span>
                     </div>
                     <div class="lg-slider-control" id="lgSliderControl" style="--lg-slider-ratio: 0.62;">
@@ -920,12 +906,12 @@
                       </div>
                       <div class="lg-slider-thumb" id="lgSliderThumb" aria-hidden="true"></div>
                       <input type="range" class="lg-slider-native" id="lgIntensitySlider" min="0" max="100" step="2"
-                        value="62" aria-label="Intensidad óptica Liquid Glass" />
+                        value="62" aria-label="Intensidad de Liquid Glass" />
                     </div>
                   </div>
                 </div>
               </div>
-              <p class="settings-section-footer" id="lgCalibrationHint">Ajusta claridad, refracción y brillo del estilo seleccionado.</p>
+              <p class="settings-section-footer" id="lgCalibrationHint">Ajusta la transparencia y el contraste del efecto.</p>
             </div>
 
             <!-- Group 3: Reproducción -->
@@ -971,7 +957,7 @@
                   </button>
                 </div>
               </div>
-              <p class="settings-section-footer" id="hapticsSettingDesc">Sincronización karaoke, carátulas en movimiento y pulsos táctiles en controles.</p>
+              <p class="settings-section-footer" id="hapticsSettingDesc">Controla la animación de letras, portadas y vibración al tocar.</p>
             </div>
 
             <!-- Group 4: Sistema -->
@@ -996,10 +982,10 @@
                     <span class="settings-icon-badge badge-slate">
                       <svg width="16" height="16" aria-hidden="true"><use href="#sf-dev"></use></svg>
                     </span>
-                    <span class="settings-row-label">Opciones de desarrollador</span>
+                    <span class="settings-row-label">Diagnóstico</span>
                   </span>
                   <button type="button" class="apple-switch" id="devModeToggleSwitch" role="switch" aria-checked="false"
-                    aria-label="Opciones de desarrollador">
+                    aria-label="Diagnóstico">
                     <span class="apple-switch-thumb"></span>
                   </button>
                 </div>
@@ -1009,7 +995,7 @@
                     <span class="settings-icon-badge badge-blue">
                       <svg width="16" height="16" aria-hidden="true"><use href="#sf-refresh"></use></svg>
                     </span>
-                    <span class="settings-row-label" id="appUpdateBtnLabel">Actualizar app</span>
+                    <span class="settings-row-label" id="appUpdateBtnLabel">Buscar actualizaciones</span>
                   </span>
                   <span class="settings-row-trailing">
                     <span class="settings-row-value" id="appBuildVersionLabel"></span>
@@ -1017,17 +1003,14 @@
                   </span>
                 </button>
               </div>
-              <p class="settings-section-footer" id="litePerfSettingDesc">Modo ligero reduce el blur y optimiza listas largas en Echo Show.</p>
+              <p class="settings-section-footer" id="litePerfSettingDesc">El modo ligero reduce los efectos visuales para mejorar la fluidez.</p>
             </div>
 
             <!-- Group 5: Destructive Sign-Out -->
             <div class="settings-section settings-section-last">
               <div class="settings-group">
                 <button type="button" class="settings-row settings-row-btn settings-row-destructive" id="logoutBtn">
-                  <span class="settings-row-leading">
-                    <svg width="18" height="18" aria-hidden="true"><use href="#sf-logout"></use></svg>
-                    <span class="settings-row-label">Cerrar sesión</span>
-                  </span>
+                  <span class="settings-row-label">Cerrar sesión</span>
                 </button>
               </div>
             </div>
@@ -1490,11 +1473,11 @@
   </div>
 
   <!-- Core Architecture -->
-  <script src="src/js/core/state.js?v=9.8"></script>
+  <script src="src/js/core/state.js?v=9.9"></script>
   <script src="src/js/core/dom.js?v=7.9"></script>
   <script src="src/js/core/viewport.js?v=1.4"></script>
   <script src="src/js/core/haptics.js?v=1.1"></script>
-  <script src="src/js/core/liquidGlass.js?v=2.1"></script>
+  <script src="src/js/core/liquidGlass.js?v=2.2"></script>
   <script src="src/js/core/perfProfiler.js?v=1.3"></script>
   <script src="src/js/core/color.js?v=7.6"></script>
 
@@ -1508,14 +1491,14 @@
   <script src="src/js/services/mediaSession.js?v=1.5"></script>
 
   <!-- UI Views & Renderers -->
-  <script src="src/js/views/catalog.js?v=8.8"></script>
+  <script src="src/js/views/catalog.js?v=8.9"></script>
   <script src="src/js/views/details.js?v=8.7"></script>
-  <script src="src/js/views/player.js?v=13.7"></script>
+  <script src="src/js/views/player.js?v=13.8"></script>
 
   <!-- Controllers & Bootstrap -->
   <script src="src/js/controllers/navigation.js?v=10.0"></script>
-  <script src="src/js/controllers/events.js?v=14.0"></script>
-  <script src="src/js/main.js?v=10.7"></script>
+  <script src="src/js/controllers/events.js?v=14.2"></script>
+  <script src="src/js/main.js?v=10.8"></script>
 </body>
 
 </html>
