@@ -162,6 +162,10 @@ function lockUserPlaybackIntent(type, opts = {}) {
 let webPlayerReadyPromise = null;
 let resolveWebPlayerReady = null;
 let webPlayerTransferredOnce = false;
+let webPlayerReadyAt = 0;
+let webPlayerConnecting = false;
+let webPlayerConnectStartedAt = 0;
+let lastSdkAuthRecoveryAt = 0;
 
 function sleepMs(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
@@ -185,9 +189,22 @@ async function waitForWebPlayerReady(timeoutMs = 2500) {
   if (hasNativeAudioEngine()) return null;
   if (webPlayerDeviceId) return webPlayerDeviceId;
   if (!spotifyAuth.accessToken) return null;
+
+  if (webPlayerReconnectPromise) {
+    const recId = await Promise.race([
+      webPlayerReconnectPromise,
+      sleepMs(timeoutMs).then(() => null)
+    ]);
+    return recId || webPlayerDeviceId || null;
+  }
+
+  const connectInFlight = Boolean(webPlayerConnecting && (Date.now() - webPlayerConnectStartedAt < 8000));
   if (!webPlayer && window.Spotify) {
     initWebPlayer();
+  } else if (webPlayer && !webPlayerDeviceId && !connectInFlight) {
+    return reconnectWebPlayer('wait_no_device', timeoutMs);
   }
+
   const p = ensureWebPlayerReadyPromise();
   const resolved = await Promise.race([
     p,
@@ -200,23 +217,28 @@ let webPlayerReconnectPromise = null;
 
 async function reconnectWebPlayer(reason = 'recover', timeoutMs = 5500) {
   if (hasNativeAudioEngine() || !spotifyAuth.accessToken || !window.Spotify) return null;
+  if (typeof document !== 'undefined' && document.hidden && (reason === 'pwa_resume_zombie' || reason === 'resume_no_device')) {
+    return null;
+  }
   if (webPlayerReconnectPromise) return webPlayerReconnectPromise;
 
   webPlayerReconnectPromise = (async () => {
     const oldId = webPlayerDeviceId;
     if (typeof logAppEvent === 'function') {
       logAppEvent('PLAY_SLOW', `Reconectando Web Playback SDK (${reason})`, {
-        oldDev: oldId ? oldId.slice(0, 8) : 'none'
+        oldDev: oldId ? oldId.slice(0, 8) : 'none',
+        reused: Boolean(webPlayer)
       });
     }
-    try {
-      if (webPlayer && typeof webPlayer.disconnect === 'function') {
-        webPlayer.disconnect();
-      }
-    } catch (_) { }
 
-    webPlayer = null;
+    // Asegurar token OAuth fresco antes de reconectar el socket del SDK (evita authentication_error tras sleep)
+    const tokenStale = !lastTokenRefreshAt || (Date.now() - lastTokenRefreshAt > 20 * 60 * 1000) || String(reason).includes('auth');
+    if (spotifyAuth.refreshToken && spotifyAuth.clientId && tokenStale) {
+      await refreshSpotifyAccessToken().catch(() => false);
+    }
+
     webPlayerDeviceId = null;
+    webPlayerReadyAt = 0;
     webPlayerTransferredOnce = false;
     webPlayerAudioActivated = false;
     if (oldId && spotifyAuth.activeDeviceId === oldId) {
@@ -229,16 +251,50 @@ async function reconnectWebPlayer(reason = 'recover', timeoutMs = 5500) {
     }
     resetWebPlayerReadyPromise();
 
-    try {
-      initWebPlayer();
-    } catch (e) {
-      if (typeof logAppEvent === 'function') {
-        logAppEvent('SDK_ERR', `reconnectWebPlayer init error: ${(e && e.message) || e}`);
+    // CRÍTICO: Jamás instanciar un segundo `new Spotify.Player()` si `webPlayer` ya existe.
+    // El SDK oficial de Spotify usa un iframe singleton (`sdk.scdn.co/embedded/index.html`) y registra
+    // `window.addEventListener('message')` sin desuscribir en `disconnect()`: crear una nueva instancia
+    // provoca fuga de listeners (tormentas de authentication_error) y desincroniza el device_id emitido
+    // en `ready` respecto al dispositivo real registrado en Spotify Connect (404 Device not found permanente).
+    if (!webPlayer) {
+      try {
+        initWebPlayer();
+      } catch (e) {
+        if (typeof logAppEvent === 'function') {
+          logAppEvent('SDK_ERR', `reconnectWebPlayer init error: ${(e && e.message) || e}`);
+        }
+        return null;
       }
-      return null;
+    } else {
+      webPlayerConnecting = true;
+      webPlayerConnectStartedAt = Date.now();
+      try {
+        if (typeof webPlayer.disconnect === 'function') {
+          await Promise.resolve(webPlayer.disconnect()).catch(() => {});
+        }
+        await sleepMs(300);
+        if (typeof webPlayer.connect === 'function') {
+          const connected = await Promise.resolve(webPlayer.connect()).catch(() => false);
+          if (!connected && !webPlayerDeviceId) {
+            webPlayerConnecting = false;
+          }
+        }
+      } catch (e) {
+        webPlayerConnecting = false;
+        if (typeof logAppEvent === 'function') {
+          logAppEvent('SDK_ERR', `reconnectWebPlayer connect error: ${(e && e.message) || e}`);
+        }
+        return null;
+      }
     }
 
-    const newId = await waitForWebPlayerReady(timeoutMs);
+    const readyPromise = ensureWebPlayerReadyPromise();
+    const newId = await Promise.race([
+      readyPromise,
+      sleepMs(timeoutMs).then(() => null)
+    ]) || webPlayerDeviceId || null;
+
+    webPlayerConnecting = false;
     if (typeof logAppEvent === 'function') {
       if (newId) {
         logAppEvent('PLAY', `Web Playback SDK reconectado (${reason})`, { dev: newId.slice(0, 8) });
@@ -248,36 +304,11 @@ async function reconnectWebPlayer(reason = 'recover', timeoutMs = 5500) {
     }
     return newId;
   })().finally(() => {
+    webPlayerConnecting = false;
     webPlayerReconnectPromise = null;
   });
 
   return webPlayerReconnectPromise;
-}
-
-// Al volver a la PWA desde segundo plano (>15s), verificar si el Web Player quedó zombi en Spotify Connect
-if (typeof document !== 'undefined') {
-  let spHiddenAt = 0;
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      spHiddenAt = Date.now();
-      return;
-    }
-    const hiddenMs = spHiddenAt ? (Date.now() - spHiddenAt) : 0;
-    spHiddenAt = 0;
-    if (hiddenMs < 15000 || hasNativeAudioEngine() || !spotifyAuth.accessToken || !webPlayerDeviceId) return;
-
-    setTimeout(async () => {
-      try {
-        if (!webPlayerDeviceId || state.isPlaying) return;
-        const devs = await fetchAvailableDevices();
-        if (!Array.isArray(devs) || !webPlayerDeviceId) return;
-        const stillRegistered = devs.some(d => d && d.id === webPlayerDeviceId);
-        if (!stillRegistered) {
-          await reconnectWebPlayer('pwa_resume_zombie', 5500);
-        }
-      } catch (_) { }
-    }, 400);
-  });
 }
 
 function clearAutoplayRadioSession() {
@@ -475,6 +506,8 @@ function initWebPlayer() {
     webPlayer.addListener('ready', ({ device_id }) => {
       console.log('[Spotify Web SDK] Conectado exitosamente con Device ID:', device_id);
       webPlayerDeviceId = device_id;
+      webPlayerReadyAt = Date.now();
+      webPlayerConnecting = false;
       webPlayerTransferredOnce = false;
       if (resolveWebPlayerReady) {
         const resFn = resolveWebPlayerReady;
@@ -513,6 +546,8 @@ function initWebPlayer() {
       }
       if (webPlayerDeviceId === device_id) {
         webPlayerDeviceId = null;
+        webPlayerReadyAt = 0;
+        webPlayerConnecting = false;
         webPlayerTransferredOnce = false;
         resetWebPlayerReadyPromise();
       }
@@ -535,6 +570,7 @@ function initWebPlayer() {
 
     webPlayer.addListener('initialization_error', ({ message }) => {
       console.error('[Spotify Web SDK] Error de inicialización:', message);
+      webPlayerConnecting = false;
       if (typeof logAppEvent === 'function') {
         logAppEvent('SDK_ERR', `initialization_error: ${message || ''}`);
       }
@@ -549,15 +585,28 @@ function initWebPlayer() {
     });
     webPlayer.addListener('authentication_error', ({ message }) => {
       console.error('[Spotify Web SDK] Error de autenticación:', message);
+      // Forzar renovación real de OAuth en el próximo getOAuthToken del SDK
+      lastTokenRefreshAt = 0;
       if (typeof logAppEvent === 'function') {
         logAppEvent('SDK_ERR', `authentication_error: ${message || ''}`);
       }
       if (!spotifyAuth.activeDeviceId && typeof setDeviceConnectingUI === 'function') {
         setDeviceConnectingUI('unavailable');
       }
+      const isVisible = (typeof document === 'undefined' || !document.hidden);
+      const isOnline = (typeof navigator === 'undefined' || navigator.onLine !== false);
+      if (isVisible && isOnline && spotifyAuth.refreshToken && (Date.now() - lastSdkAuthRecoveryAt > 15000)) {
+        lastSdkAuthRecoveryAt = Date.now();
+        refreshSpotifyAccessToken().then(ok => {
+          if (ok && !webPlayerDeviceId && (typeof document === 'undefined' || !document.hidden)) {
+            reconnectWebPlayer('auth_error', 6000);
+          }
+        }).catch(() => {});
+      }
     });
     webPlayer.addListener('account_error', ({ message }) => {
       console.error('[Spotify Web SDK] Error de cuenta (requiere Premium):', message);
+      webPlayerConnecting = false;
       if (typeof logAppEvent === 'function') {
         logAppEvent('SDK_ERR', `account_error: ${message || ''}`);
       }
@@ -593,7 +642,15 @@ function initWebPlayer() {
       }
     });
 
-    webPlayer.connect();
+    webPlayerConnecting = true;
+    webPlayerConnectStartedAt = Date.now();
+    Promise.resolve(webPlayer.connect()).then(ok => {
+      if (!ok && !webPlayerDeviceId) {
+        webPlayerConnecting = false;
+      }
+    }).catch(() => {
+      webPlayerConnecting = false;
+    });
   } catch (e) {
     console.warn('[Spotify Web SDK] No soportado en este entorno:', e);
     if (resolveWebPlayerReady) {
@@ -652,6 +709,7 @@ function triggerNativeHaptic(pattern = 8) {
 }
 
 async function handleAppForegroundResume(triggerSource = 'visibility') {
+  if (typeof document !== 'undefined' && document.hidden) return;
   const awayMs = lastAppHiddenAt > 0 ? Math.max(0, Date.now() - lastAppHiddenAt) : 0;
   lastAppHiddenAt = 0;
 
@@ -670,31 +728,51 @@ async function handleAppForegroundResume(triggerSource = 'visibility') {
     (lastTokenRefreshAt === 0 || (Date.now() - lastTokenRefreshAt) > 35 * 60 * 1000)
   ) {
     await refreshSpotifyAccessToken().catch(() => false);
+    if (typeof document !== 'undefined' && document.hidden) return;
   }
 
-  // 2. Verify local Spotify Web Playback SDK health & reconnect silently if Android killed its socket
-  const hasNativeBridge = (typeof bridge !== 'undefined' && Boolean(bridge));
-  if (spotifyAuth.accessToken && window.Spotify && !hasNativeBridge) {
+  // 2. Verify local Spotify Web Playback SDK health & reconnect (reusing the same Player instance) if Android killed its socket
+  if (spotifyAuth.accessToken && window.Spotify && !hasNativeAudioEngine()) {
     if (!webPlayer) {
       initWebPlayer();
-    } else if (!webPlayerDeviceId && typeof webPlayer.connect === 'function') {
-      try { webPlayer.connect(); } catch (e) { }
+    } else if (!webPlayerDeviceId) {
+      await reconnectWebPlayer('resume_no_device', 6000);
+      if (typeof document !== 'undefined' && document.hidden) return;
+    } else if (awayMs >= 12000 && !state.isPlaying) {
+      // Comprobar si Spotify Connect dio de baja el Web Player mientras la app estuvo en segundo plano
+      await sleepMs(350);
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (!state.isPlaying && webPlayerDeviceId) {
+        try {
+          const devs = await fetchAvailableDevices();
+          if (typeof document !== 'undefined' && document.hidden) return;
+          if (Array.isArray(devs) && webPlayerDeviceId && !state.isPlaying) {
+            const stillRegistered = devs.some(d => d && d.id === webPlayerDeviceId);
+            if (!stillRegistered) {
+              await reconnectWebPlayer('pwa_resume_zombie', 6000);
+              if (typeof document !== 'undefined' && document.hidden) return;
+            }
+          }
+        } catch (_) { }
+      }
     } else if (awayMs >= 5000 && typeof webPlayer.getCurrentState === 'function') {
       try {
         const sdkAlive = await Promise.race([
           webPlayer.getCurrentState(),
           new Promise((r) => setTimeout(() => r('__timeout__'), 1600))
         ]);
-        if (sdkAlive === '__timeout__' && typeof webPlayer.connect === 'function') {
+        if (typeof document !== 'undefined' && document.hidden) return;
+        if (sdkAlive === '__timeout__') {
           if (typeof uiLog === 'function') uiLog('RESUME', 'SDK sin respuesta tras sleep -> reconectando');
-          webPlayer.connect();
+          await reconnectWebPlayer('resume_sdk_timeout', 6000);
+          if (typeof document !== 'undefined' && document.hidden) return;
         }
       } catch (e) { }
     }
   }
 
   // 3. Immediately sync live playback state/position so UI & scrubber snap to reality
-  if (spotifyAuth.accessToken && typeof pollSpotifyCurrentPlayback === 'function') {
+  if (spotifyAuth.accessToken && typeof pollSpotifyCurrentPlayback === 'function' && (typeof document === 'undefined' || !document.hidden)) {
     pollSpotifyCurrentPlayback();
   }
 }
@@ -1084,8 +1162,15 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
 
   // En el primer play contra el Web Player local, transferirlo silenciosamente para activarlo en Spotify Connect
   if (targetDeviceId && targetDeviceId === webPlayerDeviceId && !webPlayerTransferredOnce) {
-    const preTransferred = await transferPlaybackToDevice(targetDeviceId, false, { silent: true });
+    let preTransferred = await transferPlaybackToDevice(targetDeviceId, false, { silent: true });
     if (cmdSeq !== playbackActionSeq) return null;
+    if (!preTransferred && webPlayerReadyAt && (Date.now() - webPlayerReadyAt < 4000)) {
+      // El Web Player acaba de emitir 'ready': esperar propagación en Spotify Connect antes de disparar /play
+      await sleepMs(700);
+      if (cmdSeq !== playbackActionSeq) return null;
+      preTransferred = await transferPlaybackToDevice(targetDeviceId, false, { silent: true });
+      if (cmdSeq !== playbackActionSeq) return null;
+    }
     if (preTransferred) {
       await sleepMs(220);
       if (cmdSeq !== playbackActionSeq) return null;
@@ -1145,16 +1230,23 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
       let reconnectedSdk = false;
 
       if (errStatus === 404 && recoverId && recoverId === webPlayerDeviceId && !hasNativeAudioEngine()) {
-        // Caso típico en PWA tras volver de segundo plano: el device_id local murió en Spotify sin disparar not_ready
-        const freshId = await reconnectWebPlayer('play_404_zombie', 5500);
-        if (cmdSeq !== playbackActionSeq) return null;
-        if (freshId) {
-          recoverId = freshId;
-          reconnectedSdk = true;
-          activateWebPlayerAudio();
-          // Dar margen a Spotify Connect para propagar el nuevo device_id recién registrado
+        const isFreshReady = Boolean(webPlayerReadyAt && (Date.now() - webPlayerReadyAt < 3500));
+        if (isFreshReady) {
+          // El device_id acaba de registrarse: esperar propagación en Spotify Connect antes de reconectar
           await sleepMs(750);
           if (cmdSeq !== playbackActionSeq) return null;
+        } else {
+          // Caso típico en PWA tras volver de segundo plano: el socket local murió en Spotify sin disparar not_ready
+          const freshId = await reconnectWebPlayer('play_404_zombie', 6000);
+          if (cmdSeq !== playbackActionSeq) return null;
+          if (freshId) {
+            recoverId = freshId;
+            reconnectedSdk = true;
+            activateWebPlayerAudio();
+            // Dar margen a Spotify Connect para propagar el device_id recién reconectado
+            await sleepMs(750);
+            if (cmdSeq !== playbackActionSeq) return null;
+          }
         }
       } else if (errStatus === 404 && recoverId !== webPlayerDeviceId) {
         if (hasNativeAudioEngine()) {
@@ -1162,7 +1254,7 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
           if (cmdSeq !== playbackActionSeq) return null;
           if (engineId) recoverId = engineId;
         } else {
-          const localId = webPlayerDeviceId || await waitForWebPlayerReady(2500);
+          const localId = webPlayerDeviceId || await waitForWebPlayerReady(3000);
           if (cmdSeq !== playbackActionSeq) return null;
           if (localId) recoverId = localId;
         }
@@ -1172,14 +1264,14 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
         let okTransfer = await transferPlaybackToDevice(recoverId, false, { silent: true });
         if (cmdSeq !== playbackActionSeq) return null;
         if (!okTransfer && reconnectedSdk) {
-          // El device_id es nuevo: NO destruirlo, esperar propagación en Spotify Connect y reintentar transfer
+          // El device_id se acaba de reconectar: esperar propagación en Spotify Connect y reintentar transfer
           await sleepMs(900);
           if (cmdSeq !== playbackActionSeq) return null;
           okTransfer = await transferPlaybackToDevice(recoverId, false, { silent: true });
           if (cmdSeq !== playbackActionSeq) return null;
         } else if (!okTransfer && !reconnectedSdk && recoverId === webPlayerDeviceId && !hasNativeAudioEngine()) {
-          // Aún no se había reconectado: reconectar una sola vez y dar margen de propagación
-          const freshId = await reconnectWebPlayer('transfer_failed', 5500);
+          // Aún no se había reconectado: reconectar la instancia actual una sola vez y dar margen de propagación
+          const freshId = await reconnectWebPlayer('transfer_failed', 6000);
           if (cmdSeq !== playbackActionSeq) return null;
           if (freshId) {
             recoverId = freshId;
@@ -1189,6 +1281,12 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
             if (cmdSeq !== playbackActionSeq) return null;
             okTransfer = await transferPlaybackToDevice(recoverId, false, { silent: true });
             if (cmdSeq !== playbackActionSeq) return null;
+            if (!okTransfer) {
+              await sleepMs(900);
+              if (cmdSeq !== playbackActionSeq) return null;
+              okTransfer = await transferPlaybackToDevice(recoverId, false, { silent: true });
+              if (cmdSeq !== playbackActionSeq) return null;
+            }
           }
         }
         if (okTransfer) {
@@ -1381,8 +1479,10 @@ async function playSpotifyUris(urisArray, upcomingSlice = [], opts = {}) {
   );
   if (cmdSeq !== playbackActionSeq || !playRes) return null;
 
-  // Si Spotify rechaza la lista masiva (p. ej. 403 Restriction Violated), reintentar inmediatamente con el URI individual de la pista
-  if (playRes.error && safeUris.length > 1 && safeUris[0]) {
+  // Si Spotify rechaza la lista masiva (p. ej. 403 Restriction Violated), reintentar inmediatamente con el URI individual.
+  // Si el error fue 404 (Device not found tras recuperación), no duplicar otro ciclo de 5s contra un dispositivo ausente.
+  const bulkErrStatus = (playRes && (playRes._status || (playRes.error && playRes.error.status))) || 0;
+  if (playRes.error && safeUris.length > 1 && safeUris[0] && bulkErrStatus !== 404) {
     console.warn('[Spotify Play Uris Error, retrying single URI]', playRes.error);
     const singleBody = { uris: [safeUris[0]] };
     if (urisBody.position_ms) singleBody.position_ms = urisBody.position_ms;
@@ -1393,6 +1493,13 @@ async function playSpotifyUris(urisArray, upcomingSlice = [], opts = {}) {
       if (Array.isArray(upcomingSlice) && upcomingSlice.length > 0) {
         state.isLocalContextQueue = true;
       }
+    }
+  } else if (playRes.error && safeUris.length > 1 && bulkErrStatus === 404 && !basePlayOpts.suppressErrorUI) {
+    state.isPlaying = false;
+    if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(false);
+    if (typeof updatePlayPauseIcons === 'function') updatePlayPauseIcons();
+    if (typeof showToast === 'function') {
+      showToast('No se pudo iniciar la reproducción en este dispositivo');
     }
   }
 
