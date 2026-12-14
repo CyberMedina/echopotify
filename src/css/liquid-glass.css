@@ -1340,22 +1340,20 @@ body.theme-dark .recent-chip:hover {
   transform: scale(0.95);
 }
 
-/* Active Filter Pill: High-Contrast Luminous Glass Capsule */
+/* Active Filter Pill: Clean High-Contrast Solid Capsule (zero double-ring halo) */
 .home-filter-pill.active,
 body.layout-mobile .home-filter-pill.active,
 .search-filter-pill.active,
 body.layout-mobile .search-filter-pill.active {
-  background: linear-gradient(165deg, #272c33 0%, #15181d 100%);
+  background: linear-gradient(165deg, #242930 0%, #14171c 100%);
   color: #ffffff;
-  border-color: transparent;
-  box-shadow:
-    0 4px 12px rgba(15, 20, 28, 0.16),
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.24);
+  border: none;
+  box-shadow: 0 3px 10px rgba(15, 20, 28, 0.16);
 }
 
 .home-filter-pill.active::before,
 .search-filter-pill.active::before {
-  opacity: 0.22;
+  display: none !important;
 }
 
 body.theme-dark .home-filter-pill.active,

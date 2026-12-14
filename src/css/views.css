@@ -18,8 +18,9 @@
   flex-shrink: 0;
 }
 
-/* Home Sticky Header (Spotify-style: Profile Avatar + Filter Chips on Scroll — 100% GPU compositor) */
+/* Home Sticky Header (Spotify-style: 1:1 scroll-scrubbed Avatar + Chips — 120fps GPU-only) */
 .home-sticky-header {
+  --stuck-p: 0;
   display: flex;
   align-items: center;
   position: sticky;
@@ -37,18 +38,13 @@
   inset: 0;
   z-index: -1;
   background: rgba(242, 237, 230, 0.86);
-  backdrop-filter: blur(22px) saturate(140%);
-  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(135%);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
   border-bottom: 1px solid rgba(23, 26, 29, 0.08);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
-  opacity: 0;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.05);
+  opacity: var(--stuck-p, 0);
   pointer-events: none;
-  transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1);
   will-change: opacity;
-}
-
-.home-sticky-header.is-stuck::before {
-  opacity: 1;
 }
 
 .home-sticky-header .home-sticky-avatar {
@@ -61,19 +57,14 @@
   flex-shrink: 0;
   margin: 0;
   overflow: hidden;
-  opacity: 1;
-  transform: translate3d(0, -50%, 0) scale(1);
-  pointer-events: auto;
+  opacity: var(--stuck-p, 0);
+  transform: translate3d(calc((1 - var(--stuck-p, 0)) * -14px), -50%, 0) scale(calc(0.74 + var(--stuck-p, 0) * 0.26));
+  pointer-events: none;
   will-change: transform, opacity;
-  transition:
-    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.2s ease;
 }
 
-.home-sticky-header:not(.is-stuck) .home-sticky-avatar {
-  opacity: 0;
-  transform: translate3d(-14px, -50%, 0) scale(0.72);
-  pointer-events: none;
+.home-sticky-header.is-stuck .home-sticky-avatar {
+  pointer-events: auto;
 }
 
 /* Home Mode Filter Pills */
@@ -84,17 +75,11 @@
   min-width: 0;
   gap: 10px;
   margin: -10px -12px -14px -12px;
-  padding: 10px 12px 14px 12px;
+  padding: 10px 66px 14px 12px;
   overflow-x: auto;
   scrollbar-width: none;
-  transform: translate3d(0, 0, 0);
+  transform: translate3d(calc(var(--stuck-p, 0) * 54px), 0, 0);
   will-change: transform;
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.home-sticky-header.is-stuck .home-filter-pills {
-  transform: translate3d(54px, 0, 0);
-  padding-right: 66px;
 }
 
 .home-filter-pills::-webkit-scrollbar {

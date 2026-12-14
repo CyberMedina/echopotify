@@ -80,13 +80,9 @@ body.layout-mobile .home-sticky-header .home-sticky-avatar {
 body.layout-mobile .home-filter-pills {
   width: auto;
   margin: -10px 0 -14px -12px;
-  padding: 10px var(--mobile-gutter) 14px 12px;
+  padding: 10px calc(var(--mobile-gutter) + 46px) 14px 12px;
   gap: 8px;
-}
-
-body.layout-mobile .home-sticky-header.is-stuck .home-filter-pills {
-  transform: translate3d(46px, 0, 0);
-  padding-right: calc(var(--mobile-gutter) + 46px);
+  transform: translate3d(calc(var(--stuck-p, 0) * 46px), 0, 0);
 }
 
 body.layout-mobile .home-filter-pill {

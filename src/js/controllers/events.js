@@ -3224,11 +3224,23 @@ function syncSearchStickySectionHeaders(currentTop) {
   });
 }
 
+const homeStickyHeaderEl = document.getElementById('homeStickyHeader');
+let lastHomeStuckP = -1;
 homeStickyCtrl = initSmartStickyHeader(
   document.getElementById('view-home'),
-  document.getElementById('homeStickyHeader'),
+  homeStickyHeaderEl,
   {
-    keepVisibleFn: () => true
+    keepVisibleFn: () => true,
+    onScroll: (scrollTop) => {
+      if (!homeStickyHeaderEl) return;
+      // 1:1 finger-tracked scrubbing over 56px of scroll (0 layout reflows, 120Hz locked!)
+      const rawP = Math.max(0, Math.min(1, (scrollTop - 10) / 56));
+      const p = Math.round(rawP * 100) / 100;
+      if (p !== lastHomeStuckP) {
+        lastHomeStuckP = p;
+        homeStickyHeaderEl.style.setProperty('--stuck-p', String(p));
+      }
+    }
   }
 );
 const searchInputEl = document.getElementById('searchInput');
