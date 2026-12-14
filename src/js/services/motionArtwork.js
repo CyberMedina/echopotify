@@ -572,6 +572,122 @@ const MotionArtwork = (() => {
     }
   }
 
+  // In-memory LRU map of native-disk-cached MP4 Blob URLs (max 4, auto-revoked)
+  // Eliminates Range 206 loop re-downloads & Android WebView CCodec flush storms (0 KB on repeat!)
+  const MAX_BLOB_CACHE = 4;
+  const videoBlobCache = new Map();
+  const videoBlobInFlight = new Map();
+
+  function canUseNativeBlobCache(url) {
+    return Boolean(
+      url &&
+      typeof window !== 'undefined' &&
+      window.SpotiEchoNative &&
+      typeof fetch === 'function' &&
+      typeof URL !== 'undefined' &&
+      typeof URL.createObjectURL === 'function' &&
+      /mvod\.itunes\.apple\.com\/.+\.mp4/i.test(url)
+    );
+  }
+
+  function touchBlobCache(url, blobUrl) {
+    if (videoBlobCache.has(url)) videoBlobCache.delete(url);
+    videoBlobCache.set(url, blobUrl);
+    while (videoBlobCache.size > MAX_BLOB_CACHE) {
+      const oldestKey = videoBlobCache.keys().next().value;
+      const oldestBlob = videoBlobCache.get(oldestKey);
+      videoBlobCache.delete(oldestKey);
+      // Only revoke if no <video> is actively playing that blob URL
+      const inUse = ['npCoverVideo', 'albumHeroVideo', 'artistHeroVideo'].some((id) => {
+        const el = document.getElementById(id);
+        return el && el.src === oldestBlob;
+      });
+      if (!inUse && oldestBlob) {
+        try { URL.revokeObjectURL(oldestBlob); } catch (_) { }
+      }
+    }
+  }
+
+  async function resolveNativeCachedBlobUrl(mp4Url) {
+    if (videoBlobCache.has(mp4Url)) {
+      const hit = videoBlobCache.get(mp4Url);
+      touchBlobCache(mp4Url, hit);
+      return hit;
+    }
+    if (videoBlobInFlight.has(mp4Url)) {
+      return videoBlobInFlight.get(mp4Url);
+    }
+    const p = (async () => {
+      try {
+        const res = await fetchTimed(mp4Url, 14000);
+        if (!res || !res.ok) return null;
+        const blob = await res.blob();
+        if (!blob || blob.size < 4096) return null;
+        const blobUrl = URL.createObjectURL(blob);
+        touchBlobCache(mp4Url, blobUrl);
+        return blobUrl;
+      } catch (_) {
+        return null;
+      } finally {
+        videoBlobInFlight.delete(mp4Url);
+      }
+    })();
+    videoBlobInFlight.set(mp4Url, p);
+    return p;
+  }
+
+  function attachMediaSrcAndPlay(videoEl, canonicalUrl, mediaSrc, shouldPlayFn, variantKind, cacheRef) {
+    if (!videoEl || videoEl.dataset.activeSrc !== canonicalUrl) return;
+    const wantPlay = typeof shouldPlayFn === 'function' ? Boolean(shouldPlayFn()) : Boolean(shouldPlayFn);
+    videoEl.muted = true;
+    videoEl.defaultMuted = true;
+    videoEl.loop = true;
+    videoEl.playsInline = true;
+    videoEl.preload = wantPlay ? 'auto' : 'metadata';
+    videoEl.setAttribute('muted', '');
+    videoEl.setAttribute('playsinline', '');
+    videoEl.src = mediaSrc;
+
+    const onReady = (ev) => {
+      if (videoEl.dataset.activeSrc !== canonicalUrl) return;
+      const wasReady = videoEl.classList.contains('is-ready');
+      videoEl.classList.add('is-ready');
+      setStageMotionFlag(videoEl, true, videoEl.dataset.variantKind || '');
+      if (!wasReady) {
+        motionLog(`${videoEl.id} READY via ${(ev && ev.type) || 'event'} rs=${videoEl.readyState}`);
+      }
+      const playNow = typeof shouldPlayFn === 'function' ? Boolean(shouldPlayFn()) : Boolean(shouldPlayFn);
+      if (playNow) {
+        videoEl.play().catch((e) => {
+          motionLog(`${videoEl.id} play() err: ${(e && e.name) || e}`);
+        });
+      } else {
+        videoEl.pause();
+      }
+    };
+
+    videoEl.onloadeddata = onReady;
+    videoEl.oncanplay = onReady;
+    videoEl.onplaying = onReady;
+    videoEl.onerror = () => {
+      const errCode = videoEl.error ? videoEl.error.code : 0;
+      const errMsg = videoEl.error ? (videoEl.error.message || '') : '';
+      motionLog(`${videoEl.id} VIDEO ERROR code=${errCode} ${errMsg}`);
+      if (videoEl.dataset.activeSrc === canonicalUrl) {
+        clearVideo(videoEl);
+        if (errCode && errCode !== 1 && cacheRef && cacheRef.scope && cacheRef.key) {
+          invalidateBrokenMotion(cacheRef.scope, cacheRef.key);
+        }
+      }
+    };
+    videoEl.load();
+    if (wantPlay) {
+      videoEl.play().catch((e) => {
+        motionLog(`${videoEl.id} init play() err: ${(e && e.name) || e}`);
+      });
+    }
+  }
+
   function bindVideoSource(videoEl, mp4Url, shouldPlayFn, variantKind = '', cacheRef = null) {
     if (!videoEl) return;
     if (!mp4Url) {
@@ -602,54 +718,22 @@ const MotionArtwork = (() => {
     videoEl.classList.remove('is-ready');
     setStageMotionFlag(videoEl, false, '');
     videoEl.dataset.activeSrc = mp4Url;
-    videoEl.muted = true;
-    videoEl.defaultMuted = true;
-    videoEl.loop = true;
-    videoEl.playsInline = true;
-    videoEl.preload = wantPlay ? 'auto' : 'metadata';
-    videoEl.setAttribute('muted', '');
-    videoEl.setAttribute('playsinline', '');
-    videoEl.src = mp4Url;
 
-    const onReady = (ev) => {
-      if (videoEl.dataset.activeSrc !== mp4Url) return;
-      const wasReady = videoEl.classList.contains('is-ready');
-      videoEl.classList.add('is-ready');
-      setStageMotionFlag(videoEl, true, videoEl.dataset.variantKind || '');
-      if (!wasReady) {
-        motionLog(`${videoEl.id} READY via ${(ev && ev.type) || 'event'} rs=${videoEl.readyState}`);
+    if (canUseNativeBlobCache(mp4Url)) {
+      if (videoBlobCache.has(mp4Url)) {
+        const cachedBlob = videoBlobCache.get(mp4Url);
+        touchBlobCache(mp4Url, cachedBlob);
+        attachMediaSrcAndPlay(videoEl, mp4Url, cachedBlob, shouldPlayFn, variantKind, cacheRef);
+        return;
       }
-      const playNow = typeof shouldPlayFn === 'function' ? Boolean(shouldPlayFn()) : Boolean(shouldPlayFn);
-      if (playNow) {
-        videoEl.play().catch((e) => {
-          motionLog(`${videoEl.id} play() err: ${(e && e.name) || e}`);
-        });
-      } else {
-        videoEl.pause();
-      }
-    };
-
-    videoEl.onloadeddata = onReady;
-    videoEl.oncanplay = onReady;
-    videoEl.onplaying = onReady;
-    videoEl.onerror = () => {
-      const errCode = videoEl.error ? videoEl.error.code : 0;
-      const errMsg = videoEl.error ? (videoEl.error.message || '') : '';
-      motionLog(`${videoEl.id} VIDEO ERROR code=${errCode} ${errMsg}`);
-      if (videoEl.dataset.activeSrc === mp4Url) {
-        clearVideo(videoEl);
-        // Never invalidate cache on MEDIA_ERR_ABORTED (code 1) from rapid track switches
-        if (errCode && errCode !== 1 && cacheRef && cacheRef.scope && cacheRef.key) {
-          invalidateBrokenMotion(cacheRef.scope, cacheRef.key);
-        }
-      }
-    };
-    videoEl.load();
-    if (wantPlay) {
-      videoEl.play().catch((e) => {
-        motionLog(`${videoEl.id} init play() err: ${(e && e.name) || e}`);
+      resolveNativeCachedBlobUrl(mp4Url).then((blobUrl) => {
+        if (videoEl.dataset.activeSrc !== mp4Url) return;
+        attachMediaSrcAndPlay(videoEl, mp4Url, blobUrl || mp4Url, shouldPlayFn, variantKind, cacheRef);
       });
+      return;
     }
+
+    attachMediaSrcAndPlay(videoEl, mp4Url, mp4Url, shouldPlayFn, variantKind, cacheRef);
   }
 
   function clearVideo(videoEl) {
@@ -763,14 +847,25 @@ const MotionArtwork = (() => {
     const videoEl = document.getElementById('npCoverVideo');
     if (!videoEl) return;
 
-    if (!isEnabled()) {
-      motionLog(`npPlayback skip: disabled (${getDisabledReason()})`);
-      clearVideo(videoEl);
+    // Lazy Video Binding: NEVER download MP4 or allocate hardware MediaCodec/ImageReader
+    // while Now Playing is closed (or while app is backgrounded, or in mobile Lyrics/Queue modes)
+    const isHidden = typeof document !== 'undefined' && Boolean(document.hidden);
+    const isMobilePortrait = (typeof Viewport !== 'undefined' && Viewport.isMobilePortrait());
+    const npVisibleForVideo = Boolean(
+      !isHidden &&
+      typeof state !== 'undefined' &&
+      state.isNowPlayingOpen &&
+      (!isMobilePortrait || state.nowPlayingMode === 'centered')
+    );
+
+    if (!isEnabled() || !npVisibleForVideo) {
+      if (videoEl.dataset.activeSrc) {
+        clearVideo(videoEl);
+      }
       return;
     }
 
     if (npCurrentData && npCurrentData.hasMotion) {
-      const isMobilePortrait = (typeof Viewport !== 'undefined' && Viewport.isMobilePortrait());
       const isCenteredLandscape = !isMobilePortrait && typeof state !== 'undefined' && state.nowPlayingMode === 'centered';
       const useWideCinema = Boolean(isCenteredLandscape && npCurrentData.wideUrl);
       const mode = isMobilePortrait ? 'tall' : (useWideCinema ? 'wide' : 'square');
@@ -1336,10 +1431,20 @@ const MotionArtwork = (() => {
     });
   }
 
-  // Pause videos when tab/app goes to background to save battery
+  // Pause immediately when backgrounded; after 2s release hardware MediaCodec + GPU surfaces completely
+  let bgClearTimer = null;
   document.addEventListener('visibilitychange', () => {
+    clearTimeout(bgClearTimer);
+    bgClearTimer = null;
     if (document.hidden) {
       pauseAll();
+      bgClearTimer = setTimeout(() => {
+        if (typeof document !== 'undefined' && document.hidden) {
+          clearVideo(document.getElementById('npCoverVideo'));
+          clearVideo(document.getElementById('albumHeroVideo'));
+          clearVideo(document.getElementById('artistHeroVideo'));
+        }
+      }, 2000);
     } else {
       syncNowPlayingPlayback();
       syncAlbumPlayback();

@@ -62,6 +62,16 @@ window.NativeMediaSession = (function initNativeMediaSession() {
 
   function shouldKeepSessionAlive() {
     if (!supported || typeof state === 'undefined') return false;
+    // Native Android APK owns MediaSessionCompat via PlaybackNotificationService —
+    // running a redundant looping silent WAV <audio> wastes an extra AudioTrack + Media mixer!
+    if (
+      typeof window !== 'undefined' &&
+      window.SpotiEchoNative &&
+      (typeof window.SpotiEchoNative.updateMediaNotificationV2 === 'function' ||
+       typeof window.SpotiEchoNative.updateMediaNotification === 'function')
+    ) {
+      return false;
+    }
     if (!state.isPlaying || !state.playingTrackTitle) return false;
     return typeof isLocalWebPlayerActive === 'function' && isLocalWebPlayerActive();
   }

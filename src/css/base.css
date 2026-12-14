@@ -252,24 +252,7 @@ img[data-opt-img].img-ready {
   will-change: auto;
 }
 
-@keyframes nativeCoverPulse {
-  0%, 100% {
-    background-color: rgba(23, 26, 29, 0.06);
-  }
-  50% {
-    background-color: rgba(23, 26, 29, 0.12);
-  }
-}
-
-@keyframes nativeCoverPulseDark {
-  0%, 100% {
-    background-color: rgba(255, 255, 255, 0.055);
-  }
-  50% {
-    background-color: rgba(255, 255, 255, 0.115);
-  }
-}
-
+/* Static subtle placeholder fill — avoids 120Hz main-thread background-color repaints on lazy offscreen cards */
 .media-card-cover-wrap,
 .artist-card-avatar-wrap,
 .mix-card-art {
@@ -282,16 +265,14 @@ body.theme-dark .mix-card-art {
   background-color: rgba(255, 255, 255, 0.06);
 }
 
-.media-card-cover-wrap:has(img[data-opt-img]:not(.img-cached):not(.img-ready)),
-.artist-card-avatar-wrap:has(img[data-opt-img]:not(.img-cached):not(.img-ready)),
-.mix-card-art:has(img[data-opt-img]:not(.img-cached):not(.img-ready)) {
-  animation: nativeCoverPulse 1.4s ease-in-out infinite;
-}
-
-body.theme-dark .media-card-cover-wrap:has(img[data-opt-img]:not(.img-cached):not(.img-ready)),
-body.theme-dark .artist-card-avatar-wrap:has(img[data-opt-img]:not(.img-cached):not(.img-ready)),
-body.theme-dark .mix-card-art:has(img[data-opt-img]:not(.img-cached):not(.img-ready)) {
-  animation: nativeCoverPulseDark 1.4s ease-in-out infinite;
+/* Global GPU/CPU Freeze when app is backgrounded or views are hidden */
+body.app-backgrounded *,
+body.app-backgrounded *::before,
+body.app-backgrounded *::after,
+.screen-view:not(.active) *,
+.screen-view:not(.active) *::before,
+.screen-view:not(.active) *::after {
+  animation-play-state: paused !important;
 }
 
 /* Section Headers */

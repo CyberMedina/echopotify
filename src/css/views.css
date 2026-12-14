@@ -3189,23 +3189,19 @@ body.album-dark-active .mini-like-btn.liked {
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 0 26px rgba(0, 210, 255, 0.75), 0 0 8px rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 26px rgba(0, 210, 255, 0.78), 0 0 10px rgba(255, 255, 255, 0.88);
   position: relative;
   z-index: 2;
-  animation: djOrbPulse 3.2s ease-in-out infinite;
+  /* Pure compositor-thread scale only — zero main-thread box-shadow repaints at 120Hz */
+  animation: djOrbPulse 3.6s ease-in-out infinite;
 }
 
 @keyframes djOrbPulse {
-
-  0%,
-  100% {
-    transform: scale(1);
-    box-shadow: 0 0 22px rgba(0, 210, 255, 0.65), 0 0 8px rgba(255, 255, 255, 0.8);
+  0%, 100% {
+    transform: scale(1) translateZ(0);
   }
-
   50% {
-    transform: scale(1.06);
-    box-shadow: 0 0 34px rgba(0, 240, 255, 0.95), 0 0 16px rgba(255, 255, 255, 1);
+    transform: scale(1.055) translateZ(0);
   }
 }
 

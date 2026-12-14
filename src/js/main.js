@@ -182,6 +182,7 @@ setInterval(() => {
 let lastTick = performance.now();
 let lastHwPoll = 0;
 let lastUiSync = 0;
+let lastBgHiddenAt = 0;
 let fpsFrames = 0;
 let fpsWindowStart = performance.now();
 let fpsMaxFrameMs = 0;
@@ -189,38 +190,115 @@ let rafLoopId = null;
 let idleTickTimer = null;
 const fpsReadoutSpan = document.querySelector('#debugLogToggleBtn > span');
 
+function isPageHidden() {
+  return typeof document !== 'undefined' && Boolean(document.hidden);
+}
+
 function shouldRunActiveRenderLoop() {
-  return Boolean((state.isNowPlayingOpen && state.isPlaying) || state.devModeEnabled);
+  if (isPageHidden()) return false;
+  if (state.devModeEnabled) return true;
+  // Reserve 60/120Hz rAF strictly for live karaoke lyrics; Artwork/Queue use 4Hz (250ms) timer
+  return Boolean(
+    state.isNowPlayingOpen &&
+    state.isPlaying &&
+    state.hasValidLyrics &&
+    state.nowPlayingMode === 'lyrics'
+  );
 }
 
 function scheduleIdleTick() {
   clearTimeout(idleTickTimer);
+  idleTickTimer = null;
+  if (isPageHidden()) return;
+  const activeScrubberOnly = Boolean(state.isNowPlayingOpen && state.isPlaying && !state.isBuffering);
+  const delayMs = activeScrubberOnly ? 250 : 600;
   idleTickTimer = setTimeout(() => {
+    idleTickTimer = null;
+    if (isPageHidden()) return;
     if (shouldRunActiveRenderLoop()) {
       ensureRenderLoop();
       return;
     }
+    const now = performance.now();
+    const dt = Math.min(1.0, Math.max(0, (now - lastTick) / 1000));
+    lastTick = now;
+
     if (bridge && bridge.getPlaybackClockJson) {
       syncClockWithHardware(false);
+      if (state.isPlaying && state.pcmFlowing && state.isNowPlayingOpen) {
+        state.currentTimeSec += dt * (state.clockRate || 1.0);
+        updateScrubberAndLyricsUI(false);
+      }
+    } else if (state.isPlaying && !state.isBuffering) {
+      state.currentTimeSec += dt * (state.clockRate || 1.0);
+      if (state.durationSec > 0 && state.currentTimeSec >= state.durationSec) {
+        state.currentTimeSec = 0;
+      }
+      if (state.isNowPlayingOpen) {
+        updateScrubberAndLyricsUI(false);
+      }
     }
     scheduleIdleTick();
-  }, 450);
+  }, delayMs);
 }
 
 function ensureRenderLoop() {
+  if (isPageHidden()) return;
   clearTimeout(idleTickTimer);
   idleTickTimer = null;
-  if (!rafLoopId) {
-    lastTick = performance.now();
-    rafLoopId = requestAnimationFrame(tick);
+  lastTick = performance.now();
+  if (shouldRunActiveRenderLoop()) {
+    if (!rafLoopId) {
+      rafLoopId = requestAnimationFrame(tick);
+    }
+  } else {
+    scheduleIdleTick();
   }
 }
 if (typeof window !== 'undefined') {
   window.wakeRenderLoop = ensureRenderLoop;
 }
 
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    const hidden = Boolean(document.hidden);
+    if (document.body) {
+      document.body.classList.toggle('app-backgrounded', hidden);
+    }
+    if (hidden) {
+      lastBgHiddenAt = performance.now();
+      if (rafLoopId) {
+        cancelAnimationFrame(rafLoopId);
+        rafLoopId = null;
+      }
+      clearTimeout(idleTickTimer);
+      idleTickTimer = null;
+      if (window.NativeMediaSession && typeof window.NativeMediaSession.syncKeepScreenOn === 'function') {
+        window.NativeMediaSession.syncKeepScreenOn();
+      }
+    } else {
+      if (lastBgHiddenAt > 0 && state.isPlaying && !state.isBuffering && !(bridge && bridge.getPlaybackClockJson)) {
+        const bgSec = Math.max(0, (performance.now() - lastBgHiddenAt) / 1000);
+        if (bgSec > 0 && bgSec < 3600) {
+          state.currentTimeSec = Math.min(state.durationSec || Infinity, state.currentTimeSec + bgSec * (state.clockRate || 1.0));
+        }
+      }
+      lastBgHiddenAt = 0;
+      lastTick = performance.now();
+      if (state.isNowPlayingOpen && typeof updateScrubberAndLyricsUI === 'function') {
+        updateScrubberAndLyricsUI(true);
+      }
+      if (window.NativeMediaSession && typeof window.NativeMediaSession.syncKeepScreenOn === 'function') {
+        window.NativeMediaSession.syncKeepScreenOn();
+      }
+      ensureRenderLoop();
+    }
+  });
+}
+
 function tick(now) {
   rafLoopId = null;
+  if (isPageHidden()) return;
   const tickStart = performance.now();
   const rawFrameMs = Math.max(0, now - lastTick);
   const dt = Math.min(0.1, rawFrameMs / 1000);
@@ -249,7 +327,7 @@ function tick(now) {
     if (state.isPlaying && state.pcmFlowing) {
       state.currentTimeSec += dt * (state.clockRate || 1.0);
       const inLyrics = state.hasValidLyrics && state.nowPlayingMode === 'lyrics';
-      const syncInterval = inLyrics ? ((typeof isLowHwTier !== 'undefined' && isLowHwTier) ? 33 : 0) : 90;
+      const syncInterval = inLyrics ? ((typeof isLowHwTier !== 'undefined' && isLowHwTier) ? 33 : 16) : 200;
       if (state.isNowPlayingOpen && (now - lastUiSync >= syncInterval)) {
         lastUiSync = now;
         updateScrubberAndLyricsUI(false);
@@ -260,16 +338,13 @@ function tick(now) {
     if (state.currentTimeSec >= state.durationSec) {
       state.currentTimeSec = 0;
     }
-    const syncInterval = (state.hasValidLyrics && state.nowPlayingMode === 'lyrics') ? 0 : 65;
+    const syncInterval = (state.hasValidLyrics && state.nowPlayingMode === 'lyrics') ? 16 : 200;
     if (state.isNowPlayingOpen && (now - lastUiSync >= syncInterval)) {
       lastUiSync = now;
       updateScrubberAndLyricsUI(false);
     }
   }
 
-  if (typeof window !== 'undefined' && window.NativeMediaSession && typeof window.NativeMediaSession.syncKeepScreenOn === 'function') {
-    window.NativeMediaSession.syncKeepScreenOn();
-  }
   if (typeof PerfProfiler !== 'undefined' && typeof PerfProfiler.recordFrame === 'function') {
     PerfProfiler.recordFrame(rawFrameMs, performance.now() - tickStart);
   }

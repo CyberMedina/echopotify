@@ -1230,6 +1230,15 @@ body.layout-mobile:not(.theme-dark) .np-dock-btn.active {
   );
 }
 
+/* Over live 30fps Motion Artwork <video>, skip per-frame FBO backdrop-filter invalidation
+   while preserving the specular Liquid Glass bevel rim & optical tint (eliminates Slow Draw Commands!) */
+.np-main-grid.has-motion-artwork .np-circle-btn,
+body.layout-mobile .now-playing-overlay.np-mode-lyrics .np-translate-fab {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.12) 100%);
+}
+
 /* 4H. Floating Feedback Pills (Toast + Album Timeline Pill) */
 .spotify-toast {
   isolation: isolate;
@@ -1596,6 +1605,30 @@ body.np-fully-open .segmented-control,
 body.np-fully-open .search-bar-wrap {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+}
+
+/* Drop occluded view GPU layers & pause offscreen animations while fullscreen Now Playing covers 100% */
+body.np-fully-open .screen-view,
+body.np-fully-open .bottom-dock,
+body.np-fully-open .mini-player-v1 {
+  visibility: hidden !important;
+  will-change: auto !important;
+}
+
+body.np-fully-open .screen-view *,
+body.np-fully-open .screen-view *::before,
+body.np-fully-open .screen-view *::after {
+  animation-play-state: paused !important;
+}
+
+/* Release promoted GPU layers on closed modals & overlays */
+.devices-backdrop:not(.open),
+.devices-backdrop:not(.open) *,
+.lg-popover-backdrop:not(.open),
+.lg-popover-backdrop:not(.open) *,
+.now-playing-overlay:not(.open),
+.now-playing-overlay:not(.open) * {
+  will-change: auto !important;
 }
 
 .spotify-toast:not(.show),
