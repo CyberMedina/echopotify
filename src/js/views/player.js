@@ -3597,27 +3597,38 @@ function renderDevicesList(devices = []) {
     // 1B. Reusable iOS 26 Liquid Glass Volume Slider
     // Standard behavior (zero double-volume confusion):
     //  - Remote Spotify Connect devices (Echo/PC/TV/Speaker): direct remote hardware volume sync
-    //  - Local native AndroidBridge device: direct OS AudioManager volume sync (setDeviceVolume/getDeviceVolume)
-    //  - Local Mobile Web / PWA (Android Chrome / iOS Safari without native bridge):
-    //    Browsers cannot control OS hardware volume -> hide duplicate software slider so physical phone buttons are the single source of truth!
+    //  - Local Native APK (SpotiEchoNative.setSystemVolume / AndroidBridge.setDeviceVolume):
+    //    direct OS AudioManager.STREAM_MUSIC sync while keeping Web Playback SDK at 100% gain
+    //  - Local Mobile Web / APK without native volume bridge: hide duplicate software slider
+    //    so physical phone volume buttons remain the single source of truth.
     const isLocalActiveDev = Boolean(
       (webPlayerDeviceId && activeDev.id === webPlayerDeviceId) ||
       (spotifyAuth.engineDeviceId && activeDev.id === spotifyAuth.engineDeviceId)
     );
-    const hasNativeVolBridge = Boolean(window.AndroidBridge && typeof window.AndroidBridge.setDeviceVolume === 'function');
+    const nativeVolSet =
+      (window.SpotiEchoNative && typeof window.SpotiEchoNative.setSystemVolume === 'function' && ((p) => window.SpotiEchoNative.setSystemVolume(p))) ||
+      (window.SpotiEchoNative && typeof window.SpotiEchoNative.setDeviceVolume === 'function' && ((p) => window.SpotiEchoNative.setDeviceVolume(p))) ||
+      (window.AndroidBridge && typeof window.AndroidBridge.setDeviceVolume === 'function' && ((p) => window.AndroidBridge.setDeviceVolume(p))) ||
+      null;
+    const nativeVolGet =
+      (window.SpotiEchoNative && typeof window.SpotiEchoNative.getSystemVolume === 'function' && (() => window.SpotiEchoNative.getSystemVolume())) ||
+      (window.SpotiEchoNative && typeof window.SpotiEchoNative.getDeviceVolume === 'function' && (() => window.SpotiEchoNative.getDeviceVolume())) ||
+      (window.AndroidBridge && typeof window.AndroidBridge.getDeviceVolume === 'function' && (() => window.AndroidBridge.getDeviceVolume())) ||
+      null;
+    const hasNativeVolBridge = Boolean(nativeVolSet);
     const isMobileUa = /Android|iPad|iPhone|iPod|Mobile/i.test(navigator.userAgent || '') || document.body.classList.contains('layout-mobile');
     const isLocalMobileWebOnly = isLocalActiveDev && isMobileUa && !hasNativeVolBridge;
     const canControlVol = activeDev.supports_volume !== false && !isLocalMobileWebOnly;
 
-    // Ensure local mobile web player stays at full 100% software gain so hardware buttons have full range
-    if (isLocalMobileWebOnly && typeof webPlayer !== 'undefined' && webPlayer && typeof webPlayer.setVolume === 'function') {
+    // Keep local Web Playback SDK at 100% gain whenever hardware buttons or native OS bridge own volume (prevents dual volume!)
+    if (isLocalActiveDev && (isLocalMobileWebOnly || hasNativeVolBridge) && typeof webPlayer !== 'undefined' && webPlayer && typeof webPlayer.setVolume === 'function') {
       try { webPlayer.setVolume(1.0); } catch (_) {}
     }
 
     let initVol = typeof activeDev.volume_percent === 'number' ? activeDev.volume_percent : 50;
-    if (isLocalActiveDev && window.AndroidBridge && typeof window.AndroidBridge.getDeviceVolume === 'function') {
+    if (isLocalActiveDev && nativeVolGet) {
       try {
-        const hwVol = Number(window.AndroidBridge.getDeviceVolume());
+        const hwVol = Number(nativeVolGet());
         if (Number.isFinite(hwVol) && hwVol >= 0 && hwVol <= 100) initVol = hwVol;
       } catch (_) {}
     }
@@ -3701,8 +3712,10 @@ function renderDevicesList(devices = []) {
         (webPlayerDeviceId && activeDev.id === webPlayerDeviceId) ||
         (spotifyAuth.engineDeviceId && activeDev.id === spotifyAuth.engineDeviceId)
       );
-      if (isLocalTarget && window.AndroidBridge && typeof window.AndroidBridge.setDeviceVolume === 'function') {
-        try { window.AndroidBridge.setDeviceVolume(clamped); } catch (_) {}
+      if (isLocalTarget && nativeVolSet) {
+        // Control OS hardware volume directly (AudioManager.STREAM_MUSIC) — never touch SDK software gain!
+        try { nativeVolSet(clamped); } catch (_) {}
+        return;
       }
       if (typeof webPlayer !== 'undefined' && webPlayer && webPlayerDeviceId && activeDev.id === webPlayerDeviceId && typeof webPlayer.setVolume === 'function') {
         try { webPlayer.setVolume(clamped / 100); } catch (_) {}
