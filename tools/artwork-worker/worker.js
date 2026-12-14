@@ -29,7 +29,7 @@
  */
 
 const WORKER_VERSION = 6;
-const CACHE_SCHEMA_VER = '11';
+const CACHE_SCHEMA_VER = '12';
 
 const ALLOWED_ORIGINS = [
   'https://cybermedina.github.io',
@@ -822,6 +822,33 @@ function chooseOptimalVariant(variants) {
   return topRes[0];
 }
 
+function chooseEcoVariant(variants) {
+  if (!variants || variants.length === 0) return null;
+  const sdr = variants.filter((v) => v.isSdr);
+  const pool = sdr.length > 0 ? sdr : variants;
+
+  // Mobile-data eco tier: <= 720px on shortest side (or <= 720x960 pixels) targeting ~850 kbps (~75% smaller than HD)
+  const ecoCapped = pool.filter((v) => Math.min(v.w, v.h) <= 720 && (v.w * v.h) <= (720 * 960 + 20000));
+  const candidates = ecoCapped.length > 0 ? ecoCapped : pool;
+
+  const ECO_TARGET_BPS = 850000;
+  const sorted = [...candidates].sort((a, b) => {
+    const bwA = a.bw || (a.w * a.h * 2);
+    const bwB = b.bw || (b.w * b.h * 2);
+    return Math.abs(bwA - ECO_TARGET_BPS) - Math.abs(bwB - ECO_TARGET_BPS);
+  });
+  return sorted[0];
+}
+
+async function resolveSubPlaylistMp4(subUrl) {
+  const subRes = await fetchWithTimeout(subUrl, {}, 4000);
+  if (!subRes.ok) return null;
+  const subText = await subRes.text();
+  const mapMatch = subText.match(/#EXT-X-MAP:URI="([^"]+\.mp4)"/);
+  if (!mapMatch) return null;
+  return new URL(mapMatch[1], subUrl).toString();
+}
+
 async function extractDirectH264Mp4(masterM3u8Url) {
   const mRes = await fetchWithTimeout(masterM3u8Url, {}, 4000);
   if (!mRes.ok) return null;
@@ -851,17 +878,22 @@ async function extractDirectH264Mp4(masterM3u8Url) {
 
   const chosen = chooseOptimalVariant(variants);
   if (!chosen) return null;
+  const ecoChosen = chooseEcoVariant(variants);
+  const needSeparateEco = Boolean(ecoChosen && ecoChosen.url && ecoChosen.url !== chosen.url);
 
-  const subRes = await fetchWithTimeout(chosen.url, {}, 4000);
-  if (!subRes.ok) return null;
-  const subText = await subRes.text();
-  const mapMatch = subText.match(/#EXT-X-MAP:URI="([^"]+\.mp4)"/);
-  if (!mapMatch) return null;
+  const [hdMp4Url, ecoMp4Url] = await Promise.all([
+    resolveSubPlaylistMp4(chosen.url),
+    needSeparateEco ? resolveSubPlaylistMp4(ecoChosen.url).catch(() => null) : Promise.resolve(null)
+  ]);
+  if (!hdMp4Url) return null;
 
   return {
-    mp4Url: new URL(mapMatch[1], chosen.url).toString(),
+    mp4Url: hdMp4Url,
     width: chosen.w,
-    height: chosen.h
+    height: chosen.h,
+    ecoMp4Url: ecoMp4Url || hdMp4Url,
+    ecoWidth: ecoMp4Url && ecoChosen ? ecoChosen.w : chosen.w,
+    ecoHeight: ecoMp4Url && ecoChosen ? ecoChosen.h : chosen.h
   };
 }
 
@@ -913,10 +945,13 @@ async function resolveFromAppleUrl(pageUrl, lang = 'es-MX', options = {}) {
     found: true,
     hasMotion: Boolean(tall || square || wide),
     tallUrl: tall ? tall.mp4Url : null,
+    tallUrlEco: tall ? (tall.ecoMp4Url || tall.mp4Url) : null,
     tallRes: tall ? `${tall.width}x${tall.height}` : null,
     squareUrl: square ? square.mp4Url : null,
+    squareUrlEco: square ? (square.ecoMp4Url || square.mp4Url) : null,
     squareRes: square ? `${square.width}x${square.height}` : null,
     wideUrl: wide ? wide.mp4Url : null,
+    wideUrlEco: wide ? (wide.ecoMp4Url || wide.mp4Url) : null,
     wideRes: wide ? `${wide.width}x${wide.height}` : null,
     audioBadges: parsed.audioBadges,
     editorialNote: parsed.editorialNote,
@@ -1103,10 +1138,13 @@ function mergeAlbumPayload(base, extra) {
     found: true,
     hasMotion: Boolean(base.hasMotion || extra.hasMotion),
     tallUrl: base.tallUrl || extra.tallUrl || null,
+    tallUrlEco: base.tallUrlEco || extra.tallUrlEco || null,
     tallRes: base.tallRes || extra.tallRes || null,
     squareUrl: base.squareUrl || extra.squareUrl || null,
+    squareUrlEco: base.squareUrlEco || extra.squareUrlEco || null,
     squareRes: base.squareRes || extra.squareRes || null,
     wideUrl: base.wideUrl || extra.wideUrl || null,
+    wideUrlEco: base.wideUrlEco || extra.wideUrlEco || null,
     wideRes: base.wideRes || extra.wideRes || null,
     audioBadges: base.audioBadges || extra.audioBadges || null,
     editorialNote: base.editorialNote || extra.editorialNote || null,
@@ -1129,10 +1167,13 @@ async function resolveAlbumUnified({ artist, album, upc, lang }) {
     found: false,
     hasMotion: false,
     tallUrl: null,
+    tallUrlEco: null,
     tallRes: null,
     squareUrl: null,
+    squareUrlEco: null,
     squareRes: null,
     wideUrl: null,
+    wideUrlEco: null,
     wideRes: null,
     audioBadges: null,
     editorialNote: null,
@@ -1338,10 +1379,13 @@ async function resolveArtistUnified({ name, lang }) {
     found: Boolean(apple || logo.logoUrl),
     hasMotion: Boolean(apple && apple.hasMotion),
     tallUrl: apple ? apple.tallUrl : null,
+    tallUrlEco: apple ? (apple.tallUrlEco || apple.tallUrl) : null,
     tallRes: apple ? apple.tallRes : null,
     squareUrl: apple ? apple.squareUrl : null,
+    squareUrlEco: apple ? (apple.squareUrlEco || apple.squareUrl) : null,
     squareRes: apple ? apple.squareRes : null,
     wideUrl: apple ? apple.wideUrl : null,
+    wideUrlEco: apple ? (apple.wideUrlEco || apple.wideUrl) : null,
     wideRes: apple ? apple.wideRes : null,
     artistBio: apple ? apple.artistBio : null,
     colors: apple ? apple.colors : null,

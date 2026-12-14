@@ -210,6 +210,8 @@ async function checkPKCEAuthCallback() {
     if (data.access_token) {
       spotifyAuth.accessToken = data.access_token;
       safeStorage.setItem('sp_access_token', data.access_token);
+      const expiresInSec = Math.max(60, Number(data.expires_in) || 3600);
+      safeStorage.setItem('sp_token_expires_at', String(Date.now() + expiresInSec * 1000));
     }
     if (data.refresh_token) {
       spotifyAuth.refreshToken = data.refresh_token;

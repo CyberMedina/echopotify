@@ -38,6 +38,154 @@ const safeStorage = {
   }
 };
 
+// --------------------------------------------------------------------------
+// NATIVE-AWARE NETWORK POLICY (Android ConnectivityManager + Web Fallback)
+// Distinguishes Wi-Fi (unmetered) vs Cellular/Hotspot (metered) vs Offline
+// --------------------------------------------------------------------------
+const NetworkPolicy = (() => {
+  const listeners = new Set();
+  let nativeOverride = null;
+
+  function readNativeNetwork() {
+    try {
+      if (typeof window !== 'undefined' && window.SpotiEchoNative && typeof window.SpotiEchoNative.getNetworkState === 'function') {
+        const raw = window.SpotiEchoNative.getNetworkState();
+        if (raw && typeof raw === 'string') {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            return {
+              type: String(parsed.type || 'unknown').toLowerCase(),
+              isMetered: Boolean(parsed.isMetered),
+              online: parsed.type !== 'none' && parsed.online !== false,
+              saveData: Boolean(parsed.saveData),
+              downstreamKbps: Number(parsed.downstreamKbps) || 0,
+              source: 'native'
+            };
+          }
+        }
+      }
+    } catch (_) { }
+    return null;
+  }
+
+  function readBrowserNetwork() {
+    const online = (typeof navigator === 'undefined') ? true : (navigator.onLine !== false);
+    const conn = (typeof navigator !== 'undefined')
+      ? (navigator.connection || navigator.mozConnection || navigator.webkitConnection || null)
+      : null;
+    const rawType = conn && conn.type ? String(conn.type).toLowerCase() : '';
+    const effType = conn && conn.effectiveType ? String(conn.effectiveType).toLowerCase() : '';
+    const saveData = Boolean(conn && conn.saveData === true);
+    const isCellular = rawType === 'cellular' || /^(slow-)?2g$|^3g$/i.test(effType);
+    const isWifi = rawType === 'wifi' || rawType === 'ethernet';
+    const type = !online ? 'none' : (isCellular ? 'cellular' : (isWifi ? 'wifi' : 'unknown'));
+    const isMetered = Boolean(saveData || isCellular);
+    const downstreamKbps = (conn && typeof conn.downlink === 'number' && conn.downlink > 0)
+      ? Math.round(conn.downlink * 1000)
+      : 0;
+    return {
+      type,
+      isMetered,
+      online,
+      saveData,
+      downstreamKbps,
+      source: 'web'
+    };
+  }
+
+  function computeInfo() {
+    return nativeOverride || readNativeNetwork() || readBrowserNetwork();
+  }
+
+  let current = computeInfo();
+
+  function notifyIfChanged(next, force = false) {
+    const prev = current;
+    const changed = force ||
+      prev.type !== next.type ||
+      prev.isMetered !== next.isMetered ||
+      prev.online !== next.online ||
+      prev.saveData !== next.saveData;
+    current = next;
+    if (!changed) return false;
+    listeners.forEach(fn => {
+      try { fn(current, prev); } catch (_) { }
+    });
+    return true;
+  }
+
+  function applyNativeUpdate(info) {
+    if (!info || typeof info !== 'object') return;
+    nativeOverride = {
+      type: String(info.type || 'unknown').toLowerCase(),
+      isMetered: Boolean(info.isMetered),
+      online: info.type !== 'none' && info.online !== false,
+      saveData: Boolean(info.saveData),
+      downstreamKbps: Number(info.downstreamKbps) || 0,
+      source: 'native'
+    };
+    notifyIfChanged(nativeOverride);
+  }
+
+  if (typeof window !== 'undefined') {
+    window.onNativeNetworkChange = (info) => {
+      try {
+        const obj = (typeof info === 'string') ? JSON.parse(info) : info;
+        applyNativeUpdate(obj);
+      } catch (_) { }
+    };
+    window.addEventListener('online', () => {
+      if (nativeOverride) {
+        const fresh = readNativeNetwork();
+        if (fresh) { nativeOverride = fresh; notifyIfChanged(fresh); return; }
+      }
+      notifyIfChanged(computeInfo());
+    });
+    window.addEventListener('offline', () => {
+      notifyIfChanged({ ...current, type: 'none', online: false });
+    });
+    const conn = (typeof navigator !== 'undefined')
+      ? (navigator.connection || navigator.mozConnection || navigator.webkitConnection || null)
+      : null;
+    if (conn && typeof conn.addEventListener === 'function') {
+      conn.addEventListener('change', () => {
+        if (!nativeOverride) notifyIfChanged(computeInfo());
+      });
+    }
+  }
+
+  return {
+    getInfo() { return current; },
+    refresh() {
+      const freshNative = readNativeNetwork();
+      if (freshNative) nativeOverride = freshNative;
+      notifyIfChanged(computeInfo());
+      return current;
+    },
+    isMetered() { return Boolean(current.isMetered || current.saveData); },
+    isSaveData() { return Boolean(current.saveData); },
+    isOffline() { return !current.online || current.type === 'none'; },
+    isWifi() { return current.online && !current.isMetered && (current.type === 'wifi' || current.type === 'ethernet' || current.type === 'unknown'); },
+    subscribe(fn) {
+      if (typeof fn !== 'function') return () => {};
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    }
+  };
+})();
+if (typeof window !== 'undefined') {
+  window.NetworkPolicy = NetworkPolicy;
+}
+
+function loadSavedMotionArtworkMode() {
+  const savedMode = safeStorage.getItem('sp_motion_artwork_mode');
+  if (savedMode === 'auto' || savedMode === 'wifi' || savedMode === 'off') return savedMode;
+  // Migrate legacy boolean preference ('false' -> 'off', default -> 'auto')
+  const legacy = safeStorage.getItem('sp_motion_artwork');
+  if (legacy === 'false') return 'off';
+  return 'auto';
+}
+
 const hwPlatform = (bridge && typeof bridge.getHardwarePlatform === 'function')
   ? String(bridge.getHardwarePlatform() || '').toLowerCase()
   : '';
@@ -154,7 +302,8 @@ const state = {
   discoveryTracks: [],
   startupPlaybackChecked: false,
   wordByWordLyrics: safeStorage.getItem('sp_lyrics_word_by_word') !== 'false',
-  motionArtworkEnabled: safeStorage.getItem('sp_motion_artwork') !== 'false',
+  motionArtworkMode: loadSavedMotionArtworkMode(),
+  motionArtworkEnabled: loadSavedMotionArtworkMode() !== 'off',
   devModeEnabled: safeStorage.getItem('sp_dev_mode') === 'true',
   litePerfMode: isLowHwTier
 };

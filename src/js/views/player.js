@@ -86,16 +86,22 @@ function preloadUpcomingCovers() {
   if (Array.isArray(state.liveQueueTracks)) upcoming.push(...state.liveQueueTracks.slice(0, 2));
   const seen = new Set();
   let count = 0;
+  const isMeteredNet = (typeof NetworkPolicy !== 'undefined' && NetworkPolicy.isMetered());
+  if (typeof NetworkPolicy !== 'undefined' && NetworkPolicy.isOffline()) return;
   for (let i = 0; i < upcoming.length && count < 2; i++) {
     const t = upcoming[i];
     if (!t) continue;
-    const raw = t.coverLarge || t.cover || t.thumb || '';
-    const highRes = ensureHighResSpotifyCover(raw);
-    if (!highRes || highRes.startsWith('data:') || seen.has(highRes)) continue;
-    seen.add(highRes);
+    const raw = isMeteredNet
+      ? (t.cover || t.thumb || t.coverLarge || '')
+      : (t.coverLarge || t.cover || t.thumb || '');
+    const targetUrl = isMeteredNet
+      ? raw.replace(/ab67616d0000b273/g, 'ab67616d00001e02')
+      : ensureHighResSpotifyCover(raw);
+    if (!targetUrl || targetUrl.startsWith('data:') || seen.has(targetUrl)) continue;
+    seen.add(targetUrl);
     count++;
-    if (decodedImageUrls.has(highRes) || preloadedCoverUrls.has(highRes)) continue;
-    preloadedCoverUrls.add(highRes);
+    if (decodedImageUrls.has(targetUrl) || preloadedCoverUrls.has(targetUrl)) continue;
+    preloadedCoverUrls.add(targetUrl);
     if (preloadedCoverUrls.size > 40) {
       const oldest = preloadedCoverUrls.values().next().value;
       if (oldest) preloadedCoverUrls.delete(oldest);
@@ -103,9 +109,9 @@ function preloadUpcomingCovers() {
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => {
-      decodedImageUrls.add(highRes);
+      decodedImageUrls.add(targetUrl);
     };
-    img.src = highRes;
+    img.src = targetUrl;
   }
 }
 

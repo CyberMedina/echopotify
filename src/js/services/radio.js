@@ -627,7 +627,10 @@
     });
   }
 
-  async function initGraphFromCatalog(me, recentRes) {
+  let deferredWifiGraphArgs = null;
+  let wifiGraphUnsub = null;
+
+  async function initGraphFromCatalog(me, recentRes, preloadedHorizons = null) {
     loadPersistedState();
     if (!spotifyAuth || !spotifyAuth.accessToken || isIndexingGraph) return;
 
@@ -661,17 +664,29 @@
       return;
     }
 
+    const isMeteredNow = (typeof NetworkPolicy !== 'undefined' && (NetworkPolicy.isMetered() || NetworkPolicy.isOffline()));
+
     isIndexingGraph = true;
     try {
-      // 1. Multi-horizon user affinity (/me/top/artists & /me/top/tracks across short/medium/long term)
-      const [artS, artM, artL, trS, trM, trL] = await Promise.all([
-        spotifyFetch('/me/top/artists?time_range=short_term&limit=30').catch(() => null),
-        spotifyFetch('/me/top/artists?time_range=medium_term&limit=30').catch(() => null),
-        spotifyFetch('/me/top/artists?time_range=long_term&limit=30').catch(() => null),
-        spotifyFetch('/me/top/tracks?time_range=short_term&limit=30').catch(() => null),
-        spotifyFetch('/me/top/tracks?time_range=medium_term&limit=30').catch(() => null),
-        spotifyFetch('/me/top/tracks?time_range=long_term&limit=30').catch(() => null)
-      ]);
+      // 1. Multi-horizon user affinity: reuse responses already fetched by catalog.js (0 duplicate HTTP calls!)
+      const hasPreloaded = Boolean(preloadedHorizons && (preloadedHorizons.artM || preloadedHorizons.trM));
+      const [artS, artM, artL, trS, trM, trL] = hasPreloaded
+        ? [
+            preloadedHorizons.artS || null,
+            preloadedHorizons.artM || null,
+            preloadedHorizons.artL || null,
+            preloadedHorizons.trS || null,
+            preloadedHorizons.trM || null,
+            preloadedHorizons.trL || null
+          ]
+        : (isMeteredNow ? [null, null, null, null, null, null] : await Promise.all([
+            spotifyFetch('/me/top/artists?time_range=short_term&limit=30').catch(() => null),
+            spotifyFetch('/me/top/artists?time_range=medium_term&limit=30').catch(() => null),
+            spotifyFetch('/me/top/artists?time_range=long_term&limit=30').catch(() => null),
+            spotifyFetch('/me/top/tracks?time_range=short_term&limit=30').catch(() => null),
+            spotifyFetch('/me/top/tracks?time_range=medium_term&limit=30').catch(() => null),
+            spotifyFetch('/me/top/tracks?time_range=long_term&limit=30').catch(() => null)
+          ]));
 
       const nextTopArtists = {};
       const applyArtistHorizon = (res, horizonWeight) => {
@@ -711,6 +726,26 @@
       applyTrackHorizon(trL, 0.18);
       if (Object.keys(nextTopTracks).length > 0) {
         graph.topTrackScores = nextTopTracks;
+      }
+
+      // 2. Defer 24-playlist crawl on metered cellular networks to save ~3-6 MB of mobile data!
+      if (isMeteredNow) {
+        saveGraph();
+        deferredWifiGraphArgs = { me, recentRes, preloadedHorizons };
+        if (!wifiGraphUnsub && typeof NetworkPolicy !== 'undefined' && typeof NetworkPolicy.subscribe === 'function') {
+          wifiGraphUnsub = NetworkPolicy.subscribe((next) => {
+            if (next && next.online && !next.isMetered && deferredWifiGraphArgs) {
+              const args = deferredWifiGraphArgs;
+              deferredWifiGraphArgs = null;
+              if (wifiGraphUnsub) { wifiGraphUnsub(); wifiGraphUnsub = null; }
+              initGraphFromCatalog(args.me, args.recentRes, args.preloadedHorizons).catch(() => {});
+            }
+          });
+        }
+        if (typeof uiLog === 'function') {
+          uiLog('RADIO', 'Indexación de playlists diferida hasta Wi-Fi (ahorro de datos móviles)');
+        }
+        return;
       }
 
       // 2. Index user's OWN or COLLABORATIVE playlists for APC Co-occurrence Graph (2026 Dev Mode compliant!)

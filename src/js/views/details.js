@@ -131,10 +131,13 @@ async function toggleLikeTrack(trackIdInput, trackInfo = null) {
     }
   });
 
-  // If currently playing track matches, update both Now Playing and Mini-Player hearts
+  // If currently playing track matches, update both Now Playing and Mini-Player hearts + lockscreen notification
   if (state.playingTrackId === trackId) {
     spotifyAuth.isLiked = nextLiked;
     updateLikeButtonsUI(nextLiked);
+    if (typeof window !== 'undefined' && window.NativeMediaSession && typeof window.NativeMediaSession.syncMetadata === 'function') {
+      window.NativeMediaSession.syncMetadata(true);
+    }
   }
 
   // Notify EchoRadio online feedback (+1.5 on like, -0.5 on unlike)

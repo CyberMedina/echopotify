@@ -9,8 +9,12 @@
   const MIN_INTERVAL_MS = 28;
   let lastPulseAt = 0;
 
+  function hasNativeHaptic() {
+    return typeof window !== 'undefined' && Boolean(window.SpotiEchoNative && typeof window.SpotiEchoNative.haptic === 'function');
+  }
+
   function isSupported() {
-    return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+    return hasNativeHaptic() || (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function');
   }
 
   function isEnabled() {
@@ -27,11 +31,17 @@
     } catch (_) { }
   }
 
-  function pulse(pattern) {
+  function pulse(pattern, nativeKind = 'tick') {
     if (!isSupported() || !isEnabled()) return false;
     const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
     if (now - lastPulseAt < MIN_INTERVAL_MS) return false;
     lastPulseAt = now;
+    if (hasNativeHaptic()) {
+      try {
+        window.SpotiEchoNative.haptic(nativeKind);
+        return true;
+      } catch (_) { }
+    }
     try {
       return Boolean(navigator.vibrate(pattern));
     } catch (_) {
@@ -44,17 +54,17 @@
     isEnabled,
     setEnabled,
     // Micro-tick (6ms): tabs, nav, cards, track rows, lyrics tap, modal close
-    tick() { return pulse(6); },
+    tick() { return pulse(6, 'tick'); },
     // Crisp primary tap (10ms): play/pause, next/prev, primary CTAs
-    tap() { return pulse(10); },
+    tap() { return pulse(10, 'tap'); },
     // Mechanical switch click (9ms): toggles, segmented controls, filter pills
-    toggle() { return pulse(9); },
+    toggle() { return pulse(9, 'toggle'); },
     // Heartbeat double-tap: saving a track to Liked Songs
-    like() { return pulse([8, 36, 14]); },
+    like() { return pulse([8, 36, 14], 'like'); },
     // Soft single release tap: removing from Liked Songs
-    unlike() { return pulse(7); },
+    unlike() { return pulse(7, 'unlike'); },
     // Firm confirmation (15ms): opening/closing Now Playing, switching devices
-    heavy() { return pulse(15); }
+    heavy() { return pulse(15, 'heavy'); }
   };
 
   window.Haptics = Haptics;

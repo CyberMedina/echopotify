@@ -456,7 +456,84 @@ async function fetchLrclibGetCandidates(meta, durationSec, fetchId, tag, timeout
   return null;
 }
 
-function setLyricsMemoryCache(cacheKey, parsedLines) {
+// --------------------------------------------------------------------------
+// PERSISTENT INDEXEDDB LYRICS CACHE (200 songs LRU -> 0ms offline/relaunch!)
+// --------------------------------------------------------------------------
+const LYRICS_IDB_NAME = 'spotiecho_lyrics_db';
+const LYRICS_IDB_STORE = 'lyrics';
+const LYRICS_IDB_MAX_ENTRIES = 200;
+let lyricsIdbPromise = null;
+
+function openLyricsIdb() {
+  if (lyricsIdbPromise) return lyricsIdbPromise;
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  lyricsIdbPromise = new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(LYRICS_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(LYRICS_IDB_STORE)) {
+          const store = db.createObjectStore(LYRICS_IDB_STORE, { keyPath: 'key' });
+          store.createIndex('ts', 'ts', { unique: false });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch (_) {
+      resolve(null);
+    }
+  });
+  return lyricsIdbPromise;
+}
+
+async function getLyricsFromDiskCache(cacheKey) {
+  if (!cacheKey) return null;
+  try {
+    const db = await openLyricsIdb();
+    if (!db) return null;
+    return await new Promise((resolve) => {
+      const tx = db.transaction(LYRICS_IDB_STORE, 'readonly');
+      const req = tx.objectStore(LYRICS_IDB_STORE).get(cacheKey);
+      req.onsuccess = () => {
+        const rec = req.result;
+        resolve(rec && Array.isArray(rec.lines) && rec.lines.length > 0 ? rec.lines : null);
+      };
+      req.onerror = () => resolve(null);
+    });
+  } catch (_) {
+    return null;
+  }
+}
+
+function saveLyricsToDiskCache(cacheKey, parsedLines) {
+  if (!cacheKey || !Array.isArray(parsedLines) || parsedLines.length === 0) return;
+  openLyricsIdb().then((db) => {
+    if (!db) return;
+    try {
+      const tx = db.transaction(LYRICS_IDB_STORE, 'readwrite');
+      const store = tx.objectStore(LYRICS_IDB_STORE);
+      store.put({ key: cacheKey, lines: parsedLines, ts: Date.now() });
+      const countReq = store.count();
+      countReq.onsuccess = () => {
+        const excess = (countReq.result || 0) - LYRICS_IDB_MAX_ENTRIES;
+        if (excess > 0) {
+          let toRemove = excess;
+          const cursorReq = store.index('ts').openCursor();
+          cursorReq.onsuccess = () => {
+            const cur = cursorReq.result;
+            if (cur && toRemove > 0) {
+              cur.delete();
+              toRemove--;
+              cur.continue();
+            }
+          };
+        }
+      };
+    } catch (_) { }
+  }).catch(() => {});
+}
+
+function setLyricsMemoryCache(cacheKey, parsedLines, persistToDisk = true) {
   if (!cacheKey || !Array.isArray(parsedLines) || parsedLines.length === 0) return;
   if (lyricsMemoryCache.has(cacheKey)) {
     lyricsMemoryCache.delete(cacheKey);
@@ -466,6 +543,9 @@ function setLyricsMemoryCache(cacheKey, parsedLines) {
     const oldestKey = lyricsMemoryCache.keys().next().value;
     if (!oldestKey) break;
     lyricsMemoryCache.delete(oldestKey);
+  }
+  if (persistToDisk) {
+    saveLyricsToDiskCache(cacheKey, parsedLines);
   }
 }
 
@@ -483,6 +563,12 @@ async function prefetchSingleTrackLyrics(track) {
   if (lyricsMemoryCache.has(cacheKey)) {
     return { lines: lyricsMemoryCache.get(cacheKey), triedLyricsPlus: true, triedLrclibGet: false };
   }
+  const diskCached = await getLyricsFromDiskCache(cacheKey);
+  if (diskCached && diskCached.length > 0) {
+    setLyricsMemoryCache(cacheKey, diskCached, false);
+    return { lines: diskCached, triedLyricsPlus: true, triedLrclibGet: false };
+  }
+  if (typeof NetworkPolicy !== 'undefined' && NetworkPolicy.isOffline()) return null;
   if (lyricsPrefetchInFlight.has(cacheKey)) {
     return lyricsPrefetchInFlight.get(cacheKey);
   }
@@ -618,7 +704,7 @@ async function fetchSyncedLyricsForTrack(trackName, artistName, albumName, durat
     const cached = lyricsMemoryCache.get(cacheKey);
     if (cached && cached.length > 0) {
       lyrLog(`#${fetchId} memory cache hit (${cached.length} lines)`);
-      setLyricsMemoryCache(cacheKey, cached);
+      setLyricsMemoryCache(cacheKey, cached, false);
       state.lyricsLoading = false;
       state.hasValidLyrics = true;
       state.loadedLyricsKey = cacheKey;
@@ -630,6 +716,24 @@ async function fetchSyncedLyricsForTrack(trackName, artistName, albumName, durat
       updateScrubberAndLyricsUI(true);
       return;
     }
+  }
+
+  // Check persistent IndexedDB disk cache (~3ms, works 100% offline & across app restarts!)
+  const diskLines = await getLyricsFromDiskCache(cacheKey);
+  if (fetchId !== lyricFetchSeq) return;
+  if (diskLines && diskLines.length > 0) {
+    lyrLog(`#${fetchId} IndexedDB cache hit (${diskLines.length} lines in ${Date.now() - tStart}ms)`);
+    setLyricsMemoryCache(cacheKey, diskLines, false);
+    state.lyricsLoading = false;
+    state.hasValidLyrics = true;
+    state.loadedLyricsKey = cacheKey;
+    state.activeLyrics = diskLines;
+    state.activeLineIndex = -1;
+    buildLyricsDOM(diskLines);
+    if (typeof onLyricsLoadedForTranslation === 'function') onLyricsLoadedForTranslation(cacheKey, diskLines);
+    updateNowPlayingRightPanelMode();
+    updateScrubberAndLyricsUI(true);
+    return;
   }
 
   state.hasValidLyrics = false;

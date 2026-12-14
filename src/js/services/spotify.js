@@ -9,6 +9,25 @@
 let refreshTokenPromise = null;
 let lastTokenRefreshAt = 0;
 
+function getAccessTokenExpiresAt() {
+  try {
+    const raw = safeStorage.getItem('sp_token_expires_at');
+    const ts = raw ? parseInt(raw, 10) : 0;
+    return Number.isFinite(ts) ? ts : 0;
+  } catch (_) {
+    return 0;
+  }
+}
+
+function isAccessTokenFresh(marginMs = 5 * 60 * 1000) {
+  if (!spotifyAuth.accessToken) return false;
+  const expAt = getAccessTokenExpiresAt();
+  if (expAt > 0) {
+    return Date.now() < (expAt - marginMs);
+  }
+  return Boolean(lastTokenRefreshAt && (Date.now() - lastTokenRefreshAt < 25 * 60 * 1000));
+}
+
 async function refreshSpotifyAccessToken() {
   if (!spotifyAuth.refreshToken || !spotifyAuth.clientId) return false;
   if (refreshTokenPromise) return refreshTokenPromise;
@@ -33,6 +52,8 @@ async function refreshSpotifyAccessToken() {
         lastTokenRefreshAt = Date.now();
         spotifyAuth.accessToken = data.access_token;
         safeStorage.setItem('sp_access_token', data.access_token);
+        const expiresInSec = Math.max(60, Number(data.expires_in) || 3600);
+        safeStorage.setItem('sp_token_expires_at', String(Date.now() + expiresInSec * 1000));
         if (spotifyTokenInput) spotifyTokenInput.value = data.access_token;
       }
       if (data.refresh_token) {
@@ -807,6 +828,25 @@ if (typeof document !== 'undefined') {
   window.addEventListener('online', () => {
     handleAppForegroundResume('online');
   });
+
+  // Native Android ConnectivityManager push: instantly recover Web Playback SDK on Wi-Fi <-> 4G/5G handoff
+  if (typeof NetworkPolicy !== 'undefined' && typeof NetworkPolicy.subscribe === 'function') {
+    let netReconnectTimer = null;
+    NetworkPolicy.subscribe((next, prev) => {
+      if (!next || !next.online) return;
+      const cameOnline = prev && !prev.online;
+      const ifaceSwitched = prev && prev.type && next.type && prev.type !== next.type && prev.type !== 'unknown' && next.type !== 'unknown';
+      if (!cameOnline && !ifaceSwitched) return;
+      clearTimeout(netReconnectTimer);
+      netReconnectTimer = setTimeout(() => {
+        if (typeof document !== 'undefined' && document.hidden) return;
+        if (typeof uiLog === 'function') {
+          uiLog('NET', `Cambio de red (${prev.type} -> ${next.type}, metered=${next.isMetered}) -> sincronizando`);
+        }
+        handleAppForegroundResume(cameOnline ? 'native_online' : 'native_handoff');
+      }, cameOnline ? 600 : 1200);
+    });
+  }
 }
 
 async function findEngineDeviceId() {

@@ -24,10 +24,21 @@ function updateGreeting() {
 }
 
 
-async function loadAllRealSpotifyData() {
+async function loadAllRealSpotifyData(opts = {}) {
   updateGreeting();
   if (!spotifyAuth.accessToken) {
     switchScreen('login');
+    return;
+  }
+
+  const isOfflineNow = (typeof NetworkPolicy !== 'undefined' && NetworkPolicy.isOffline());
+  const isMeteredNow = (typeof NetworkPolicy !== 'undefined' && NetworkPolicy.isMetered());
+  const hasHydratedLibrary = Array.isArray(liveCatalog.playlists) && liveCatalog.playlists.length > 0;
+  const lastSyncAt = parseInt(safeStorage.getItem('sp_catalog_last_sync_at') || '0', 10) || 0;
+  if (isOfflineNow && (hasHydratedLibrary || (typeof loadHomeCache === 'function' && loadHomeCache()))) {
+    return;
+  }
+  if (!opts.force && isMeteredNow && hasHydratedLibrary && lastSyncAt > 0 && (Date.now() - lastSyncAt) < 6 * 60 * 1000) {
     return;
   }
 
@@ -145,8 +156,10 @@ async function loadAllRealSpotifyData() {
 
     syncActiveLikedContextFromLoadedTracks(tracks);
 
-    // Pre-cargar en segundo plano hasta 250 canciones de "Tus me gusta" para no quedar cortos al reproducir desde el medio
-    if ((likedRes.items || []).length < likedRes.total) {
+    // Pre-cargar en segundo plano hasta 250 canciones de "Tus me gusta" solo en Wi-Fi / red no medida
+    // (en datos móviles se carga bajo demanda al hacer scroll infinito en Liked Songs, ahorrando ~1 MB por apertura)
+    const deferHeavyPreload = (typeof NetworkPolicy !== 'undefined' && NetworkPolicy.isMetered());
+    if (!deferHeavyPreload && (likedRes.items || []).length < likedRes.total) {
       (async function preloadLikedTracksInBackground() {
         const entity = liveCatalog.entities['liked_songs'];
         if (!entity || entity._preloadingLiked) return;
@@ -234,8 +247,9 @@ async function loadAllRealSpotifyData() {
   if (plsRes && Array.isArray(plsRes.items)) {
     liveCatalog.playlists = mapSpotifyPlaylists(plsRes.items);
 
-    // If user has more than 50 playlists, paginate in background to fetch ALL of them
-    if (plsRes.total && plsRes.total > plsRes.items.length) {
+    // If user has more than 50 playlists, paginate in background only on unmetered networks (Wi-Fi)
+    const isMeteredPlaylists = (typeof NetworkPolicy !== 'undefined' && NetworkPolicy.isMetered());
+    if (!isMeteredPlaylists && plsRes.total && plsRes.total > plsRes.items.length) {
       (async () => {
         let offset = plsRes.items.length;
         while (offset < plsRes.total && offset < 300) {
@@ -555,10 +569,14 @@ async function loadAllRealSpotifyData() {
   renderSearch(recentCards);
   renderLibrary(liveCatalog.libraryFilter);
 
-  // Smart Data-Aware Pre-warming: skip background prefetch on Data Saver / slow cellular,
-  // and keep Wi-Fi/4G prefetch lean (~14 top covers instead of 47) to save mobile data & RAM.
+  safeStorage.setItem('sp_catalog_last_sync_at', String(Date.now()));
+
+  // Smart Data-Aware Pre-warming: skip background prefetch on metered cellular / Data Saver / slow networks
   const netConn = (typeof navigator !== 'undefined') ? (navigator.connection || navigator.mozConnection || navigator.webkitConnection) : null;
-  const isConstrainedNet = Boolean(netConn && (netConn.saveData === true || /^(slow-)?2g$|^3g$/i.test(netConn.effectiveType || '')));
+  const isConstrainedNet = Boolean(
+    (typeof NetworkPolicy !== 'undefined' && (NetworkPolicy.isMetered() || NetworkPolicy.isOffline())) ||
+    (netConn && (netConn.saveData === true || /^(slow-)?2g$|^3g$/i.test(netConn.effectiveType || '')))
+  );
   if (!isConstrainedNet) {
     const urlsToPrewarm = [];
     liveCatalog.recentSearches.slice(0, 4).forEach(s => { if (s && s.avatar) urlsToPrewarm.push(s.avatar); });
@@ -568,10 +586,18 @@ async function loadAllRealSpotifyData() {
     prewarmImageUrls(urlsToPrewarm);
   }
 
-  // Build Spotify-Native Local Recommendation Graph in background (zero startup impact)
+  // Build Spotify-Native Local Recommendation Graph in background (reusing already-fetched horizons -> 0 duplicate API calls)
   if (typeof EchoRadio !== 'undefined' && typeof EchoRadio.initGraphFromCatalog === 'function') {
+    const preloadedHorizons = {
+      artS: artShortRes,
+      artM: artMedRes,
+      artL: artLongRes,
+      trS: topTracksShortRes,
+      trM: topTracksMedRes,
+      trL: topTracksLongRes
+    };
     setTimeout(() => {
-      EchoRadio.initGraphFromCatalog(me, recentRes).catch(e => console.warn('[EchoRadio Graph Init]', e));
+      EchoRadio.initGraphFromCatalog(me, recentRes, preloadedHorizons).catch(e => console.warn('[EchoRadio Graph Init]', e));
     }, 900);
   }
 }

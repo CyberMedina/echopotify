@@ -117,7 +117,14 @@ function checkHashToken() {
   }
 
   if (spotifyAuth.refreshToken && spotifyAuth.clientId) {
-    await refreshSpotifyAccessToken();
+    // Non-blocking boot: if persisted access_token still has >5 min validity, start UI/SDK/playback in 0ms!
+    const tokenStillFresh = (typeof isAccessTokenFresh === 'function') && isAccessTokenFresh(5 * 60 * 1000);
+    if (!tokenStillFresh) {
+      await refreshSpotifyAccessToken();
+    } else if (!isAccessTokenFresh(15 * 60 * 1000)) {
+      // Silently refresh in background without delaying startup
+      refreshSpotifyAccessToken().catch(() => {});
+    }
   } else if (spotifyAuth.accessToken) {
     startNativeEngine();
   }
@@ -260,6 +267,9 @@ function tick(now) {
     }
   }
 
+  if (typeof window !== 'undefined' && window.NativeMediaSession && typeof window.NativeMediaSession.syncKeepScreenOn === 'function') {
+    window.NativeMediaSession.syncKeepScreenOn();
+  }
   if (typeof PerfProfiler !== 'undefined' && typeof PerfProfiler.recordFrame === 'function') {
     PerfProfiler.recordFrame(rawFrameMs, performance.now() - tickStart);
   }
@@ -455,42 +465,71 @@ if (lyricsRow) {
 syncLyricsModeUI();
 
 // --------------------------------------------------------------------------
-// MOTION ARTWORK CONTROLLER: APPLE MUSIC ANIMATED COVERS
+// MOTION ARTWORK CONTROLLER: APPLE MUSIC ANIMATED COVERS (Auto / Wi-Fi / Off)
 // --------------------------------------------------------------------------
 function syncMotionArtworkUI() {
-  const isEnabled = (state.motionArtworkEnabled !== false);
-  const sw = document.getElementById('motionArtworkSwitch');
-  if (sw) {
-    sw.classList.toggle('active', isEnabled);
-    sw.setAttribute('aria-checked', isEnabled ? 'true' : 'false');
+  const mode = (state.motionArtworkMode === 'wifi' || state.motionArtworkMode === 'off')
+    ? state.motionArtworkMode
+    : 'auto';
+  state.motionArtworkMode = mode;
+  state.motionArtworkEnabled = mode !== 'off';
+
+  const seg = document.getElementById('motionArtworkSegmented');
+  if (seg) {
+    seg.querySelectorAll('[data-motion-mode]').forEach((btn) => {
+      const isAct = btn.getAttribute('data-motion-mode') === mode;
+      btn.classList.toggle('active', isAct);
+      btn.setAttribute('aria-checked', isAct ? 'true' : 'false');
+    });
+    if (typeof LiquidGlass !== 'undefined' && typeof LiquidGlass.syncSlidingPills === 'function') {
+      LiquidGlass.syncSlidingPills(seg.parentElement || seg);
+    }
+  }
+  const desc = document.getElementById('hapticsSettingDesc');
+  if (desc) {
+    const modeHint = mode === 'auto'
+      ? 'Automático: portadas HD en Wi-Fi y calidad ligera en datos móviles.'
+      : (mode === 'wifi'
+        ? 'Solo Wi-Fi: portadas animadas solo en Wi-Fi (0 MB en datos móviles).'
+        : 'Portadas animadas desactivadas.');
+    const hapticHint = (typeof Haptics !== 'undefined' && typeof Haptics.isSupported === 'function' && !Haptics.isSupported())
+      ? ' La respuesta háptica no está disponible en este dispositivo.'
+      : '';
+    desc.textContent = modeHint + hapticHint;
   }
 }
 
-function toggleMotionArtwork() {
-  state.motionArtworkEnabled = (state.motionArtworkEnabled === false) ? true : false;
+function setMotionArtworkMode(nextMode, silent = false) {
+  const valid = (nextMode === 'wifi' || nextMode === 'off') ? nextMode : 'auto';
+  state.motionArtworkMode = valid;
+  state.motionArtworkEnabled = valid !== 'off';
+  safeStorage.setItem('sp_motion_artwork_mode', valid);
   safeStorage.setItem('sp_motion_artwork', state.motionArtworkEnabled ? 'true' : 'false');
   syncMotionArtworkUI();
   if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.refreshAll === 'function') {
     MotionArtwork.refreshAll();
   }
-  if (typeof showToast === 'function') {
-    showToast(state.motionArtworkEnabled ? 'Portadas animadas activadas' : 'Portadas animadas desactivadas');
+  if (!silent && typeof showToast === 'function') {
+    const msg = valid === 'auto'
+      ? 'Portadas animadas: Automático (Eco en datos)'
+      : (valid === 'wifi' ? 'Portadas animadas: Solo Wi-Fi' : 'Portadas animadas desactivadas');
+    showToast(msg);
   }
 }
 
-const motionSwitch = document.getElementById('motionArtworkSwitch');
-if (motionSwitch) {
-  motionSwitch.addEventListener('click', (e) => {
-    e.stopPropagation();
-    toggleMotionArtwork();
-  });
+function toggleMotionArtwork() {
+  const cur = state.motionArtworkMode || 'auto';
+  const next = cur === 'auto' ? 'wifi' : (cur === 'wifi' ? 'off' : 'auto');
+  setMotionArtworkMode(next);
 }
 
-const motionRow = document.getElementById('motionArtworkSettingRow');
-if (motionRow) {
-  motionRow.addEventListener('click', (e) => {
+const motionSeg = document.getElementById('motionArtworkSegmented');
+if (motionSeg) {
+  motionSeg.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest('[data-motion-mode]') : null;
+    if (!btn) return;
     e.stopPropagation();
-    toggleMotionArtwork();
+    setMotionArtworkMode(btn.getAttribute('data-motion-mode'));
   });
 }
 
@@ -559,6 +598,8 @@ if (landingLoginBtn) {
 function logoutUser() {
   safeStorage.removeItem('sp_access_token');
   safeStorage.removeItem('sp_refresh_token');
+  safeStorage.removeItem('sp_token_expires_at');
+  safeStorage.removeItem('sp_catalog_last_sync_at');
   safeStorage.removeItem(HOME_CACHE_KEY);
   if (typeof LAST_TRACK_CACHE_KEY !== 'undefined') safeStorage.removeItem(LAST_TRACK_CACHE_KEY);
   safeStorage.removeItem(PKCE_VERIFIER_KEY);
@@ -1047,12 +1088,19 @@ syncLitePerfUI();
   async function forceHardReloadApp(tag) {
     if (isReloading) return;
     isReloading = true;
-    try {
-      if ('caches' in window && typeof caches.keys === 'function') {
-        const keys = await caches.keys();
-        await Promise.all(keys.map(k => caches.delete(k)));
-      }
-    } catch (e) { }
+    // In Native APK with local OTA bundle: swap directly to downloaded OTA without clearing offline shell!
+    if (typeof window !== 'undefined' && window.SpotiEchoNative && typeof window.SpotiEchoNative.applyOtaUpdate === 'function') {
+      try {
+        window.SpotiEchoNative.applyOtaUpdate();
+        return;
+      } catch (_) { }
+    }
+    // Never wipe caches if offline (prevents black screen on poor cellular networks)
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      isReloading = false;
+      if (typeof showToast === 'function') showToast('Sin conexión: no se pudo actualizar ahora', false);
+      return;
+    }
     try {
       if ('serviceWorker' in navigator && typeof navigator.serviceWorker.getRegistrations === 'function') {
         const regs = await navigator.serviceWorker.getRegistrations();
@@ -1116,6 +1164,19 @@ syncLitePerfUI();
     if (now - lastCheckAt < minInterval) {
       return { status, currentBuild, availableBuild };
     }
+    // In Native APK with local OTA engine: delegate background OTA check directly to Kotlin/Java
+    if (typeof window !== 'undefined' && window.SpotiEchoNative && typeof window.SpotiEchoNative.checkOtaUpdate === 'function') {
+      lastCheckAt = now;
+      if (force) {
+        status = 'checking';
+        renderUpdateUI();
+      }
+      try {
+        window.SpotiEchoNative.checkOtaUpdate(Boolean(force));
+      } catch (_) { }
+      return { status, currentBuild, availableBuild };
+    }
+
     lastCheckAt = now;
     isChecking = true;
     if (force) {
@@ -1204,6 +1265,34 @@ syncLitePerfUI();
       isChecking = false;
     }
   }
+
+  // Native APK OTA callback: triggered when OtaBundleManager finishes staging a newer GitHub Pages build
+  window.onNativeOtaReady = (remoteBuild) => {
+    const cleanBuild = String(remoteBuild || '').trim();
+    if (!cleanBuild || cleanBuild === currentBuild) {
+      status = 'up_to_date';
+      renderUpdateUI();
+      return;
+    }
+    availableBuild = cleanBuild;
+    status = 'available';
+    stopBackgroundPolling();
+    renderUpdateUI();
+    if (toastShownForBuild !== cleanBuild && typeof showToast === 'function') {
+      toastShownForBuild = cleanBuild;
+      showToast(`Actualización lista (${formatShortBuild(cleanBuild)}) · Abre Perfil`, true);
+    }
+  };
+
+  window.onNativeOtaStatus = (stateStr) => {
+    if (stateStr === 'up_to_date' && !availableBuild) {
+      status = 'up_to_date';
+      renderUpdateUI();
+    } else if (stateStr === 'checking' && !availableBuild) {
+      status = 'checking';
+      renderUpdateUI();
+    }
+  };
 
   // Expose API so Settings modal can trigger an instant check on open
   window.AppUpdater = {

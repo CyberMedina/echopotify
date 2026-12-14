@@ -271,11 +271,34 @@ window.NativeMediaSession = (function initNativeMediaSession() {
   let lastNativeNotifyKey = '';
   let lastNativeNotifyAt = 0;
   let lastNativeNotifyPosMs = 0;
+  let lastKeepScreenOn = null;
 
-  function syncNativeAndroidNotification(force = false) {
-    if (typeof window === 'undefined' || !window.SpotiEchoNative || typeof window.SpotiEchoNative.updateMediaNotification !== 'function') {
+  function syncKeepScreenOn() {
+    if (typeof window === 'undefined' || !window.SpotiEchoNative || typeof window.SpotiEchoNative.setKeepScreenOn !== 'function') {
       return;
     }
+    const visible = (typeof document === 'undefined' || !document.hidden);
+    const shouldKeep = Boolean(
+      visible &&
+      typeof state !== 'undefined' &&
+      state.isNowPlayingOpen &&
+      state.isPlaying &&
+      state.hasValidLyrics &&
+      state.nowPlayingMode === 'lyrics'
+    );
+    if (shouldKeep === lastKeepScreenOn) return;
+    lastKeepScreenOn = shouldKeep;
+    try {
+      window.SpotiEchoNative.setKeepScreenOn(shouldKeep);
+    } catch (_) { }
+  }
+
+  function syncNativeAndroidNotification(force = false) {
+    syncKeepScreenOn();
+    if (typeof window === 'undefined' || !window.SpotiEchoNative) return;
+    const hasV2 = typeof window.SpotiEchoNative.updateMediaNotificationV2 === 'function';
+    const hasV1 = typeof window.SpotiEchoNative.updateMediaNotification === 'function';
+    if (!hasV2 && !hasV1) return;
     if (typeof state === 'undefined') return;
     const title = (state.playingTrackTitle || '').trim();
     const artist = (state.playingArtist || 'Spotify').trim();
@@ -284,10 +307,11 @@ window.NativeMediaSession = (function initNativeMediaSession() {
       ? String(state.playingCover)
       : ((state.playingThumb && !String(state.playingThumb).startsWith('data:')) ? String(state.playingThumb) : '');
     const isPlaying = Boolean(state.isPlaying);
+    const isLiked = Boolean(typeof spotifyAuth !== 'undefined' && spotifyAuth && spotifyAuth.isLiked);
     const durMs = Math.max(0, Math.round((Number(state.durationSec) || 0) * 1000));
     const posMs = Math.max(0, Math.round((Number(state.currentTimeSec) || 0) * 1000));
 
-    const key = `${title}|${artist}|${album}|${cover}|${isPlaying ? 1 : 0}`;
+    const key = `${title}|${artist}|${album}|${cover}|${isPlaying ? 1 : 0}|${isLiked ? 1 : 0}`;
     const now = Date.now();
     const expectedPos = isPlaying ? (lastNativeNotifyPosMs + (now - lastNativeNotifyAt)) : lastNativeNotifyPosMs;
     const posDriftMs = Math.abs(posMs - expectedPos);
@@ -299,15 +323,28 @@ window.NativeMediaSession = (function initNativeMediaSession() {
     lastNativeNotifyPosMs = posMs;
 
     try {
-      window.SpotiEchoNative.updateMediaNotification(
-        title,
-        artist,
-        album,
-        cover,
-        isPlaying,
-        durMs,
-        posMs
-      );
+      if (hasV2) {
+        window.SpotiEchoNative.updateMediaNotificationV2(
+          title,
+          artist,
+          album,
+          cover,
+          isPlaying,
+          durMs,
+          posMs,
+          isLiked
+        );
+      } else {
+        window.SpotiEchoNative.updateMediaNotification(
+          title,
+          artist,
+          album,
+          cover,
+          isPlaying,
+          durMs,
+          posMs
+        );
+      }
     } catch (_) { }
   }
 
@@ -320,6 +357,16 @@ window.NativeMediaSession = (function initNativeMediaSession() {
       if (typeof skipNextTrack === 'function') skipNextTrack();
     } else if (action === 'prev') {
       if (typeof skipPrevTrack === 'function') skipPrevTrack();
+    } else if (action === 'toggle_like') {
+      if (typeof state !== 'undefined' && state.playingTrackId && typeof toggleLikeTrack === 'function') {
+        toggleLikeTrack(state.playingTrackId, {
+          title: state.playingTrackTitle,
+          artist: state.playingArtist,
+          album: state.playingAlbumTitle,
+          cover: state.playingCover,
+          duration: state.durationSec
+        });
+      }
     } else if (action === 'seek' && typeof seekSec === 'number' && seekSec >= 0) {
       seekToSeconds(seekSec);
     }
@@ -357,6 +404,7 @@ window.NativeMediaSession = (function initNativeMediaSession() {
     sync,
     syncMetadata,
     syncPlaybackState,
-    syncPositionState
+    syncPositionState,
+    syncKeepScreenOn
   };
 })();

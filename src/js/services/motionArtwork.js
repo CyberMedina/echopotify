@@ -11,8 +11,8 @@
 
 const MotionArtwork = (() => {
   const WORKER_URL = 'https://spotiecho-artwork.medinajhonatan02.workers.dev';
-  const STORAGE_KEY = 'sp_motion_artwork_cache_v12';
-  const ARTIST_STORAGE_KEY = 'sp_artist_enrich_cache_v5';
+  const STORAGE_KEY = 'sp_motion_artwork_cache_v13';
+  const ARTIST_STORAGE_KEY = 'sp_artist_enrich_cache_v6';
   const HIT_TTL_MS = 7 * 24 * 60 * 60 * 1000;    // 7 days for rich hits (motion, note, bio, logo, colors)
   const MISS_TTL_MS = 6 * 60 * 60 * 1000;        // 6 hours for found albums without motion/note
   const NOT_FOUND_TTL_MS = 2 * 60 * 1000;        // 2 min for not-found misses (recovers fast after transient errors)
@@ -168,8 +168,11 @@ const MotionArtwork = (() => {
         ts: Date.now() - HIT_TTL_MS + 60000, // Expire quickly so next visit re-fetches
         hasMotion: false,
         tallUrl: null,
+        tallUrlEco: null,
         squareUrl: null,
-        wideUrl: null
+        squareUrlEco: null,
+        wideUrl: null,
+        wideUrlEco: null
       };
       saveCache(cacheMap, STORAGE_KEY);
     } else if (scope === 'artist' && artistCacheMap[key] && artistCacheMap[key].hasMotion) {
@@ -178,8 +181,11 @@ const MotionArtwork = (() => {
         ts: Date.now() - HIT_TTL_MS + 60000,
         hasMotion: false,
         tallUrl: null,
+        tallUrlEco: null,
         squareUrl: null,
-        wideUrl: null
+        squareUrlEco: null,
+        wideUrl: null,
+        wideUrlEco: null
       };
       saveCache(artistCacheMap, ARTIST_STORAGE_KEY);
     }
@@ -332,8 +338,11 @@ const MotionArtwork = (() => {
                 usedUpc: Boolean(upc),
                 hasMotion: Boolean(json.hasMotion && (json.tallUrl || json.squareUrl || json.wideUrl)),
                 tallUrl: json.tallUrl || null,
+                tallUrlEco: json.tallUrlEco || null,
                 squareUrl: json.squareUrl || null,
+                squareUrlEco: json.squareUrlEco || null,
                 wideUrl: json.wideUrl || null,
+                wideUrlEco: json.wideUrlEco || null,
                 audioBadges: json.audioBadges || null,
                 editorialNote: json.editorialNote || null,
                 colors: (json.colors && json.colors.bgColor) ? json.colors : null
@@ -405,8 +414,11 @@ const MotionArtwork = (() => {
                 found: Boolean(json.found),
                 hasMotion: Boolean(json.hasMotion && (json.squareUrl || json.tallUrl || json.wideUrl)),
                 squareUrl: json.squareUrl || null,
+                squareUrlEco: json.squareUrlEco || null,
                 tallUrl: json.tallUrl || null,
+                tallUrlEco: json.tallUrlEco || null,
                 wideUrl: json.wideUrl || null,
+                wideUrlEco: json.wideUrlEco || null,
                 bio: json.artistBio || null,
                 colors: (json.colors && json.colors.bgColor) ? json.colors : null,
                 logoUrl: json.logoUrl || null
@@ -456,36 +468,74 @@ const MotionArtwork = (() => {
   }
 
   // --------------------------------------------------------------------------
-  // PLAYBACK & VIDEO BINDING
+  // PLAYBACK & VIDEO BINDING (Auto: HD on Wi-Fi / Eco ~850kbps on Cellular | Wi-Fi Only | Off)
   // --------------------------------------------------------------------------
-  function isEnabled() {
-    if (typeof state === 'undefined' || state.motionArtworkEnabled === false) return false;
+  function getMode() {
+    if (typeof state === 'undefined') return 'auto';
+    if (state.motionArtworkMode === 'auto' || state.motionArtworkMode === 'wifi' || state.motionArtworkMode === 'off') {
+      return state.motionArtworkMode;
+    }
+    return state.motionArtworkEnabled === false ? 'off' : 'auto';
+  }
+
+  function isMeteredNetwork() {
+    if (typeof NetworkPolicy !== 'undefined' && typeof NetworkPolicy.isMetered === 'function') {
+      return NetworkPolicy.isMetered();
+    }
     try {
       const conn = (typeof navigator !== 'undefined') ? (navigator.connection || navigator.mozConnection || navigator.webkitConnection) : null;
-      if (conn && conn.saveData === true) return false;
+      if (conn && (conn.saveData === true || conn.type === 'cellular')) return true;
     } catch (_) { }
+    return false;
+  }
+
+  function isSaveDataActive() {
+    if (typeof NetworkPolicy !== 'undefined' && typeof NetworkPolicy.isSaveData === 'function') {
+      return NetworkPolicy.isSaveData();
+    }
+    try {
+      const conn = (typeof navigator !== 'undefined') ? (navigator.connection || navigator.mozConnection || navigator.webkitConnection) : null;
+      return Boolean(conn && conn.saveData === true);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function shouldUseEcoQuality() {
+    return getMode() === 'auto' && isMeteredNetwork();
+  }
+
+  function isEnabled() {
+    if (typeof state === 'undefined') return false;
+    const mode = getMode();
+    if (mode === 'off' || state.motionArtworkEnabled === false) return false;
+    if (isSaveDataActive()) return false;
+    if (mode === 'wifi' && isMeteredNetwork()) return false;
     return true;
   }
 
   function getDisabledReason() {
     if (typeof state === 'undefined') return 'no_state';
-    if (state.motionArtworkEnabled === false) return 'setting_off';
-    try {
-      const conn = (typeof navigator !== 'undefined') ? (navigator.connection || navigator.mozConnection || navigator.webkitConnection) : null;
-      if (conn && conn.saveData === true) return 'saveData_on';
-    } catch (_) { }
+    const mode = getMode();
+    if (mode === 'off' || state.motionArtworkEnabled === false) return 'setting_off';
+    if (isSaveDataActive()) return 'saveData_on';
+    if (mode === 'wifi' && isMeteredNetwork()) return 'wifi_only_on_cellular';
     return 'none';
   }
 
   function pickVariantUrl(data, mode) {
     if (!data || !data.hasMotion) return null;
+    const useEco = shouldUseEcoQuality();
+    const tall = (useEco && data.tallUrlEco) ? data.tallUrlEco : data.tallUrl;
+    const square = (useEco && data.squareUrlEco) ? data.squareUrlEco : data.squareUrl;
+    const wide = (useEco && data.wideUrlEco) ? data.wideUrlEco : data.wideUrl;
     if (mode === true || mode === 'tall') {
-      return data.tallUrl || data.squareUrl || data.wideUrl || null;
+      return tall || square || wide || null;
     }
     if (mode === 'wide') {
-      return data.wideUrl || data.squareUrl || data.tallUrl || null;
+      return wide || square || tall || null;
     }
-    return data.squareUrl || data.wideUrl || data.tallUrl || null;
+    return square || wide || tall || null;
   }
 
   function setStageMotionFlag(videoEl, active, variantKind = '') {
@@ -962,10 +1012,14 @@ const MotionArtwork = (() => {
 
     if (artistVideoCurrentData && artistVideoCurrentData.hasMotion) {
       const isMobilePortrait = (typeof Viewport !== 'undefined' && Viewport.isMobilePortrait());
+      const useEco = shouldUseEcoQuality();
+      const tall = (useEco && artistVideoCurrentData.tallUrlEco) ? artistVideoCurrentData.tallUrlEco : artistVideoCurrentData.tallUrl;
+      const square = (useEco && artistVideoCurrentData.squareUrlEco) ? artistVideoCurrentData.squareUrlEco : artistVideoCurrentData.squareUrl;
+      const wide = (useEco && artistVideoCurrentData.wideUrlEco) ? artistVideoCurrentData.wideUrlEco : artistVideoCurrentData.wideUrl;
       const url = isMobilePortrait
-        ? (artistVideoCurrentData.tallUrl || artistVideoCurrentData.squareUrl || artistVideoCurrentData.wideUrl)
-        : (artistVideoCurrentData.wideUrl || artistVideoCurrentData.squareUrl || artistVideoCurrentData.tallUrl);
-      const variantKind = (!isMobilePortrait && artistVideoCurrentData.wideUrl && url === artistVideoCurrentData.wideUrl)
+        ? (tall || square || wide)
+        : (wide || square || tall);
+      const variantKind = (!isMobilePortrait && wide && url === wide)
         ? 'wide'
         : (isMobilePortrait ? 'tall' : 'square');
       bindVideoSource(videoEl, url, shouldArtistVideoPlay, variantKind, { scope: 'artist', key: artistVideoCurrentKey });
@@ -1222,6 +1276,14 @@ const MotionArtwork = (() => {
       syncNowPlayingPlayback();
       syncAlbumPlayback();
       syncArtistVideoPlayback();
+    });
+  }
+
+  // React dynamically to Wi-Fi <-> Cellular transitions (swap HD <-> Eco or pause on 'wifi' mode)
+  if (typeof NetworkPolicy !== 'undefined' && typeof NetworkPolicy.subscribe === 'function') {
+    NetworkPolicy.subscribe(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      refreshAll();
     });
   }
 

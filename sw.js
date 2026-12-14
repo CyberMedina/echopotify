@@ -1,7 +1,11 @@
-const STATIC_CACHE = 'spotiecho-static-v1';
+const STATIC_CACHE = 'spotiecho-static-v2';
 
-self.addEventListener('install', () => {
-  self.skipWaiting();
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(STATIC_CACHE)
+      .then((cache) => cache.addAll(['./', './index.html', './manifest.webmanifest']).catch(() => {}))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (event) => {
