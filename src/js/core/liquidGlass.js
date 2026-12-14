@@ -1131,8 +1131,8 @@ const LiquidGlass = (() => {
           hoveredNav = pm.nav;
           clearHoveredTabClasses();
           pm.el.classList.add('is-droplet-hover');
-          if (window.Haptics && typeof window.Haptics.snap === 'function') {
-            window.Haptics.snap();
+          if (window.Haptics && typeof window.Haptics.dockLift === 'function') {
+            window.Haptics.dockLift();
           }
           ensureLoopRunning();
         }, 130);
@@ -1182,7 +1182,11 @@ const LiquidGlass = (() => {
         desiredX = boundsMaxX + damped;
       }
 
+      const prevOverscroll = overscrollMag;
       overscrollMag = Math.abs(over);
+      if (overscrollMag > 1.8 && prevOverscroll <= 1.8 && window.Haptics && typeof window.Haptics.dockEdge === 'function') {
+        window.Haptics.dockEdge();
+      }
       targetDockRubberX = over === 0 ? 0 : Math.max(-4.5, Math.min(4.5, Math.atan(over / 64) * 4.2));
       targetX = desiredX;
 
@@ -1822,7 +1826,11 @@ const LiquidGlass = (() => {
 
       if (dragging) {
         if (ev && ev.cancelable) ev.preventDefault();
+        const prevDy = curDy;
         curDy = Math.max(0, dy);
+        if (curDy >= 62 && prevDy < 62 && window.Haptics && typeof window.Haptics.sheetDismiss === 'function') {
+          window.Haptics.sheetDismiss();
+        }
         cardEl.style.transform = `translate3d(0, ${curDy.toFixed(1)}px, 0)`;
       }
     }
