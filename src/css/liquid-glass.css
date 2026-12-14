@@ -1342,7 +1342,9 @@ body.theme-dark .recent-chip:hover {
 
 /* Active Filter Pill: High-Contrast Luminous Glass Capsule */
 .home-filter-pill.active,
-.search-filter-pill.active {
+body.layout-mobile .home-filter-pill.active,
+.search-filter-pill.active,
+body.layout-mobile .search-filter-pill.active {
   background: linear-gradient(165deg, #272c33 0%, #15181d 100%);
   color: #ffffff;
   border-color: transparent;
@@ -1353,7 +1355,9 @@ body.theme-dark .recent-chip:hover {
 }
 
 body.theme-dark .home-filter-pill.active,
-body.theme-dark .search-filter-pill.active {
+body.theme-dark.layout-mobile .home-filter-pill.active,
+body.theme-dark .search-filter-pill.active,
+body.theme-dark.layout-mobile .search-filter-pill.active {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(235, 240, 248, 0.88) 100%);
   color: #14171a;
   border-color: transparent;
