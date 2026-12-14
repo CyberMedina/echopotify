@@ -70,8 +70,11 @@ body.layout-mobile .home-sticky-header::before {
   top: calc(var(--safe-top) * -1);
 }
 
-body.layout-mobile .home-sticky-header .home-sticky-avatar {
+body.layout-mobile .home-sticky-header .home-sticky-avatar,
+body.layout-mobile .home-sticky-header .home-sticky-avatar.profile-btn {
+  position: absolute !important;
   left: var(--mobile-gutter);
+  top: 50%;
   width: 36px;
   min-width: 36px;
   height: 36px;
@@ -365,7 +368,7 @@ body.layout-mobile .search-top-grid {
   margin-bottom: 20px;
 }
 
-body.layout-mobile .search-top-grid > * {
+body.layout-mobile .search-top-grid>* {
   min-width: 0;
   max-width: 100%;
 }
@@ -531,12 +534,10 @@ body.layout-mobile .mobile-sticky-detail-bar {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(
-    to bottom,
-    var(--status-bar-color, #14171c) 0%,
-    color-mix(in srgb, var(--status-bar-color, #14171c) 88%, transparent) 72%,
-    color-mix(in srgb, var(--status-bar-color, #14171c) 72%, transparent) 100%
-  );
+  background: linear-gradient(to bottom,
+      var(--status-bar-color, #14171c) 0%,
+      color-mix(in srgb, var(--status-bar-color, #14171c) 88%, transparent) 72%,
+      color-mix(in srgb, var(--status-bar-color, #14171c) 72%, transparent) 100%);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   backdrop-filter: blur(24px) saturate(160%);
   -webkit-backdrop-filter: blur(24px) saturate(160%);
@@ -547,12 +548,10 @@ body.layout-mobile .mobile-sticky-detail-bar {
 }
 
 body.layout-mobile.album-light-active #albumMobileStickyBar {
-  background: linear-gradient(
-    to bottom,
-    var(--status-bar-color, #e8e4dc) 0%,
-    color-mix(in srgb, var(--status-bar-color, #e8e4dc) 88%, transparent) 72%,
-    color-mix(in srgb, var(--status-bar-color, #e8e4dc) 74%, transparent) 100%
-  );
+  background: linear-gradient(to bottom,
+      var(--status-bar-color, #e8e4dc) 0%,
+      color-mix(in srgb, var(--status-bar-color, #e8e4dc) 88%, transparent) 72%,
+      color-mix(in srgb, var(--status-bar-color, #e8e4dc) 74%, transparent) 100%);
   border-bottom-color: rgba(20, 23, 26, 0.08);
   color: #14171a;
 }
@@ -654,11 +653,9 @@ body.layout-mobile .album-hero-media.has-motion-artwork {
     height: calc(var(--safe-top) + 44px);
     z-index: 4;
     pointer-events: none;
-    background: linear-gradient(
-      to bottom,
-      var(--status-bar-color, #182b3a) 0%,
-      transparent 100%
-    );
+    background: linear-gradient(to bottom,
+        var(--status-bar-color, #182b3a) 0%,
+        transparent 100%);
   }
 }
 
@@ -893,22 +890,18 @@ body.layout-mobile .artist-hero-media {
   height: min(106vw, 430px);
   border-radius: 0;
   box-shadow: none;
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    #000000 0%,
-    #000000 48%,
-    rgba(0, 0, 0, 0.84) 68%,
-    rgba(0, 0, 0, 0.28) 86%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    #000000 0%,
-    #000000 48%,
-    rgba(0, 0, 0, 0.84) 68%,
-    rgba(0, 0, 0, 0.28) 86%,
-    transparent 100%
-  );
+  -webkit-mask-image: linear-gradient(to bottom,
+      #000000 0%,
+      #000000 48%,
+      rgba(0, 0, 0, 0.84) 68%,
+      rgba(0, 0, 0, 0.28) 86%,
+      transparent 100%);
+  mask-image: linear-gradient(to bottom,
+      #000000 0%,
+      #000000 48%,
+      rgba(0, 0, 0, 0.84) 68%,
+      rgba(0, 0, 0, 0.28) 86%,
+      transparent 100%);
 }
 
 @media (display-mode: standalone) {
@@ -921,21 +914,17 @@ body.layout-mobile .artist-hero-media {
     height: calc(var(--safe-top) + 44px);
     z-index: 4;
     pointer-events: none;
-    background: linear-gradient(
-      to bottom,
-      var(--status-bar-color, #0d1210) 0%,
-      transparent 100%
-    );
+    background: linear-gradient(to bottom,
+        var(--status-bar-color, #0d1210) 0%,
+        transparent 100%);
   }
 }
 
 body.layout-mobile .artist-hero-media.is-loading-hero {
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0.04) 25%,
-    rgba(255, 255, 255, 0.10) 50%,
-    rgba(255, 255, 255, 0.04) 75%
-  );
+  background: linear-gradient(90deg,
+      rgba(255, 255, 255, 0.04) 25%,
+      rgba(255, 255, 255, 0.10) 50%,
+      rgba(255, 255, 255, 0.04) 75%);
   background-size: 200% 100%;
   animation: skeletonShimmer 1.35s ease-in-out infinite;
 }

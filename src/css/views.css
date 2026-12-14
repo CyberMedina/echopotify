@@ -29,7 +29,8 @@
   margin: -8px -48px 16px -48px;
   padding: 10px 48px 10px 48px;
   background: transparent;
-  overflow: visible;
+  overflow-x: clip;
+  overflow-y: visible;
 }
 
 .home-sticky-header::before {
@@ -47,8 +48,9 @@
   will-change: opacity;
 }
 
-.home-sticky-header .home-sticky-avatar {
-  position: absolute;
+.home-sticky-header .home-sticky-avatar,
+.home-sticky-header .home-sticky-avatar.profile-btn {
+  position: absolute !important;
   left: 48px;
   top: 50%;
   width: 42px;
@@ -56,6 +58,7 @@
   height: 42px;
   flex-shrink: 0;
   margin: 0;
+  z-index: 2;
   overflow: hidden;
   opacity: var(--stuck-p, 0);
   transform: translate3d(calc((1 - var(--stuck-p, 0)) * -14px), -50%, 0) scale(calc(0.74 + var(--stuck-p, 0) * 0.26));
@@ -1657,24 +1660,20 @@ body.phone-landscape #view-artist.has-wide-motion .artist-hero-row {
   height: 100%;
   border-radius: 0;
   box-shadow: none;
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    #000000 0%,
-    #000000 56%,
-    rgba(0, 0, 0, 0.72) 74%,
-    rgba(0, 0, 0, 0.22) 90%,
-    transparent 99%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    #000000 0%,
-    #000000 56%,
-    rgba(0, 0, 0, 0.72) 74%,
-    rgba(0, 0, 0, 0.22) 90%,
-    transparent 99%,
-    transparent 100%
-  );
+  -webkit-mask-image: linear-gradient(to bottom,
+      #000000 0%,
+      #000000 56%,
+      rgba(0, 0, 0, 0.72) 74%,
+      rgba(0, 0, 0, 0.22) 90%,
+      transparent 99%,
+      transparent 100%);
+  mask-image: linear-gradient(to bottom,
+      #000000 0%,
+      #000000 56%,
+      rgba(0, 0, 0, 0.72) 74%,
+      rgba(0, 0, 0, 0.22) 90%,
+      transparent 99%,
+      transparent 100%);
 }
 
 #view-artist.has-wide-motion .artist-hero-media::before {
@@ -1684,13 +1683,11 @@ body.phone-landscape #view-artist.has-wide-motion .artist-hero-row {
   z-index: 2;
   pointer-events: none;
   background:
-    linear-gradient(
-      to bottom,
+    linear-gradient(to bottom,
       rgba(12, 14, 18, 0.28) 0%,
       transparent 28%,
       rgba(12, 14, 18, 0.24) 62%,
-      rgba(12, 14, 18, 0.56) 100%
-    );
+      rgba(12, 14, 18, 0.56) 100%);
 }
 
 #view-artist.has-wide-motion .artist-hero-video {
@@ -2440,9 +2437,9 @@ body.album-dark-active .mini-like-btn.liked {
   padding-top: 0;
 }
 
-#view-home > .top-header,
-#view-search > .top-header,
-#view-library > .top-header {
+#view-home>.top-header,
+#view-search>.top-header,
+#view-library>.top-header {
   padding-top: 32px;
 }
 
@@ -2486,7 +2483,7 @@ body.album-dark-active .mini-like-btn.liked {
   margin-bottom: 0;
 }
 
-#view-search .search-section > .search-sub-heading,
+#view-search .search-section>.search-sub-heading,
 #searchBrowseState .section-header {
   position: static;
   margin-left: 0;
@@ -2496,7 +2493,7 @@ body.album-dark-active .mini-like-btn.liked {
   border-bottom: none;
 }
 
-#view-search .search-section > .search-sub-heading {
+#view-search .search-section>.search-sub-heading {
   margin-bottom: 10px;
 }
 
@@ -3391,12 +3388,10 @@ body.album-dark-active .mini-like-btn.liked {
   height: 52px;
   border-radius: 14px;
   margin: 6px 0 8px 0;
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0.08) 25%,
-    rgba(255, 255, 255, 0.20) 50%,
-    rgba(255, 255, 255, 0.08) 75%
-  );
+  background: linear-gradient(90deg,
+      rgba(255, 255, 255, 0.08) 25%,
+      rgba(255, 255, 255, 0.20) 50%,
+      rgba(255, 255, 255, 0.08) 75%);
   background-size: 200% 100%;
   animation: skeletonShimmer 1.3s ease-in-out infinite;
 }

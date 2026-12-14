@@ -1315,7 +1315,7 @@ async function resolveSavedContextForResume(trackId, trackUri) {
             break;
           }
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     if (idx >= 0) {
@@ -1367,7 +1367,7 @@ async function resolveSavedContextForResume(trackId, trackUri) {
             });
           }
         }
-      } catch (e) {}
+      } catch (e) { }
     }
     const idx = tracks.findIndex(t =>
       (cid && cleanTrackId(t.id || t.uri) === cid) || (trackUri && t.uri === trackUri)
@@ -1490,7 +1490,7 @@ async function tryResumeCloudOrFallbackOnLocalSdk(devId, cmdSeq, preloadedCloudP
             if (sdkState.paused) {
               activateWebPlayerAudio();
               if (typeof webPlayer.resume === 'function') {
-                await webPlayer.resume().catch(() => {});
+                await webPlayer.resume().catch(() => { });
               }
             } else if (typeof setPlaybackBuffering === 'function') {
               setPlaybackBuffering(false);
@@ -2004,7 +2004,7 @@ async function skipNextTrack() {
     try {
       await webPlayer.nextTrack();
       return;
-    } catch (e) {}
+    } catch (e) { }
   }
 
   if (spotifyAuth.accessToken) {
@@ -2189,7 +2189,7 @@ async function skipPrevTrack() {
       try {
         await webPlayer.previousTrack();
         return;
-      } catch (e) {}
+      } catch (e) { }
     }
     const devQ = await getTargetDeviceQuery();
     if (cmdSeq !== playbackActionSeq) return;
@@ -2580,9 +2580,9 @@ npVolumeTrack.addEventListener('click', (e) => {
   }
 });
 
-let homeStickyCtrl = { reset() {} };
-let searchStickyCtrl = { reset() {} };
-let libraryStickyCtrl = { reset() {} };
+let homeStickyCtrl = { reset() { } };
+let searchStickyCtrl = { reset() { } };
+let libraryStickyCtrl = { reset() { } };
 
 // Library Filter Tabs & Sort Pill
 document.querySelectorAll('#librarySegmented .seg-btn').forEach(btn => {
@@ -2642,7 +2642,7 @@ function saveRecentSearchItem(entry) {
     const nextList = [entry, ...filtered].slice(0, 8);
     liveCatalog.recentSearches = nextList;
     safeStorage.setItem(key, JSON.stringify(nextList));
-  } catch (e) {}
+  } catch (e) { }
 }
 
 function buildSearchLoadingSkeletonHTML() {
@@ -3122,7 +3122,7 @@ function setSearchViewMode(isResults) {
  */
 function initSmartStickyHeader(scrollEl, stickyEl, opts = {}) {
   if (!scrollEl || !stickyEl || typeof scrollEl.addEventListener !== 'function') {
-    return { reset() {} };
+    return { reset() { } };
   }
 
   let measuredBaseOffset = (typeof stickyEl.offsetTop === 'number' && stickyEl.offsetTop > 0) ? stickyEl.offsetTop : 0;
