@@ -61,33 +61,32 @@ body.layout-mobile .home-sections-stack {
 }
 
 body.layout-mobile .home-sticky-header {
+  top: var(--safe-top);
   margin: -6px calc(var(--mobile-gutter) * -1) 14px calc(var(--mobile-gutter) * -1);
-  padding: calc(var(--safe-top) + 8px) 0 10px var(--mobile-gutter);
+  padding: 6px 0 8px var(--mobile-gutter);
 }
 
-body.layout-mobile .home-sticky-header:not(.is-stuck) {
-  padding-top: 6px;
+body.layout-mobile .home-sticky-header::before {
+  top: calc(var(--safe-top) * -1);
 }
 
-body.layout-mobile .home-sticky-avatar {
+body.layout-mobile .home-sticky-header .home-sticky-avatar {
+  left: var(--mobile-gutter);
   width: 36px;
   min-width: 36px;
   height: 36px;
-  margin-right: 10px;
-}
-
-body.layout-mobile .home-sticky-header:not(.is-stuck) .home-sticky-avatar {
-  width: 0;
-  min-width: 0;
-  height: 36px;
-  margin-right: 0;
 }
 
 body.layout-mobile .home-filter-pills {
   width: auto;
-  margin: 0;
-  padding: 2px var(--mobile-gutter) 2px 0;
+  margin: -10px 0 -14px -12px;
+  padding: 10px var(--mobile-gutter) 14px 12px;
   gap: 8px;
+}
+
+body.layout-mobile .home-sticky-header.is-stuck .home-filter-pills {
+  transform: translate3d(46px, 0, 0);
+  padding-right: calc(var(--mobile-gutter) + 46px);
 }
 
 body.layout-mobile .home-filter-pill {

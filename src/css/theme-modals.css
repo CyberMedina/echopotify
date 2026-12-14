@@ -440,7 +440,7 @@ body.theme-dark .mini-ctrl-btn:hover {
 }
 
 /* Home, Search bar, Filter Pills & Results Dark Mode */
-body.theme-dark .home-sticky-header.is-stuck,
+body.theme-dark .home-sticky-header::before,
 body.theme-dark .search-sticky-header.is-stuck,
 body.theme-dark .library-sticky-header.is-stuck {
   background: rgba(15, 17, 21, 0.86);

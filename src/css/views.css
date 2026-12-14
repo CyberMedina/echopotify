@@ -18,7 +18,7 @@
   flex-shrink: 0;
 }
 
-/* Home Sticky Header (Spotify-style: Profile Avatar + Filter Chips on Scroll) */
+/* Home Sticky Header (Spotify-style: Profile Avatar + Filter Chips on Scroll — 100% GPU compositor) */
 .home-sticky-header {
   display: flex;
   align-items: center;
@@ -28,48 +28,52 @@
   margin: -8px -48px 16px -48px;
   padding: 10px 48px 10px 48px;
   background: transparent;
-  border-bottom: 1px solid transparent;
-  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  overflow: visible;
 }
 
-.home-sticky-header.is-stuck {
-  background: rgba(242, 237, 230, 0.84);
+.home-sticky-header::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgba(242, 237, 230, 0.86);
   backdrop-filter: blur(22px) saturate(140%);
   -webkit-backdrop-filter: blur(22px) saturate(140%);
-  border-bottom-color: rgba(23, 26, 29, 0.08);
+  border-bottom: 1px solid rgba(23, 26, 29, 0.08);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity;
+}
+
+.home-sticky-header.is-stuck::before {
+  opacity: 1;
 }
 
 .home-sticky-header .home-sticky-avatar {
+  position: absolute;
+  left: 48px;
+  top: 50%;
   width: 42px;
   min-width: 42px;
   height: 42px;
   flex-shrink: 0;
-  margin-right: 12px;
-  opacity: 1;
-  transform: scale(1);
+  margin: 0;
   overflow: hidden;
-  transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-    min-width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-    margin-right 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.18s ease,
-    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 1;
+  transform: translate3d(0, -50%, 0) scale(1);
+  pointer-events: auto;
+  will-change: transform, opacity;
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease;
 }
 
 .home-sticky-header:not(.is-stuck) .home-sticky-avatar {
-  width: 0;
-  min-width: 0;
-  margin-right: 0;
-  padding: 0;
-  border-width: 0;
   opacity: 0;
-  transform: scale(0.72);
+  transform: translate3d(-14px, -50%, 0) scale(0.72);
   pointer-events: none;
-  box-shadow: none;
-}
-
-.home-sticky-header:not(.is-stuck) .home-sticky-avatar::after {
-  display: none;
 }
 
 /* Home Mode Filter Pills */
@@ -79,10 +83,18 @@
   flex: 1;
   min-width: 0;
   gap: 10px;
-  margin-bottom: 0;
+  margin: -10px -12px -14px -12px;
+  padding: 10px 12px 14px 12px;
   overflow-x: auto;
   scrollbar-width: none;
-  padding: 2px 0;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.home-sticky-header.is-stuck .home-filter-pills {
+  transform: translate3d(54px, 0, 0);
+  padding-right: 66px;
 }
 
 .home-filter-pills::-webkit-scrollbar {

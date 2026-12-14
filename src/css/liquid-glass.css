@@ -1349,9 +1349,13 @@ body.layout-mobile .search-filter-pill.active {
   color: #ffffff;
   border-color: transparent;
   box-shadow:
-    0 8px 20px rgba(15, 20, 28, 0.24),
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.36),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.08);
+    0 4px 12px rgba(15, 20, 28, 0.16),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.24);
+}
+
+.home-filter-pill.active::before,
+.search-filter-pill.active::before {
+  opacity: 0.22;
 }
 
 body.theme-dark .home-filter-pill.active,

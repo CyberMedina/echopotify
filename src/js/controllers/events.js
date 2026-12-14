@@ -3142,7 +3142,11 @@ function initSmartStickyHeader(scrollEl, stickyEl, opts = {}) {
     const currentTop = Math.max(0, scrollEl.scrollTop || 0);
     const STUCK_Y = getStuckY();
     const MIN_HIDE_Y = Math.max(64, STUCK_Y + 20);
-    stickyEl.classList.toggle('is-stuck', currentTop > STUCK_Y);
+    const wasStuck = stickyEl.classList.contains('is-stuck');
+    const nextStuck = wasStuck ? (currentTop > Math.max(8, STUCK_Y - 8)) : (currentTop > STUCK_Y + 4);
+    if (nextStuck !== wasStuck) {
+      stickyEl.classList.toggle('is-stuck', nextStuck);
+    }
     if (typeof opts.onScroll === 'function') opts.onScroll(currentTop);
 
     const keepVisible = Boolean(opts.keepVisibleFn && opts.keepVisibleFn());
