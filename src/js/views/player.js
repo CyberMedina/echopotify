@@ -3595,17 +3595,24 @@ function renderDevicesList(devices = []) {
     `;
 
     // 1B. Reusable iOS 26 Liquid Glass Volume Slider
-    // Standard behavior:
+    // Standard behavior (zero double-volume confusion):
     //  - Remote Spotify Connect devices (Echo/PC/TV/Speaker): direct remote hardware volume sync
     //  - Local native AndroidBridge device: direct OS AudioManager volume sync (setDeviceVolume/getDeviceVolume)
-    //  - Local iOS Safari (no native bridge): hide slider per Apple HIG (hardware buttons own volume)
+    //  - Local Mobile Web / PWA (Android Chrome / iOS Safari without native bridge):
+    //    Browsers cannot control OS hardware volume -> hide duplicate software slider so physical phone buttons are the single source of truth!
     const isLocalActiveDev = Boolean(
       (webPlayerDeviceId && activeDev.id === webPlayerDeviceId) ||
       (spotifyAuth.engineDeviceId && activeDev.id === spotifyAuth.engineDeviceId)
     );
     const hasNativeVolBridge = Boolean(window.AndroidBridge && typeof window.AndroidBridge.setDeviceVolume === 'function');
-    const isIosWebOnly = /iPad|iPhone|iPod/i.test(navigator.userAgent || '') && !hasNativeVolBridge;
-    const canControlVol = activeDev.supports_volume !== false && !(isLocalActiveDev && isIosWebOnly);
+    const isMobileUa = /Android|iPad|iPhone|iPod|Mobile/i.test(navigator.userAgent || '') || document.body.classList.contains('layout-mobile');
+    const isLocalMobileWebOnly = isLocalActiveDev && isMobileUa && !hasNativeVolBridge;
+    const canControlVol = activeDev.supports_volume !== false && !isLocalMobileWebOnly;
+
+    // Ensure local mobile web player stays at full 100% software gain so hardware buttons have full range
+    if (isLocalMobileWebOnly && typeof webPlayer !== 'undefined' && webPlayer && typeof webPlayer.setVolume === 'function') {
+      try { webPlayer.setVolume(1.0); } catch (_) {}
+    }
 
     let initVol = typeof activeDev.volume_percent === 'number' ? activeDev.volume_percent : 50;
     if (isLocalActiveDev && window.AndroidBridge && typeof window.AndroidBridge.getDeviceVolume === 'function') {
