@@ -505,9 +505,15 @@ async function openArtistDetail(entityId, artistHint = null) {
   if (monthNumEl) monthNumEl.textContent = artist.listenersFull || artist.listeners || '—';
 
   const bioEl = document.getElementById('artistBioText');
+  const resolvedBio = artist.bio || `Descubre lo mejor de ${artist.name || artist.title} en Spotify.`;
   if (bioEl) {
-    bioEl.textContent = artist.bio || `Descubre lo mejor de ${artist.name || artist.title} en Spotify.`;
+    bioEl.textContent = resolvedBio;
   }
+  const bioCard = document.getElementById('artistBioCard');
+  const bioMoreBtn = document.getElementById('artistBioMoreBtn');
+  const isLongBio = resolvedBio.length > 220;
+  if (bioCard) bioCard.classList.toggle('is-clamped', isLongBio);
+  if (bioMoreBtn) bioMoreBtn.classList.toggle('hidden', !isLongBio);
 
   const genresWrap = document.getElementById('artistGenresWrap');
   if (genresWrap) {

@@ -2750,3 +2750,165 @@ body.hw-tier-low .settings-sticky-bar.is-scrolled {
   backdrop-filter: blur(8px) saturate(145%) !important;
   -webkit-backdrop-filter: blur(8px) saturate(145%) !important;
 }
+
+/* --------------------------------------------------------------------------
+   13. UNIFIED iOS 26 LIQUID GLASS SHEETS (.lg-sheet: Devices + Reading Sheet)
+   -------------------------------------------------------------------------- */
+.lg-sheet-card {
+  border-radius: 26px !important;
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+}
+
+body.layout-mobile .lg-sheet-card {
+  border-radius: 28px 28px 0 0 !important;
+}
+
+body.hw-tier-low .lg-sheet-card {
+  backdrop-filter: blur(8px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(145%) !important;
+}
+
+/* Devices Sheet iOS 26 HIG refinements (Sentence case, concentric 22px radius, indented hairlines) */
+#devicesModal .devices-section-heading {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  padding-left: 8px;
+  margin: 14px 0 8px 0;
+}
+
+#devicesModal .device-active-card {
+  border-radius: 20px;
+}
+
+#devicesModal .devices-other-list {
+  border-radius: 22px;
+}
+
+#devicesModal .device-other-row {
+  position: relative;
+  min-height: 56px;
+}
+
+#devicesModal .device-other-row + .device-other-row {
+  border-top: none;
+}
+
+#devicesModal .device-other-row + .device-other-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 62px;
+  right: 0;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+}
+
+body:not(.theme-dark) #devicesModal .device-other-row + .device-other-row::before {
+  background: rgba(23, 26, 29, 0.07);
+}
+
+/* Reusable iOS 26 Liquid Glass Volume Slider inside AirPlay / Devices Sheet */
+.devices-volume-card {
+  margin-top: 10px;
+  padding: 6px 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+body:not(.theme-dark) .devices-volume-card {
+  background: rgba(255, 255, 255, 0.68);
+  border-color: rgba(23, 26, 29, 0.07);
+}
+
+.devices-vol-icon {
+  color: rgba(255, 255, 255, 0.68);
+  flex-shrink: 0;
+}
+
+body:not(.theme-dark) .devices-vol-icon {
+  color: rgba(23, 26, 29, 0.62);
+}
+
+.devices-vol-slider {
+  flex: 1;
+  --lg-thumb-w: 34px;
+  --lg-thumb-h: 22px;
+  height: 32px;
+}
+
+/* Universal Apple Music Reading Sheet (Album Editorial Notes & Artist Bio) */
+#albumEditorialSheet .editorial-flyout-card {
+  background:
+    radial-gradient(ellipse 90% 45% at 20% 0%, color-mix(in srgb, var(--album-bg-top, #1b2430) 42%, transparent) 0%, transparent 72%),
+    rgba(22, 24, 30, 0.88);
+}
+
+body:not(.theme-dark) #albumEditorialSheet .editorial-flyout-card {
+  background:
+    radial-gradient(ellipse 90% 45% at 20% 0%, color-mix(in srgb, var(--album-bg-top, #dce5ec) 22%, transparent) 0%, transparent 72%),
+    rgba(249, 248, 246, 0.92);
+}
+
+#albumEditorialSheet.is-artist-reading .devices-np-thumb {
+  border-radius: 50%;
+}
+
+#albumEditorialSheet .editorial-sheet-text {
+  font-size: 16px;
+  line-height: 1.74;
+  letter-spacing: -0.008em;
+}
+
+/* Artist Bio Clamp + Liquid Glass "Leer más" Pill */
+.artist-bio-card.is-clamped {
+  cursor: pointer;
+}
+
+.artist-bio-card.is-clamped .artist-bio-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.artist-bio-more-btn {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 14px;
+  margin-bottom: 16px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition: transform 0.18s var(--lg-spring), background 0.16s ease;
+}
+
+.artist-bio-more-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.artist-bio-more-btn:active {
+  transform: scale(0.95);
+}
+
+.artist-bio-more-btn.hidden {
+  display: none !important;
+}

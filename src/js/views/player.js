@@ -3402,15 +3402,15 @@ if (typeof Viewport !== 'undefined' && typeof Viewport.onChange === 'function') 
 function getDeviceTypeSvg(type = '') {
   const t = (type || '').toLowerCase();
   if (t === 'tv' || t === 'casttv') {
-    return `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"></rect><polyline points="8 21 12 17 16 21"></polyline></svg>`;
+    return `<svg width="21" height="21" aria-hidden="true"><use href="#sf-tv"></use></svg>`;
   }
   if (t === 'speaker' || t === 'castaudio' || t === 'audiodongle') {
-    return `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="3"></rect><circle cx="12" cy="7" r="1.5" fill="currentColor"></circle><circle cx="12" cy="15" r="3.5"></circle><circle cx="12" cy="15" r="1.5" fill="currentColor"></circle></svg>`;
+    return `<svg width="21" height="21" aria-hidden="true"><use href="#sf-speaker"></use></svg>`;
   }
   if (t === 'smartphone' || t === 'phone') {
-    return `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"></rect><line x1="11" y1="18" x2="13" y2="18"></line></svg>`;
+    return `<svg width="21" height="21" aria-hidden="true"><use href="#sf-phone"></use></svg>`;
   }
-  return `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 16H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v1"></path><line x1="6" y1="20" x2="10" y2="20"></line><line x1="8" y1="16" x2="8" y2="20"></line><rect x="13" y="9" width="9" height="12" rx="2"></rect><circle cx="17.5" cy="12.2" r="0.8" fill="currentColor" stroke="none"></circle><circle cx="17.5" cy="16.5" r="2.2"></circle></svg>`;
+  return `<svg width="21" height="21" aria-hidden="true"><use href="#sf-laptop"></use></svg>`;
 }
 
 function getDeviceTypeLabel(type = '') {
@@ -3569,7 +3569,7 @@ function renderDevicesList(devices = []) {
 
   let html = '';
 
-  // 1. Active Device Card (Apple Music monochrome selection + solid white check)
+  // 1. Active Device Card (Apple Music iOS 26 monochrome selection + SF checkmark)
   if (activeDev) {
     const activeIcon = getDeviceTypeSvg(activeDev.type);
     html += `
@@ -3586,18 +3586,37 @@ function renderDevicesList(devices = []) {
           </div>
         </div>
         <div class="device-card-check">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="20 6 9 17 4 12"></polyline>
-          </svg>
+          <svg width="13" height="13" aria-hidden="true"><use href="#sf-checkmark"></use></svg>
         </div>
       </div>
     `;
+
+    // 1B. Reusable iOS 26 Liquid Glass Volume Slider (when supported by active device)
+    const supportsVol = activeDev.supports_volume !== false && typeof activeDev.volume_percent === 'number';
+    if (supportsVol) {
+      const initVol = Math.max(0, Math.min(100, Math.round(activeDev.volume_percent)));
+      const ratio = (initVol / 100).toFixed(4);
+      html += `
+        <div class="devices-volume-card" id="devicesVolumeCard" data-device-id="${activeDev.id}">
+          <svg class="devices-vol-icon" width="16" height="16" aria-hidden="true"><use href="#sf-volume-low"></use></svg>
+          <div class="lg-slider-control devices-vol-slider" id="devicesVolSliderControl" style="--lg-slider-ratio: ${ratio};">
+            <div class="lg-slider-track" aria-hidden="true">
+              <div class="lg-slider-fill"></div>
+            </div>
+            <div class="lg-slider-thumb" id="devicesVolThumb" aria-hidden="true"></div>
+            <input type="range" class="lg-slider-native" id="devicesVolSlider" min="0" max="100" step="1" value="${initVol}"
+              aria-label="Volumen de ${escapeHtml(activeDev.name)}" />
+          </div>
+          <svg class="devices-vol-icon" width="18" height="18" aria-hidden="true"><use href="#sf-volume-high"></use></svg>
+        </div>
+      `;
+    }
   }
 
-  // 2. Section Heading: ALTAVOCES Y TV
+  // 2. Section Heading: iOS 26 HIG Sentence Case ("Altavoces y TV")
   if (otherDevs.length > 0) {
     html += `
-      <div class="devices-section-heading">ALTAVOCES Y TV</div>
+      <div class="devices-section-heading">Altavoces y TV</div>
       <div class="devices-other-list">
     `;
     otherDevs.forEach(d => {
@@ -3624,6 +3643,73 @@ function renderDevicesList(devices = []) {
   }
 
   container.innerHTML = html;
+
+  // Bind Reusable Liquid Glass Volume Slider inside Devices Sheet (pure GPU thumb + throttled API PUT)
+  const volSlider = container.querySelector('#devicesVolSlider');
+  const volControl = container.querySelector('#devicesVolSliderControl');
+  const volThumb = container.querySelector('#devicesVolThumb');
+  if (volSlider && volControl && activeDev) {
+    let cachedTravel = 0;
+    let sendTimer = null;
+    let pendingVol = null;
+
+    const syncThumb = (pct, forceMeasure = false) => {
+      const clamped = Math.max(0, Math.min(100, parseInt(pct, 10) || 0));
+      const r = clamped / 100;
+      if (forceMeasure || cachedTravel <= 0) {
+        const tw = (volThumb && volThumb.offsetWidth) || 34;
+        cachedTravel = Math.max(0, (volControl.clientWidth || 0) - tw);
+      }
+      volControl.style.setProperty('--lg-slider-ratio', r.toFixed(4));
+      volControl.style.setProperty('--lg-thumb-x', `${(r * cachedTravel).toFixed(2)}px`);
+    };
+
+    const commitVolume = (pct) => {
+      clearTimeout(sendTimer);
+      sendTimer = null;
+      const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+      if (typeof webPlayer !== 'undefined' && webPlayer && webPlayerDeviceId && activeDev.id === webPlayerDeviceId && typeof webPlayer.setVolume === 'function') {
+        try { webPlayer.setVolume(clamped / 100); } catch (_) {}
+      }
+      if (spotifyAuth && spotifyAuth.accessToken && typeof spotifyFetch === 'function') {
+        const q = activeDev.id ? `&device_id=${encodeURIComponent(activeDev.id)}` : '';
+        spotifyFetch(`/me/player/volume?volume_percent=${clamped}${q}`, { method: 'PUT' });
+      }
+    };
+
+    requestAnimationFrame(() => syncThumb(volSlider.value, true));
+
+    const setVolDrag = (on) => {
+      volControl.classList.toggle('is-dragging', on);
+      if (on) syncThumb(volSlider.value, true);
+      else if (pendingVol !== null) {
+        commitVolume(pendingVol);
+        pendingVol = null;
+      }
+    };
+
+    volSlider.addEventListener('pointerdown', () => setVolDrag(true), { passive: true });
+    volSlider.addEventListener('pointerup', () => setVolDrag(false), { passive: true });
+    volSlider.addEventListener('pointercancel', () => setVolDrag(false), { passive: true });
+    volSlider.addEventListener('blur', () => setVolDrag(false));
+    volSlider.addEventListener('input', () => {
+      const v = parseInt(volSlider.value, 10);
+      pendingVol = v;
+      syncThumb(v, false);
+      if (!sendTimer) {
+        sendTimer = setTimeout(() => {
+          sendTimer = null;
+          if (pendingVol !== null) commitVolume(pendingVol);
+        }, 150);
+      }
+    });
+    volSlider.addEventListener('change', () => {
+      const v = parseInt(volSlider.value, 10);
+      pendingVol = null;
+      syncThumb(v, false);
+      commitVolume(v);
+    });
+  }
 
   // Click handler on other devices
   container.querySelectorAll('.device-other-row').forEach(row => {
@@ -3653,6 +3739,7 @@ function renderDevicesList(devices = []) {
 }
 
 window.updateActiveDeviceBadgeUI = updateActiveDeviceBadgeUI;
+window.closeDevicesModal = closeDevicesModal;
 if (spotifyAuth.activeDeviceName) {
   updateActiveDeviceBadgeUI({
     id: spotifyAuth.activeDeviceId,

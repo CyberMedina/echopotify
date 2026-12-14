@@ -868,25 +868,60 @@ const MotionArtwork = (() => {
     if (sheet) sheet.classList.remove('open');
   }
 
-  function openAlbumEditorialSheet() {
-    if (!currentAlbumEditorialNote) return;
+  function openReadingSheet({ title, subtitle, cover, text, isArtist = false } = {}) {
+    const bodyText = text ? String(text).trim() : '';
+    if (!bodyText) return;
     const sheet = document.getElementById('albumEditorialSheet');
     if (!sheet) return;
+
     const coverEl = document.getElementById('albumEditorialSheetCover');
     const titleEl = document.getElementById('albumEditorialSheetTitle');
     const artistEl = document.getElementById('albumEditorialSheetArtist');
     const textEl = document.getElementById('albumEditorialSheetText');
+    const bodyScroll = sheet.querySelector('.editorial-sheet-body');
 
+    sheet.classList.toggle('is-artist-reading', Boolean(isArtist));
+    if (coverEl && cover) coverEl.src = cover;
+    if (titleEl) titleEl.textContent = title || (isArtist ? 'Acerca del artista' : 'Notas del editor');
+    if (artistEl) artistEl.textContent = subtitle || '';
+    if (textEl) textEl.textContent = bodyText;
+    if (bodyScroll) bodyScroll.scrollTop = 0;
+
+    sheet.classList.add('open');
+  }
+
+  if (typeof window !== 'undefined') {
+    window.openReadingSheet = openReadingSheet;
+  }
+
+  function openAlbumEditorialSheet() {
+    if (!currentAlbumEditorialNote) return;
     const srcCover = document.getElementById('albumDetailCover');
     const srcTitle = document.getElementById('albumDetailTitle');
     const srcArtist = document.getElementById('albumDetailArtist');
+    openReadingSheet({
+      title: (srcTitle && srcTitle.textContent) || 'Notas del editor',
+      subtitle: (srcArtist && srcArtist.textContent) || '',
+      cover: (srcCover && srcCover.src) || '',
+      text: currentAlbumEditorialNote,
+      isArtist: false
+    });
+  }
 
-    if (coverEl && srcCover && srcCover.src) coverEl.src = srcCover.src;
-    if (titleEl && srcTitle) titleEl.textContent = srcTitle.textContent || 'Álbum';
-    if (artistEl && srcArtist) artistEl.textContent = srcArtist.textContent || '';
-    if (textEl) textEl.textContent = currentAlbumEditorialNote;
-
-    sheet.classList.add('open');
+  function openArtistBioSheet() {
+    const bioEl = document.getElementById('artistBioText');
+    const bioText = (bioEl && bioEl.textContent) ? bioEl.textContent.trim() : '';
+    if (!bioText) return;
+    const srcAvatar = document.getElementById('artistHeroAvatar');
+    const srcName = document.getElementById('artistHeroTitle');
+    const srcSub = document.getElementById('artistHeroListeners');
+    openReadingSheet({
+      title: (srcName && srcName.textContent) || 'Artista',
+      subtitle: (srcSub && srcSub.textContent) || 'Acerca del artista',
+      cover: (srcAvatar && srcAvatar.src) || '',
+      text: bioText,
+      isArtist: true
+    });
   }
 
   function renderAlbumEditorialUI(data, instant = false) {
@@ -1028,11 +1063,20 @@ const MotionArtwork = (() => {
     }
   }
 
+  function syncArtistBioClampUI(bio) {
+    const bioCard = document.getElementById('artistBioCard');
+    const moreBtn = document.getElementById('artistBioMoreBtn');
+    const isLong = Boolean(bio && bio.length > 220);
+    if (bioCard) bioCard.classList.toggle('is-clamped', isLong);
+    if (moreBtn) moreBtn.classList.toggle('hidden', !isLong);
+  }
+
   function renderArtistBioUI(data) {
     const bio = (data && data.bio) ? String(data.bio).trim() : '';
     if (!bio) return;
     const bioEl = document.getElementById('artistBioText');
     if (bioEl) bioEl.textContent = bio;
+    syncArtistBioClampUI(bio);
   }
 
   async function syncArtistHeroVideo(artistName, preloadedData = null) {
@@ -1222,12 +1266,17 @@ const MotionArtwork = (() => {
     logoEl.src = data.logoUrl;
   }
 
-  // Dedicated Album Editorial Notes Sheet ("Notas del editor") triggers
+  // Dedicated Universal Reading Sheet ("Notas del editor" & "Acerca del artista") triggers
   document.addEventListener('click', (e) => {
     if (!e.target || !e.target.closest) return;
     if (e.target.closest('#albumEditorialWrap')) {
       e.stopPropagation();
       openAlbumEditorialSheet();
+      return;
+    }
+    if (e.target.closest('#artistBioMoreBtn') || (e.target.closest('#artistBioCard.is-clamped') && !e.target.closest('.artist-genre-pill'))) {
+      e.stopPropagation();
+      openArtistBioSheet();
       return;
     }
     if (e.target.closest('#albumEditorialSheetClose')) {

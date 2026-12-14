@@ -2425,8 +2425,8 @@ body:not(.theme-dark) .devices-spinner {
   border: 1px solid rgba(255, 255, 255, 0.11);
   box-shadow: 0 32px 80px rgba(0, 0, 0, 0.56),
               inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(48px) saturate(160%);
-  -webkit-backdrop-filter: blur(48px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
 }
 
 body:not(.theme-dark) .editorial-flyout-card {

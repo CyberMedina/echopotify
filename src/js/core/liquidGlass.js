@@ -1715,6 +1715,137 @@ const LiquidGlass = (() => {
     });
   }
 
+  /* ==========================================================================
+     REUSABLE MOBILE SHEET SWIPE-DOWN DISMISS (.lg-sheet-backdrop / .lg-sheet-card)
+     - Zero global listeners at rest; pure GPU translate3d during downward drag.
+     ========================================================================== */
+  function attachSheetSwipeDown(backdropEl, cardEl, onClose) {
+    if (!backdropEl || !cardEl || cardEl._lgSheetSwipeAttached) return;
+    cardEl._lgSheetSwipeAttached = true;
+
+    let tracking = false;
+    let dragging = false;
+    let startY = 0;
+    let startX = 0;
+    let startTime = 0;
+    let curDy = 0;
+    let activePid = null;
+    let scrollEl = null;
+
+    function detach() {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onEnd);
+      window.removeEventListener('pointercancel', onEnd);
+    }
+
+    function resetCard(animate) {
+      if (animate) {
+        cardEl.style.transition = 'transform 0.26s cubic-bezier(0.22, 1, 0.36, 1)';
+        cardEl.style.transform = '';
+        setTimeout(() => { cardEl.style.transition = ''; }, 270);
+      } else {
+        cardEl.style.transition = '';
+        cardEl.style.transform = '';
+      }
+    }
+
+    function onMove(e) {
+      if (!tracking || e.pointerId !== activePid) return;
+      const dy = e.clientY - startY;
+      const dx = e.clientX - startX;
+
+      if (!dragging) {
+        if (dy < -10 || Math.abs(dx) > Math.abs(dy) * 1.25 && Math.abs(dx) > 10) {
+          tracking = false;
+          detach();
+          return;
+        }
+        if (dy > 10) {
+          if (scrollEl && scrollEl.scrollTop > 2) {
+            tracking = false;
+            detach();
+            return;
+          }
+          dragging = true;
+          cardEl.style.transition = 'none';
+        }
+      }
+
+      if (dragging) {
+        curDy = Math.max(0, dy);
+        cardEl.style.transform = `translate3d(0, ${curDy.toFixed(1)}px, 0)`;
+      }
+    }
+
+    function onEnd(e) {
+      if (!tracking || (activePid !== null && e.pointerId !== activePid)) return;
+      detach();
+      const wasDragging = dragging;
+      const finalDy = curDy;
+      const elapsed = Math.max(1, performance.now() - startTime);
+      tracking = false;
+      dragging = false;
+      activePid = null;
+      curDy = 0;
+
+      if (!wasDragging) return;
+      const velY = finalDy / elapsed;
+      if (finalDy > 76 || (finalDy > 34 && velY > 0.45)) {
+        cardEl.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
+        cardEl.style.transform = 'translate3d(0, 100%, 0)';
+        setTimeout(() => {
+          if (typeof onClose === 'function') onClose();
+          else backdropEl.classList.remove('open');
+          setTimeout(() => {
+            cardEl.style.transition = '';
+            cardEl.style.transform = '';
+          }, 220);
+        }, 140);
+      } else {
+        resetCard(true);
+      }
+    }
+
+    cardEl.addEventListener('pointerdown', (e) => {
+      if (!document.body.classList.contains('layout-mobile')) return;
+      if (!backdropEl.classList.contains('open')) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.target && e.target.closest && e.target.closest('input[type="range"], .lg-slider-control, button')) return;
+
+      scrollEl = cardEl.querySelector('.devices-content-body');
+      const inHeader = Boolean(e.target && e.target.closest && e.target.closest('.devices-flyout-header'));
+      if (!inHeader && scrollEl && scrollEl.scrollTop > 2) return;
+
+      tracking = true;
+      dragging = false;
+      activePid = e.pointerId;
+      startY = e.clientY;
+      startX = e.clientX;
+      startTime = performance.now();
+      curDy = 0;
+
+      window.addEventListener('pointermove', onMove, { passive: true });
+      window.addEventListener('pointerup', onEnd, { passive: true });
+      window.addEventListener('pointercancel', onEnd, { passive: true });
+    }, { passive: true });
+  }
+
+  function initBuiltInSheets() {
+    const devBackdrop = document.getElementById('devicesModal');
+    const devCard = document.getElementById('devicesFlyoutCard');
+    if (devBackdrop && devCard) {
+      attachSheetSwipeDown(devBackdrop, devCard, () => {
+        if (typeof window.closeDevicesModal === 'function') window.closeDevicesModal();
+        else devBackdrop.classList.remove('open');
+      });
+    }
+    const edBackdrop = document.getElementById('albumEditorialSheet');
+    const edCard = document.getElementById('albumEditorialCard');
+    if (edBackdrop && edCard) {
+      attachSheetSwipeDown(edBackdrop, edCard, () => edBackdrop.classList.remove('open'));
+    }
+  }
+
   function init() {
     let savedMode = 'auto';
     let savedStyle = 'balanced';
@@ -1752,6 +1883,7 @@ const LiquidGlass = (() => {
     DockDroplet.init();
     initBuiltInSlidingPills();
     initLiquidSwitches();
+    initBuiltInSheets();
   }
 
   function scheduleInit() {
@@ -1788,7 +1920,8 @@ const LiquidGlass = (() => {
     },
     syncDockDroplet: (screenName, opts) => DockDroplet.syncToScreen(screenName, opts),
     attachSlidingPill,
-    syncSlidingPills
+    syncSlidingPills,
+    attachSheetSwipeDown
   };
 })();
 
