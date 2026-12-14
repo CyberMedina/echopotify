@@ -1029,6 +1029,9 @@ async function pollSpotifyCurrentPlayback(opts = {}) {
           ...pb.device,
           name: spotifyAuth.activeDeviceName
         });
+        if (typeof pb.device.volume_percent === 'number' && typeof syncActiveDeviceVolumeUI === 'function') {
+          syncActiveDeviceVolumeUI(pb.device.volume_percent);
+        }
       }
     }
     const nowMs = Date.now();
@@ -3591,10 +3594,29 @@ function renderDevicesList(devices = []) {
       </div>
     `;
 
-    // 1B. Reusable iOS 26 Liquid Glass Volume Slider (when supported by active device)
-    const supportsVol = activeDev.supports_volume !== false && typeof activeDev.volume_percent === 'number';
-    if (supportsVol) {
-      const initVol = Math.max(0, Math.min(100, Math.round(activeDev.volume_percent)));
+    // 1B. Reusable iOS 26 Liquid Glass Volume Slider
+    // Standard behavior:
+    //  - Remote Spotify Connect devices (Echo/PC/TV/Speaker): direct remote hardware volume sync
+    //  - Local native AndroidBridge device: direct OS AudioManager volume sync (setDeviceVolume/getDeviceVolume)
+    //  - Local iOS Safari (no native bridge): hide slider per Apple HIG (hardware buttons own volume)
+    const isLocalActiveDev = Boolean(
+      (webPlayerDeviceId && activeDev.id === webPlayerDeviceId) ||
+      (spotifyAuth.engineDeviceId && activeDev.id === spotifyAuth.engineDeviceId)
+    );
+    const hasNativeVolBridge = Boolean(window.AndroidBridge && typeof window.AndroidBridge.setDeviceVolume === 'function');
+    const isIosWebOnly = /iPad|iPhone|iPod/i.test(navigator.userAgent || '') && !hasNativeVolBridge;
+    const canControlVol = activeDev.supports_volume !== false && !(isLocalActiveDev && isIosWebOnly);
+
+    let initVol = typeof activeDev.volume_percent === 'number' ? activeDev.volume_percent : 50;
+    if (isLocalActiveDev && window.AndroidBridge && typeof window.AndroidBridge.getDeviceVolume === 'function') {
+      try {
+        const hwVol = Number(window.AndroidBridge.getDeviceVolume());
+        if (Number.isFinite(hwVol) && hwVol >= 0 && hwVol <= 100) initVol = hwVol;
+      } catch (_) {}
+    }
+
+    if (canControlVol) {
+      initVol = Math.max(0, Math.min(100, Math.round(initVol)));
       const ratio = (initVol / 100).toFixed(4);
       html += `
         <div class="devices-volume-card" id="devicesVolumeCard" data-device-id="${activeDev.id}">
@@ -3668,6 +3690,13 @@ function renderDevicesList(devices = []) {
       clearTimeout(sendTimer);
       sendTimer = null;
       const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+      const isLocalTarget = Boolean(
+        (webPlayerDeviceId && activeDev.id === webPlayerDeviceId) ||
+        (spotifyAuth.engineDeviceId && activeDev.id === spotifyAuth.engineDeviceId)
+      );
+      if (isLocalTarget && window.AndroidBridge && typeof window.AndroidBridge.setDeviceVolume === 'function') {
+        try { window.AndroidBridge.setDeviceVolume(clamped); } catch (_) {}
+      }
       if (typeof webPlayer !== 'undefined' && webPlayer && webPlayerDeviceId && activeDev.id === webPlayerDeviceId && typeof webPlayer.setVolume === 'function') {
         try { webPlayer.setVolume(clamped / 100); } catch (_) {}
       }
@@ -3675,6 +3704,13 @@ function renderDevicesList(devices = []) {
         const q = activeDev.id ? `&device_id=${encodeURIComponent(activeDev.id)}` : '';
         spotifyFetch(`/me/player/volume?volume_percent=${clamped}${q}`, { method: 'PUT' });
       }
+    };
+
+    volControl._syncVolumeFromExternal = (pct) => {
+      if (volControl.classList.contains('is-dragging')) return;
+      const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+      volSlider.value = String(clamped);
+      syncThumb(clamped, false);
     };
 
     requestAnimationFrame(() => syncThumb(volSlider.value, true));
@@ -3740,6 +3776,18 @@ function renderDevicesList(devices = []) {
 
 window.updateActiveDeviceBadgeUI = updateActiveDeviceBadgeUI;
 window.closeDevicesModal = closeDevicesModal;
+
+function syncActiveDeviceVolumeUI(pct) {
+  const n = Number(pct);
+  if (!Number.isFinite(n)) return;
+  const volControl = document.getElementById('devicesVolSliderControl');
+  if (volControl && typeof volControl._syncVolumeFromExternal === 'function') {
+    volControl._syncVolumeFromExternal(n);
+  }
+}
+window.syncActiveDeviceVolumeUI = syncActiveDeviceVolumeUI;
+// Standard native bridge callback when Android hardware +/- volume keys change system volume
+window.onNativeVolumeChanged = syncActiveDeviceVolumeUI;
 if (spotifyAuth.activeDeviceName) {
   updateActiveDeviceBadgeUI({
     id: spotifyAuth.activeDeviceId,

@@ -2762,6 +2762,15 @@ body.hw-tier-low .settings-sticky-bar.is-scrolled {
 
 body.layout-mobile .lg-sheet-card {
   border-radius: 28px 28px 0 0 !important;
+  overscroll-behavior: contain;
+}
+
+body.layout-mobile .lg-sheet-card .devices-flyout-header {
+  touch-action: none;
+}
+
+body.layout-mobile .lg-sheet-card .devices-content-body {
+  overscroll-behavior-y: contain;
 }
 
 body.hw-tier-low .lg-sheet-card {

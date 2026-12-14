@@ -1717,6 +1717,8 @@ const LiquidGlass = (() => {
 
   /* ==========================================================================
      REUSABLE MOBILE SHEET SWIPE-DOWN DISMISS (.lg-sheet-backdrop / .lg-sheet-card)
+     - Uses native touchstart/touchmove (passive:false + preventDefault) + mouse
+       so Android/iOS browsers never hijack the downward drag with pull-to-refresh.
      - Zero global listeners at rest; pure GPU translate3d during downward drag.
      ========================================================================== */
   function attachSheetSwipeDown(backdropEl, cardEl, onClose) {
@@ -1725,17 +1727,23 @@ const LiquidGlass = (() => {
 
     let tracking = false;
     let dragging = false;
+    let mode = null; // 'touch' | 'mouse'
     let startY = 0;
     let startX = 0;
     let startTime = 0;
     let curDy = 0;
-    let activePid = null;
     let scrollEl = null;
 
     function detach() {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onEnd);
-      window.removeEventListener('pointercancel', onEnd);
+      if (mode === 'touch') {
+        window.removeEventListener('touchmove', onTouchMove, { passive: false });
+        window.removeEventListener('touchend', onTouchEnd);
+        window.removeEventListener('touchcancel', onTouchCancel);
+      } else if (mode === 'mouse') {
+        window.removeEventListener('mousemove', onMouseMove);
+        window.removeEventListener('mouseup', onMouseUp);
+      }
+      mode = null;
     }
 
     function resetCard(animate) {
@@ -1749,18 +1757,59 @@ const LiquidGlass = (() => {
       }
     }
 
-    function onMove(e) {
-      if (!tracking || e.pointerId !== activePid) return;
-      const dy = e.clientY - startY;
-      const dx = e.clientX - startX;
+    function dismissSheet() {
+      cardEl.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
+      cardEl.style.transform = 'translate3d(0, 100%, 0)';
+      setTimeout(() => {
+        if (typeof onClose === 'function') onClose();
+        else backdropEl.classList.remove('open');
+        requestAnimationFrame(() => {
+          cardEl.style.transition = '';
+          cardEl.style.transform = '';
+        });
+      }, 150);
+    }
+
+    function handleStart(inputMode, clientX, clientY, target) {
+      if (!document.body.classList.contains('layout-mobile') && !document.body.classList.contains('phone-landscape')) return;
+      if (!backdropEl.classList.contains('open')) return;
+      if (target && target.closest && target.closest('input[type="range"], .lg-slider-control, button')) return;
+
+      scrollEl = cardEl.querySelector('.devices-content-body');
+      const inHeader = Boolean(target && target.closest && target.closest('.devices-flyout-header'));
+      if (!inHeader && scrollEl && scrollEl.scrollTop > 2) return;
+
+      detach();
+      tracking = true;
+      dragging = false;
+      mode = inputMode;
+      startY = clientY;
+      startX = clientX;
+      startTime = performance.now();
+      curDy = 0;
+
+      if (inputMode === 'touch') {
+        window.addEventListener('touchmove', onTouchMove, { passive: false });
+        window.addEventListener('touchend', onTouchEnd, { passive: true });
+        window.addEventListener('touchcancel', onTouchCancel, { passive: true });
+      } else {
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('mouseup', onMouseUp);
+      }
+    }
+
+    function handleMove(clientX, clientY, ev) {
+      if (!tracking) return;
+      const dy = clientY - startY;
+      const dx = clientX - startX;
 
       if (!dragging) {
-        if (dy < -10 || Math.abs(dx) > Math.abs(dy) * 1.25 && Math.abs(dx) > 10) {
+        if (dy < -8 || (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15)) {
           tracking = false;
           detach();
           return;
         }
-        if (dy > 10) {
+        if (dy > 8) {
           if (scrollEl && scrollEl.scrollTop > 2) {
             tracking = false;
             detach();
@@ -1772,62 +1821,52 @@ const LiquidGlass = (() => {
       }
 
       if (dragging) {
+        if (ev && ev.cancelable) ev.preventDefault();
         curDy = Math.max(0, dy);
         cardEl.style.transform = `translate3d(0, ${curDy.toFixed(1)}px, 0)`;
       }
     }
 
-    function onEnd(e) {
-      if (!tracking || (activePid !== null && e.pointerId !== activePid)) return;
+    function handleEnd(isCancel) {
+      if (!tracking) return;
       detach();
       const wasDragging = dragging;
       const finalDy = curDy;
       const elapsed = Math.max(1, performance.now() - startTime);
       tracking = false;
       dragging = false;
-      activePid = null;
       curDy = 0;
 
       if (!wasDragging) return;
       const velY = finalDy / elapsed;
-      if (finalDy > 76 || (finalDy > 34 && velY > 0.45)) {
-        cardEl.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
-        cardEl.style.transform = 'translate3d(0, 100%, 0)';
-        setTimeout(() => {
-          if (typeof onClose === 'function') onClose();
-          else backdropEl.classList.remove('open');
-          setTimeout(() => {
-            cardEl.style.transition = '';
-            cardEl.style.transform = '';
-          }, 220);
-        }, 140);
+      if (finalDy > 62 || (!isCancel && finalDy > 28 && velY > 0.35)) {
+        dismissSheet();
       } else {
         resetCard(true);
       }
     }
 
-    cardEl.addEventListener('pointerdown', (e) => {
-      if (!document.body.classList.contains('layout-mobile')) return;
-      if (!backdropEl.classList.contains('open')) return;
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      if (e.target && e.target.closest && e.target.closest('input[type="range"], .lg-slider-control, button')) return;
+    function onTouchMove(e) {
+      if (!e.touches || e.touches.length !== 1) {
+        handleEnd(true);
+        return;
+      }
+      handleMove(e.touches[0].clientX, e.touches[0].clientY, e);
+    }
+    function onTouchEnd() { handleEnd(false); }
+    function onTouchCancel() { handleEnd(true); }
+    function onMouseMove(e) { handleMove(e.clientX, e.clientY, e); }
+    function onMouseUp() { handleEnd(false); }
 
-      scrollEl = cardEl.querySelector('.devices-content-body');
-      const inHeader = Boolean(e.target && e.target.closest && e.target.closest('.devices-flyout-header'));
-      if (!inHeader && scrollEl && scrollEl.scrollTop > 2) return;
-
-      tracking = true;
-      dragging = false;
-      activePid = e.pointerId;
-      startY = e.clientY;
-      startX = e.clientX;
-      startTime = performance.now();
-      curDy = 0;
-
-      window.addEventListener('pointermove', onMove, { passive: true });
-      window.addEventListener('pointerup', onEnd, { passive: true });
-      window.addEventListener('pointercancel', onEnd, { passive: true });
+    cardEl.addEventListener('touchstart', (e) => {
+      if (!e.touches || e.touches.length !== 1) return;
+      handleStart('touch', e.touches[0].clientX, e.touches[0].clientY, e.target);
     }, { passive: true });
+
+    cardEl.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      handleStart('mouse', e.clientX, e.clientY, e.target);
+    });
   }
 
   function initBuiltInSheets() {
