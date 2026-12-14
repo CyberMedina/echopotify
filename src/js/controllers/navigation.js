@@ -872,8 +872,8 @@ function closeNowPlaying(opts = {}) {
     const triggered = !cancelled && (Math.abs(finalDx) > 54 || (Math.abs(finalDx) > 30 && velocityX > 0.35));
 
     if (triggered) {
-      if (typeof Haptics !== 'undefined' && typeof Haptics.tap === 'function') {
-        Haptics.tap();
+      if (typeof Haptics !== 'undefined' && typeof Haptics.snap === 'function') {
+        Haptics.snap();
       }
       if (finalDx < 0 && typeof skipNextTrack === 'function') {
         skipNextTrack();
@@ -958,9 +958,6 @@ function closeNowPlaying(opts = {}) {
 
     const scrollBackToTop = () => {
       if (!view.classList.contains('is-scrolled')) return;
-      if (typeof Haptics !== 'undefined' && typeof Haptics.tick === 'function') {
-        Haptics.tick();
-      }
       view.scrollTo({ top: 0, behavior: 'smooth' });
     };
 

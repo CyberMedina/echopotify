@@ -1131,8 +1131,8 @@ const LiquidGlass = (() => {
           hoveredNav = pm.nav;
           clearHoveredTabClasses();
           pm.el.classList.add('is-droplet-hover');
-          if (window.Haptics && typeof window.Haptics.tick === 'function') {
-            window.Haptics.tick();
+          if (window.Haptics && typeof window.Haptics.snap === 'function') {
+            window.Haptics.snap();
           }
           ensureLoopRunning();
         }, 130);
@@ -1193,8 +1193,8 @@ const LiquidGlass = (() => {
           hoveredNav = closest.nav;
           clearHoveredTabClasses();
           closest.el.classList.add('is-droplet-hover');
-          if (window.Haptics && typeof window.Haptics.tick === 'function') {
-            window.Haptics.tick();
+          if (window.Haptics && typeof window.Haptics.sliderTick === 'function') {
+            window.Haptics.sliderTick();
           }
         }
       }
@@ -1529,7 +1529,7 @@ const LiquidGlass = (() => {
       if (idx !== hoveredIdx && metrics[idx]) {
         hoveredIdx = idx;
         targetW = metrics[idx].w;
-        if (window.Haptics && typeof window.Haptics.tick === 'function') window.Haptics.tick();
+        if (window.Haptics && typeof window.Haptics.sliderTick === 'function') window.Haptics.sliderTick();
       }
       ensureLoop();
     }
@@ -1660,7 +1660,7 @@ const LiquidGlass = (() => {
         dragSideOn = nextOn;
         activeSw.classList.toggle('is-dragging-on', nextOn);
         activeSw.classList.toggle('is-dragging-off', !nextOn);
-        if (window.Haptics && typeof window.Haptics.tick === 'function') window.Haptics.tick();
+        if (window.Haptics && typeof window.Haptics.toggle === 'function') window.Haptics.toggle(nextOn);
       }
     }
 
