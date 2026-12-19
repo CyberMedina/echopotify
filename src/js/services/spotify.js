@@ -84,6 +84,8 @@ async function spotifyFetch(endpoint, options = {}, retried = false) {
       return null;
     }
   }
+  const reqStartMs = performance.now();
+  const reqMethod = (options && options.method) ? String(options.method).toUpperCase() : 'GET';
   try {
     const res = await fetch(`https://api.spotify.com/v1${endpoint}`, {
       ...options,
@@ -93,13 +95,21 @@ async function spotifyFetch(endpoint, options = {}, retried = false) {
         ...(options.headers || {})
       }
     });
+    const elapsedMs = Math.round(performance.now() - reqStartMs);
 
     if (res.status === 401 && !retried) {
+      if (typeof logAppEvent === 'function') {
+        logAppEvent('NET_ERR', `401 en ${reqMethod} ${endpoint} -> refrescando token`, { ms: elapsedMs });
+      }
       const refreshed = await refreshSpotifyAccessToken();
       if (refreshed) {
         return spotifyFetch(endpoint, options, true);
       }
       return null;
+    }
+
+    if (elapsedMs >= 700 && typeof logAppEvent === 'function') {
+      logAppEvent('API_SLOW', `${reqMethod} ${endpoint.split('?')[0]} lento`, { status: res.status, ms: elapsedMs });
     }
 
     if (res.status === 204 || res.status === 202) {
@@ -115,6 +125,10 @@ async function spotifyFetch(endpoint, options = {}, retried = false) {
       }
     }
     if (!res.ok) {
+      if (typeof logAppEvent === 'function' && endpoint.startsWith('/me/player')) {
+        const errTxt = (data && data.error && (data.error.message || data.error.reason)) || res.statusText || `HTTP ${res.status}`;
+        logAppEvent('NET_ERR', `${reqMethod} ${endpoint.split('?')[0]} -> ${res.status}: ${errTxt}`, { ms: elapsedMs });
+      }
       if (data && typeof data === 'object' && data.error) {
         data._status = res.status;
         return data;
@@ -130,6 +144,12 @@ async function spotifyFetch(endpoint, options = {}, retried = false) {
     if (!text || data === null) return { _ok: true, _status: res.status };
     return data;
   } catch (err) {
+    if (typeof logAppEvent === 'function') {
+      logAppEvent('NET_ERR', `${reqMethod} ${endpoint.split('?')[0]} exception: ${(err && err.message) || err}`, {
+        ms: Math.round(performance.now() - reqStartMs),
+        online: typeof navigator !== 'undefined' ? navigator.onLine : true
+      });
+    }
     return null;
   }
 }
@@ -293,7 +313,7 @@ async function reconnectWebPlayer(reason = 'recover', timeoutMs = 5500) {
         if (typeof webPlayer.disconnect === 'function') {
           await Promise.resolve(webPlayer.disconnect()).catch(() => {});
         }
-        await sleepMs(300);
+        await sleepMs(180);
         if (typeof webPlayer.connect === 'function') {
           const connected = await Promise.resolve(webPlayer.connect()).catch(() => false);
           if (!connected && !webPlayerDeviceId) {
@@ -349,11 +369,26 @@ function isLocalWebPlayerActive() {
 }
 
 let lastSdkStateEventAt = 0;
+let lastSdkLoggedSig = '';
 
 function handleWebPlayerStateChanged(sdkState) {
   if (!sdkState || !sdkState.track_window || !sdkState.track_window.current_track) return;
   lastSdkStateEventAt = Date.now();
   const cur = sdkState.track_window.current_track;
+  const sig = `${cur.id || cur.uri || ''}|p=${sdkState.paused ? 1 : 0}|l=${sdkState.loading ? 1 : 0}|d=${sdkState.disallows ? Object.keys(sdkState.disallows).filter(k => sdkState.disallows[k]).join(',') : ''}`;
+  if (sig !== lastSdkLoggedSig) {
+    lastSdkLoggedSig = sig;
+    if (typeof logAppEvent === 'function') {
+      logAppEvent('SDK', `state_changed: ${cur.name || cur.id}`, {
+        id: (cur.id || '').slice(0, 10),
+        paused: Boolean(sdkState.paused),
+        loading: Boolean(sdkState.loading),
+        posMs: Math.round(sdkState.position || 0),
+        durMs: Math.round(sdkState.duration || 0),
+        hidden: typeof document !== 'undefined' ? document.hidden : false
+      });
+    }
+  }
   if (webPlayerDeviceId) {
     webPlayerTransferredOnce = true;
     const localPlayerName = getLocalWebPlayerName();
@@ -514,7 +549,9 @@ function initWebPlayer() {
     webPlayer = new window.Spotify.Player({
       name: getLocalWebPlayerName(),
       getOAuthToken: async cb => {
-        const tokenIsFresh = Boolean(spotifyAuth.accessToken && lastTokenRefreshAt && (Date.now() - lastTokenRefreshAt < 25 * 60 * 1000));
+        const tokenIsFresh = (typeof isAccessTokenFresh === 'function')
+          ? isAccessTokenFresh(5 * 60 * 1000)
+          : Boolean(spotifyAuth.accessToken && lastTokenRefreshAt && (Date.now() - lastTokenRefreshAt < 25 * 60 * 1000));
         if (spotifyAuth.refreshToken && !tokenIsFresh) {
           await refreshSpotifyAccessToken();
         }
@@ -526,6 +563,12 @@ function initWebPlayer() {
 
     webPlayer.addListener('ready', ({ device_id }) => {
       console.log('[Spotify Web SDK] Conectado exitosamente con Device ID:', device_id);
+      if (typeof logAppEvent === 'function') {
+        logAppEvent('SDK', 'Web Player ready', {
+          dev: device_id ? device_id.slice(0, 8) : 'none',
+          connectMs: webPlayerConnectStartedAt ? (Date.now() - webPlayerConnectStartedAt) : 0
+        });
+      }
       webPlayerDeviceId = device_id;
       webPlayerReadyAt = Date.now();
       webPlayerConnecting = false;
@@ -619,7 +662,7 @@ function initWebPlayer() {
       if (isVisible && isOnline && spotifyAuth.refreshToken && (Date.now() - lastSdkAuthRecoveryAt > 15000)) {
         lastSdkAuthRecoveryAt = Date.now();
         refreshSpotifyAccessToken().then(ok => {
-          if (ok && !webPlayerDeviceId && (typeof document === 'undefined' || !document.hidden)) {
+          if (ok && (typeof document === 'undefined' || !document.hidden)) {
             reconnectWebPlayer('auth_error', 6000);
           }
         }).catch(() => {});
@@ -641,20 +684,54 @@ function initWebPlayer() {
       }
     });
 
+    let lastPlaybackErrRecoveryAt = 0;
     webPlayer.addListener('playback_error', ({ message }) => {
       console.error('[Spotify Web SDK] Error de reproducción:', message);
       if (typeof logAppEvent === 'function') {
         logAppEvent('SDK_ERR', `playback_error: ${message || ''}`, {
-          track: state.playingTitle || '',
+          track: state.playingTrackTitle || '',
+          id: state.playingTrackId || '',
           artist: state.playingArtist || ''
         });
+      }
+      // Auto-recover from wedged Android Widevine/EME session so no track stays permanently "vetada"
+      const isVisible = (typeof document === 'undefined' || !document.hidden);
+      const isOnline = (typeof navigator === 'undefined' || navigator.onLine !== false);
+      const now = Date.now();
+      if (
+        isVisible &&
+        isOnline &&
+        state.isPlaying &&
+        state.playingTrackUri &&
+        !hasNativeAudioEngine() &&
+        (now - lastPlaybackErrRecoveryAt > 10000)
+      ) {
+        lastPlaybackErrRecoveryAt = now;
+        const recoverySeq = playbackActionSeq;
+        const retryUri = state.playingTrackUri;
+        const retryPosMs = Math.max(0, Math.round((state.currentTimeSec || 0) * 1000));
+        if (typeof logAppEvent === 'function') {
+          logAppEvent('RESUME', `Auto-recovery tras playback_error -> reconectando SDK`, {
+            track: state.playingTrackTitle || '',
+            posMs: retryPosMs
+          });
+        }
+        reconnectWebPlayer('playback_error', 5500).then(async (freshId) => {
+          if (!freshId || recoverySeq !== playbackActionSeq || !state.isPlaying) return;
+          activateWebPlayerAudio(true);
+          const body = (state.activeContextUri && (state.activeContextType === 'playlist' || state.activeContextType === 'album'))
+            ? { context_uri: state.activeContextUri, offset: { uri: retryUri }, position_ms: retryPosMs }
+            : { uris: [retryUri], position_ms: retryPosMs };
+          await executeSpotifyPlay(body, recoverySeq, { preserveShuffle: true });
+        }).catch(() => {});
       }
     });
     webPlayer.addListener('autoplay_failed', () => {
       console.warn('[Spotify Web SDK] Autoplay bloqueado por el navegador; se requiere interacción del usuario.');
       if (typeof logAppEvent === 'function') {
         logAppEvent('SDK_ERR', 'autoplay_failed (interacción requerida)', {
-          track: state.playingTitle || ''
+          track: state.playingTrackTitle || '',
+          id: state.playingTrackId || ''
         });
       }
       webPlayerAudioActivated = false;
@@ -705,6 +782,9 @@ function activateWebPlayerAudio(force = false) {
       }).catch(err => {
         webPlayerAudioActivated = false;
         console.warn('[Spotify Web SDK] activateElement rechazado:', err);
+        if (typeof logAppEvent === 'function') {
+          logAppEvent('SDK_ERR', `activateElement rechazado: ${(err && err.message) || err}`);
+        }
       });
     } else {
       webPlayerAudioActivated = true;
@@ -712,6 +792,9 @@ function activateWebPlayerAudio(force = false) {
     return true;
   } catch (e) {
     webPlayerAudioActivated = false;
+    if (typeof logAppEvent === 'function') {
+      logAppEvent('SDK_ERR', `activateElement exception: ${(e && e.message) || e}`);
+    }
     return false;
   }
 }
@@ -731,6 +814,7 @@ function triggerNativeHaptic(pattern = 8) {
 
 async function handleAppForegroundResume(triggerSource = 'visibility') {
   if (typeof document !== 'undefined' && document.hidden) return;
+  const resumeStartMs = performance.now();
   const awayMs = lastAppHiddenAt > 0 ? Math.max(0, Date.now() - lastAppHiddenAt) : 0;
   lastAppHiddenAt = 0;
 
@@ -738,8 +822,14 @@ async function handleAppForegroundResume(triggerSource = 'visibility') {
   webPlayerAudioActivated = false;
   webPlayerResumeStale = true;
 
-  if (typeof uiLog === 'function' && awayMs >= 1000) {
-    uiLog('RESUME', `Regreso a primer plano (${triggerSource}, ausente ${Math.round(awayMs / 1000)}s)`);
+  if (typeof logAppEvent === 'function') {
+    logAppEvent('LIFE', `Foreground resume (${triggerSource})`, {
+      awaySec: Number((awayMs / 1000).toFixed(1)),
+      isPlaying: Boolean(state.isPlaying),
+      track: state.playingTrackTitle || '',
+      webDev: webPlayerDeviceId ? webPlayerDeviceId.slice(0, 8) : 'none',
+      activeDev: spotifyAuth.activeDeviceId ? spotifyAuth.activeDeviceId.slice(0, 8) : 'none'
+    });
   }
 
   // 1. Android freezes setInterval while suspended: proactively refresh token if >35 min elapsed
@@ -748,20 +838,25 @@ async function handleAppForegroundResume(triggerSource = 'visibility') {
     spotifyAuth.clientId &&
     (lastTokenRefreshAt === 0 || (Date.now() - lastTokenRefreshAt) > 35 * 60 * 1000)
   ) {
-    await refreshSpotifyAccessToken().catch(() => false);
+    const tokOk = await refreshSpotifyAccessToken().catch(() => false);
+    if (typeof logAppEvent === 'function') {
+      logAppEvent('RESUME', `Token refresh en resume: ${tokOk ? 'OK' : 'FAIL'}`, { ms: Math.round(performance.now() - resumeStartMs) });
+    }
     if (typeof document !== 'undefined' && document.hidden) return;
   }
 
   // 2. Verify local Spotify Web Playback SDK health & reconnect (reusing the same Player instance) if Android killed its socket
   if (spotifyAuth.accessToken && window.Spotify && !hasNativeAudioEngine()) {
     if (!webPlayer) {
+      if (typeof logAppEvent === 'function') logAppEvent('RESUME', 'webPlayer ausente -> initWebPlayer()');
       initWebPlayer();
     } else if (!webPlayerDeviceId) {
+      if (typeof logAppEvent === 'function') logAppEvent('RESUME', 'webPlayerDeviceId vacío -> reconnectWebPlayer');
       await reconnectWebPlayer('resume_no_device', 6000);
       if (typeof document !== 'undefined' && document.hidden) return;
     } else if (awayMs >= 12000 && !state.isPlaying) {
       // Comprobar si Spotify Connect dio de baja el Web Player mientras la app estuvo en segundo plano
-      await sleepMs(350);
+      await sleepMs(150);
       if (typeof document !== 'undefined' && document.hidden) return;
       if (!state.isPlaying && webPlayerDeviceId) {
         try {
@@ -769,6 +864,9 @@ async function handleAppForegroundResume(triggerSource = 'visibility') {
           if (typeof document !== 'undefined' && document.hidden) return;
           if (Array.isArray(devs) && webPlayerDeviceId && !state.isPlaying) {
             const stillRegistered = devs.some(d => d && d.id === webPlayerDeviceId);
+            if (typeof logAppEvent === 'function') {
+              logAppEvent('RESUME', `Check zombie devices: registered=${stillRegistered}`, { count: devs.length, ms: Math.round(performance.now() - resumeStartMs) });
+            }
             if (!stillRegistered) {
               await reconnectWebPlayer('pwa_resume_zombie', 6000);
               if (typeof document !== 'undefined' && document.hidden) return;
@@ -778,13 +876,18 @@ async function handleAppForegroundResume(triggerSource = 'visibility') {
       }
     } else if (awayMs >= 5000 && typeof webPlayer.getCurrentState === 'function') {
       try {
+        const t0 = performance.now();
         const sdkAlive = await Promise.race([
           webPlayer.getCurrentState(),
           new Promise((r) => setTimeout(() => r('__timeout__'), 1600))
         ]);
         if (typeof document !== 'undefined' && document.hidden) return;
+        if (typeof logAppEvent === 'function') {
+          logAppEvent('RESUME', `getCurrentState en resume: ${sdkAlive === '__timeout__' ? 'TIMEOUT' : (sdkAlive ? `paused=${sdkAlive.paused} pos=${Math.round(sdkAlive.position || 0)}` : 'null')}`, {
+            ms: Math.round(performance.now() - t0)
+          });
+        }
         if (sdkAlive === '__timeout__') {
-          if (typeof uiLog === 'function') uiLog('RESUME', 'SDK sin respuesta tras sleep -> reconectando');
           await reconnectWebPlayer('resume_sdk_timeout', 6000);
           if (typeof document !== 'undefined' && document.hidden) return;
         }
@@ -810,6 +913,14 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       lastAppHiddenAt = Date.now();
+      if (typeof logAppEvent === 'function') {
+        logAppEvent('LIFE', 'App en segundo plano (hidden)', {
+          isPlaying: Boolean(state.isPlaying),
+          track: state.playingTrackTitle || '',
+          posSec: Math.round(state.currentTimeSec || 0),
+          webDev: webPlayerDeviceId ? webPlayerDeviceId.slice(0, 8) : 'none'
+        });
+      }
     } else {
       handleAppForegroundResume('visibility');
     }
@@ -817,6 +928,12 @@ if (typeof document !== 'undefined') {
 
   window.addEventListener('pagehide', () => {
     lastAppHiddenAt = Date.now();
+    if (typeof logAppEvent === 'function') {
+      logAppEvent('LIFE', 'App pagehide', {
+        isPlaying: Boolean(state.isPlaying),
+        track: state.playingTrackTitle || ''
+      });
+    }
   });
 
   window.addEventListener('pageshow', (e) => {
@@ -1183,7 +1300,7 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
     if (typeof logAppEvent === 'function') {
       logAppEvent('PLAY_ERR', 'Sin dispositivo disponible al iniciar reproducción', {
         target: playPayloadSummary,
-        track: state.playingTitle || '',
+        track: state.playingTrackTitle || '',
         webSdkReady: Boolean(webPlayerDeviceId),
         online: typeof navigator !== 'undefined' ? navigator.onLine : true
       });
@@ -1192,9 +1309,13 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
       setDeviceConnectingUI('unavailable');
     }
   } else if (typeof logAppEvent === 'function') {
-    logAppEvent('PLAY', `Solicitando play: ${state.playingTitle || playPayloadSummary}`, {
+    logAppEvent('PLAY', `Solicitando play: ${state.playingTrackTitle || playPayloadSummary}`, {
+      seq: cmdSeq,
       target: playPayloadSummary,
-      dev: targetDeviceId ? (targetDeviceId === webPlayerDeviceId ? 'WebSDK' : targetDeviceId.slice(0, 8)) : 'none'
+      dev: targetDeviceId ? (targetDeviceId === webPlayerDeviceId ? `WebSDK(${targetDeviceId.slice(0, 6)})` : targetDeviceId.slice(0, 8)) : 'none',
+      xfered: Boolean(webPlayerTransferredOnce),
+      stale: Boolean(webPlayerResumeStale),
+      audioAct: Boolean(webPlayerAudioActivated)
     });
   }
 
@@ -1212,7 +1333,7 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
       if (cmdSeq !== playbackActionSeq) return null;
     }
     if (preTransferred) {
-      await sleepMs(220);
+      await sleepMs(100);
       if (cmdSeq !== playbackActionSeq) return null;
     }
   }
@@ -1259,7 +1380,7 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
     if (typeof logAppEvent === 'function' && !isBulkUri403) {
       logAppEvent('PLAY_ERR', `PUT /me/player/play falló (${errStatus}): ${errMsg}`, {
         target: playPayloadSummary,
-        track: state.playingTitle || '',
+        track: state.playingTrackTitle || '',
         dev: targetDeviceId ? targetDeviceId.slice(0, 8) : 'none',
         ms: Date.now() - playSentAt
       });
@@ -1352,7 +1473,7 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
     if (!isBulkUri403 && typeof logAppEvent === 'function') {
       logAppEvent('PLAY_ERR', `Reproducción fallida tras reintento (${errStatus}): ${errMsg}`, {
         target: playPayloadSummary,
-        track: state.playingTitle || '',
+        track: state.playingTrackTitle || '',
         dev: targetDeviceId ? targetDeviceId.slice(0, 8) : 'none'
       });
     }
@@ -1377,13 +1498,29 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
         if (cmdSeq !== playbackActionSeq || !state.isPlaying) return;
 
         if (sdkState && sdkState.track_window && sdkState.track_window.current_track) {
+          const curT = sdkState.track_window.current_track;
           if (sdkState.paused) {
+            if (typeof logAppEvent === 'function') {
+              logAppEvent('PLAY_SLOW', `Watchdog 2.2s: SDK pausado en ${curT.name || curT.id} -> llamando resume()`, {
+                posMs: Math.round(sdkState.position || 0),
+                loading: Boolean(sdkState.loading),
+                track: state.playingTrackTitle || ''
+              });
+            }
             activateWebPlayerAudio();
             if (typeof webPlayer.resume === 'function') {
               await webPlayer.resume().catch(() => {});
             }
-          } else if (typeof setPlaybackBuffering === 'function') {
-            setPlaybackBuffering(false);
+          } else {
+            if (typeof logAppEvent === 'function' && (sdkState.position || 0) < 150) {
+              logAppEvent('PLAY_SLOW', `Watchdog 2.2s: SDK dice playing pero pos=${Math.round(sdkState.position || 0)}ms`, {
+                sdkTrack: curT.name || curT.id,
+                loading: Boolean(sdkState.loading)
+              });
+            }
+            if (typeof setPlaybackBuffering === 'function') {
+              setPlaybackBuffering(false);
+            }
           }
           return;
         }
@@ -1397,7 +1534,7 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
         if (typeof logAppEvent === 'function') {
           logAppEvent('PLAY_SLOW', 'Watchdog 2.2s: Web SDK sin estado, reintentando transferencia', {
             target: playPayloadSummary,
-            track: state.playingTitle || ''
+            track: state.playingTrackTitle || ''
           });
         }
         const retransferred = await transferPlaybackToDevice(targetDeviceId, false, { silent: true });

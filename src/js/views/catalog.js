@@ -42,27 +42,32 @@ async function loadAllRealSpotifyData(opts = {}) {
     return;
   }
 
-  // Fetch all endpoints in parallel (including short/long term horizons for dynamic Home!)
+  // Wave 1: Core user & library endpoints (keeps HTTP/2 connection unblocked for playback & SDK)
   const [
     me,
     likedRes,
     plsRes,
     albRes,
-    artMedRes,
-    topTracksMedRes,
-    recentRes,
-    artShortRes,
-    topTracksShortRes,
-    artLongRes,
-    topTracksLongRes
+    recentRes
   ] = await Promise.all([
     spotifyFetch('/me'),
     spotifyFetch('/me/tracks?limit=50'),
     spotifyFetch('/me/playlists?limit=50'),
     spotifyFetch('/me/albums?limit=32'),
-    spotifyFetch('/me/top/artists?time_range=medium_term&limit=18'),
-    spotifyFetch('/me/top/tracks?time_range=medium_term&limit=25'),
-    spotifyFetch('/me/player/recently-played?limit=40'),
+    spotifyFetch('/me/player/recently-played?limit=40')
+  ]);
+
+  // Wave 2: Taste/horizon endpoints (staggered so boot never fires 14 simultaneous requests)
+  const [
+    artMedRes,
+    topTracksMedRes,
+    artShortRes,
+    topTracksShortRes,
+    artLongRes,
+    topTracksLongRes
+  ] = await Promise.all([
+    spotifyFetch('/me/top/artists?time_range=medium_term&limit=18').catch(() => null),
+    spotifyFetch('/me/top/tracks?time_range=medium_term&limit=25').catch(() => null),
     spotifyFetch('/me/top/artists?time_range=short_term&limit=16').catch(() => null),
     spotifyFetch('/me/top/tracks?time_range=short_term&limit=25').catch(() => null),
     spotifyFetch('/me/top/artists?time_range=long_term&limit=16').catch(() => null),

@@ -148,10 +148,21 @@ function checkHashToken() {
     setTimeout(initWebPlayer, 1800);
   }
 
-  await Promise.allSettled([
-    initialPlaybackPromise,
-    loadAllRealSpotifyData()
-  ]);
+  // Prioritize Web Playback SDK handshake & /me/player over background catalog refresh when Home cache is already rendered
+  const hasWarmHomeCache = Boolean(cachedHome && cachedHome.model);
+  if (hasWarmHomeCache) {
+    await initialPlaybackPromise.catch(() => null);
+    setTimeout(() => {
+      if (typeof document === 'undefined' || !document.hidden) {
+        loadAllRealSpotifyData();
+      }
+    }, 900);
+  } else {
+    await Promise.allSettled([
+      initialPlaybackPromise,
+      loadAllRealSpotifyData()
+    ]);
+  }
 })();
 
 // Adaptive Battery- & Network-Aware Playback Poller

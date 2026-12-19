@@ -132,12 +132,26 @@ window.NativeMediaSession = (function initNativeMediaSession() {
     handlersBound = true;
 
     safeSetActionHandler('play', () => {
+      if (typeof logAppEvent === 'function') {
+        logAppEvent('MEDIA', 'mediaSession action: play', {
+          hidden: typeof document !== 'undefined' ? document.hidden : false,
+          isPlaying: typeof state !== 'undefined' ? Boolean(state.isPlaying) : false,
+          track: typeof state !== 'undefined' ? (state.playingTrackTitle || '') : ''
+        });
+      }
       if (typeof state !== 'undefined' && !state.isPlaying && typeof togglePlayPause === 'function') {
         togglePlayPause();
       }
     });
 
     safeSetActionHandler('pause', () => {
+      if (typeof logAppEvent === 'function') {
+        logAppEvent('MEDIA', 'mediaSession action: pause', {
+          hidden: typeof document !== 'undefined' ? document.hidden : false,
+          isPlaying: typeof state !== 'undefined' ? Boolean(state.isPlaying) : false,
+          track: typeof state !== 'undefined' ? (state.playingTrackTitle || '') : ''
+        });
+      }
       if (typeof state !== 'undefined' && state.isPlaying && typeof togglePlayPause === 'function') {
         togglePlayPause();
       }
@@ -359,6 +373,14 @@ window.NativeMediaSession = (function initNativeMediaSession() {
   }
 
   window.handleNativeMediaAction = (action, seekSec) => {
+    if (typeof logAppEvent === 'function') {
+      logAppEvent('MEDIA', `nativeMediaAction: ${action}`, {
+        hidden: typeof document !== 'undefined' ? document.hidden : false,
+        isPlaying: typeof state !== 'undefined' ? Boolean(state.isPlaying) : false,
+        track: typeof state !== 'undefined' ? (state.playingTrackTitle || '') : '',
+        seekSec: typeof seekSec === 'number' ? Math.round(seekSec) : undefined
+      });
+    }
     if (action === 'play') {
       if (typeof state !== 'undefined' && !state.isPlaying && typeof togglePlayPause === 'function') togglePlayPause();
     } else if (action === 'pause') {

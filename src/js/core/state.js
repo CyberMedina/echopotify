@@ -734,10 +734,10 @@ function loadHomeCache() {
 // ON-SCREEN & PERSISTENT DIAGNOSTIC LOGGER (PLAYBACK FAILURES + DEV MODE)
 // --------------------------------------------------------------------------
 const DIAG_LOGS_STORAGE_KEY = 'sp_diag_logs_v1';
-const DIAG_LOGS_MAX_PERSISTED = 120;
-const DIAG_LOGS_MAX_MEMORY = 140;
+const DIAG_LOGS_MAX_PERSISTED = 220;
+const DIAG_LOGS_MAX_MEMORY = 320;
 const ALWAYS_PERSIST_TAGS = new Set([
-  'PLAY', 'PLAY_ERR', 'PLAY_SLOW', 'SDK_ERR', 'NET_ERR', 'MOTION_ERR', 'LYRICS_ERR', 'ERR'
+  'PLAY', 'PLAY_ERR', 'PLAY_SLOW', 'RESUME', 'SDK', 'SDK_ERR', 'LIFE', 'MEDIA', 'API_SLOW', 'NET_ERR', 'MOTION_ERR', 'LYRICS_ERR', 'ERR'
 ]);
 
 const bootTimeMs = performance.now();
@@ -835,6 +835,18 @@ function logAppEvent(tag, msg, meta = null, opts = {}) {
     uiLogEntries.splice(0, uiLogEntries.length - DIAG_LOGS_MAX_MEMORY);
   }
 
+  // Mirror diagnostic events to browser/WebView console (captured by adb logcat & Chrome DevTools)
+  try {
+    const line = `[EchoDiag][${entry.time}][${cleanTag}] ${fullMsg}`;
+    if (cleanTag.endsWith('_ERR') || cleanTag === 'ERR') {
+      console.error(line);
+    } else if (cleanTag === 'PLAY_SLOW' || cleanTag === 'API_SLOW') {
+      console.warn(line);
+    } else {
+      console.log(line);
+    }
+  } catch (_) { }
+
   if (mustPersist) {
     const isErr = cleanTag.endsWith('_ERR') || cleanTag === 'ERR';
     schedulePersistDiagLogs(isErr);
@@ -860,7 +872,9 @@ function renderDebugLogEntries() {
     let color = '#94a3b8';
     if (e.tag === 'TINT') color = '#38bdf8';
     else if (e.tag === 'NAV' || e.tag === 'PLAY') color = '#4ade80';
-    else if (e.tag === 'TOUCH' || e.tag === 'PLAY_SLOW') color = '#facc15';
+    else if (e.tag === 'RESUME' || e.tag === 'SDK') color = '#60a5fa';
+    else if (e.tag === 'LIFE' || e.tag === 'MEDIA') color = '#f472b6';
+    else if (e.tag === 'TOUCH' || e.tag === 'PLAY_SLOW' || e.tag === 'API_SLOW') color = '#facc15';
     else if (e.tag === 'ERR' || e.tag.endsWith('_ERR')) color = '#f87171';
     else if (e.tag === 'MOTION') color = '#22d3ee';
     else if (e.tag === 'FS') color = '#c084fc';

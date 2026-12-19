@@ -915,6 +915,12 @@ function reconcileIncomingPlaybackState(item, rawSec, incomingIsPlaying, source 
   if (intent && now < intent.expiresAt) {
     if (intent.type === 'play_pause') {
       if (incomingIsPlaying !== intent.targetIsPlaying) {
+        if (typeof logAppEvent === 'function') {
+          logAppEvent('PLAY_SLOW', `Intent play_pause sobreescribió ${source}: incoming=${incomingIsPlaying} -> target=${intent.targetIsPlaying}`, {
+            track: apiTitle,
+            posSec: Math.round(rawSec)
+          });
+        }
         // Ignorar estado antiguo que aún no refleja el Play/Pause del usuario
         incomingIsPlaying = intent.targetIsPlaying;
       }
@@ -928,11 +934,21 @@ function reconcileIncomingPlaybackState(item, rawSec, incomingIsPlaying, source 
 
       // 1. Si el reporte entrante todavía trae la canción anterior, descartarlo por completo
       if (switchingToDifferentTrack && (prevIdMatch || prevTitleMatch) && !targetIdMatch && !targetTitleMatch) {
+        if (typeof logAppEvent === 'function') {
+          logAppEvent('PLAY_SLOW', `Intent track_switch descartó ${source} (pista anterior: ${apiTitle})`, {
+            want: intent.targetTitle
+          });
+        }
         return;
       }
 
       // 2. Si el usuario eligió una canción específica y llega otra distinta mientras carga, descartarla
       if (intent.isSpecificTrack && !targetIdMatch && !targetTitleMatch && (now < intent.startedAt + 3400)) {
+        if (typeof logAppEvent === 'function') {
+          logAppEvent('PLAY_SLOW', `Intent track_switch descartó ${source} (pista distinta: ${apiTitle})`, {
+            want: intent.targetTitle
+          });
+        }
         return;
       }
 
@@ -3571,6 +3587,16 @@ function renderDevicesList(devices = []) {
   const otherDevs = devices.filter(d => d.id !== activeDev.id);
 
   let html = '';
+  const nativeVolSet =
+    (window.SpotiEchoNative && typeof window.SpotiEchoNative.setSystemVolume === 'function' && ((p) => window.SpotiEchoNative.setSystemVolume(p))) ||
+    (window.SpotiEchoNative && typeof window.SpotiEchoNative.setDeviceVolume === 'function' && ((p) => window.SpotiEchoNative.setDeviceVolume(p))) ||
+    (window.AndroidBridge && typeof window.AndroidBridge.setDeviceVolume === 'function' && ((p) => window.AndroidBridge.setDeviceVolume(p))) ||
+    null;
+  const nativeVolGet =
+    (window.SpotiEchoNative && typeof window.SpotiEchoNative.getSystemVolume === 'function' && (() => window.SpotiEchoNative.getSystemVolume())) ||
+    (window.SpotiEchoNative && typeof window.SpotiEchoNative.getDeviceVolume === 'function' && (() => window.SpotiEchoNative.getDeviceVolume())) ||
+    (window.AndroidBridge && typeof window.AndroidBridge.getDeviceVolume === 'function' && (() => window.AndroidBridge.getDeviceVolume())) ||
+    null;
 
   // 1. Active Device Card (Apple Music iOS 26 monochrome selection + SF checkmark)
   if (activeDev) {
@@ -3605,16 +3631,6 @@ function renderDevicesList(devices = []) {
       (webPlayerDeviceId && activeDev.id === webPlayerDeviceId) ||
       (spotifyAuth.engineDeviceId && activeDev.id === spotifyAuth.engineDeviceId)
     );
-    const nativeVolSet =
-      (window.SpotiEchoNative && typeof window.SpotiEchoNative.setSystemVolume === 'function' && ((p) => window.SpotiEchoNative.setSystemVolume(p))) ||
-      (window.SpotiEchoNative && typeof window.SpotiEchoNative.setDeviceVolume === 'function' && ((p) => window.SpotiEchoNative.setDeviceVolume(p))) ||
-      (window.AndroidBridge && typeof window.AndroidBridge.setDeviceVolume === 'function' && ((p) => window.AndroidBridge.setDeviceVolume(p))) ||
-      null;
-    const nativeVolGet =
-      (window.SpotiEchoNative && typeof window.SpotiEchoNative.getSystemVolume === 'function' && (() => window.SpotiEchoNative.getSystemVolume())) ||
-      (window.SpotiEchoNative && typeof window.SpotiEchoNative.getDeviceVolume === 'function' && (() => window.SpotiEchoNative.getDeviceVolume())) ||
-      (window.AndroidBridge && typeof window.AndroidBridge.getDeviceVolume === 'function' && (() => window.AndroidBridge.getDeviceVolume())) ||
-      null;
     const hasNativeVolBridge = Boolean(nativeVolSet);
     const isMobileUa = /Android|iPad|iPhone|iPod|Mobile/i.test(navigator.userAgent || '') || document.body.classList.contains('layout-mobile');
     const isLocalMobileWebOnly = isLocalActiveDev && isMobileUa && !hasNativeVolBridge;

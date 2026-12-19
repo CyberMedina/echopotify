@@ -1549,11 +1549,22 @@ function scheduleLocalSdkResumeWatchdog(cmdSeq, posBeforeMs, trackUri, deviceId)
       const advancedMs = postPos - posBeforeMs;
       const stillStalled = !postState || postState.paused === true || advancedMs < 120;
 
+      if (typeof logAppEvent === 'function') {
+        logAppEvent(stillStalled ? 'PLAY_SLOW' : 'RESUME', `ResumeWatchdog 950ms: ${stillStalled ? 'STALLED' : 'OK'}`, {
+          seq: cmdSeq,
+          posBefore: Math.round(posBeforeMs),
+          postPos: Math.round(postPos),
+          advMs: Math.round(advancedMs),
+          paused: postState ? Boolean(postState.paused) : 'null',
+          loading: postState ? Boolean(postState.loading) : 'null',
+          sdkTrack: (postState && postState.track_window && postState.track_window.current_track)
+            ? (postState.track_window.current_track.name || postState.track_window.current_track.id)
+            : 'none'
+        });
+      }
+
       if (!stillStalled) {
         if (typeof webPlayerResumeStale !== 'undefined') webPlayerResumeStale = false;
-        if (typeof uiLog === 'function') {
-          uiLog('RESUME', `SDK local reanudado OK (+${Math.round(advancedMs)}ms)`);
-        }
         return;
       }
 
@@ -1564,8 +1575,11 @@ function scheduleLocalSdkResumeWatchdog(cmdSeq, posBeforeMs, trackUri, deviceId)
         || state.playingTrackUri;
       const resumePosMs = Math.max(0, Math.round(posBeforeMs || ((state.currentTimeSec || 0) * 1000)));
 
-      if (typeof uiLog === 'function') {
-        uiLog('RESUME', `SDK mudo tras background -> auto-recovery en ${Math.round(resumePosMs / 1000)}s`);
+      if (typeof logAppEvent === 'function') {
+        logAppEvent('RESUME', `SDK mudo tras background -> auto-recovery PUT /play en ${Math.round(resumePosMs / 1000)}s`, {
+          uri: targetUri || 'none',
+          dev: devId ? devId.slice(0, 8) : 'none'
+        });
       }
       activateWebPlayerAudio(true);
 
@@ -1599,23 +1613,79 @@ function scheduleLocalSdkResumeWatchdog(cmdSeq, posBeforeMs, trackUri, deviceId)
           body: JSON.stringify(bodyPayload)
         });
         if (cmdSeq !== playbackActionSeq) return;
+        const runFullSdkEmeReconnect = async (why) => {
+          if (cmdSeq !== playbackActionSeq || !state.isPlaying) return;
+          if (typeof logAppEvent === 'function') {
+            logAppEvent('RESUME', `EME/SDK atascado (${why}) -> reconectando SDK y relanzando pista`, {
+              uri: targetUri,
+              posMs: resumePosMs
+            });
+          }
+          const freshId = await reconnectWebPlayer(why, 5500);
+          if (!freshId || cmdSeq !== playbackActionSeq || !state.isPlaying) return;
+          activateWebPlayerAudio(true);
+          await executeSpotifyPlay(bodyPayload, cmdSeq, { preserveShuffle: true });
+        };
+
         if (res && !res.error) {
+          if (typeof logAppEvent === 'function') {
+            logAppEvent('RESUME', 'Auto-recovery PUT /play 204 OK -> llamando webPlayer.resume()', {
+              mode: bodyPayload.context_uri ? 'context' : 'uris',
+              posMs: resumePosMs
+            });
+          }
           if (typeof webPlayerResumeStale !== 'undefined') webPlayerResumeStale = false;
           if (typeof webPlayer.resume === 'function') {
-            await webPlayer.resume().catch(() => { });
+            await webPlayer.resume().catch(err => {
+              if (typeof logAppEvent === 'function') {
+                logAppEvent('SDK_ERR', `Auto-recovery webPlayer.resume() error: ${(err && err.message) || err}`);
+              }
+            });
           }
           if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(false);
           setTimeout(pollSpotifyCurrentPlayback, 700);
+          // Verify the track actually started advancing after PUT /play; if EME session is wedged on this track, reconnect SDK!
+          setTimeout(async () => {
+            try {
+              if (cmdSeq !== playbackActionSeq || !state.isPlaying || !isLocalWebPlayerActive()) return;
+              if (!webPlayer || typeof webPlayer.getCurrentState !== 'function') return;
+              const verifyState = await webPlayer.getCurrentState();
+              if (cmdSeq !== playbackActionSeq || !state.isPlaying) return;
+              const verifyPos = (verifyState && typeof verifyState.position === 'number') ? verifyState.position : resumePosMs;
+              const verifyAdv = verifyPos - resumePosMs;
+              if (!verifyState || verifyState.paused === true || (verifyAdv >= 0 && verifyAdv < 100 && Math.abs(verifyPos - resumePosMs) < 100)) {
+                await runFullSdkEmeReconnect('resume_stalled_eme');
+              }
+            } catch (_) {}
+          }, 1100);
+        } else {
+          if (typeof logAppEvent === 'function') {
+            const st = (res && (res._status || (res.error && res.error.status))) || 0;
+            const msg = (res && res.error && (res.error.message || res.error.reason)) || 'no_response';
+            logAppEvent('PLAY_ERR', `Auto-recovery PUT /play FALLÓ (${st}): ${msg} -> reconectando SDK`, {
+              uri: targetUri,
+              dev: devId ? devId.slice(0, 8) : 'none'
+            });
+          }
+          await runFullSdkEmeReconnect('resume_put_failed');
         }
       }
-    } catch (e) { }
-  }, 950);
+    } catch (e) {
+      if (typeof logAppEvent === 'function') {
+        logAppEvent('SDK_ERR', `ResumeWatchdog exception: ${(e && e.message) || e}`);
+      }
+    }
+  }, 650);
 }
 
 async function togglePlayPause() {
+  const t0 = performance.now();
   activateWebPlayerAudio(true);
   if (typeof triggerNativeHaptic === 'function') triggerNativeHaptic(8);
   if (state.isPlaying && state.isBuffering && (Date.now() - (state.bufferingStartedAt || 0)) < 1200) {
+    if (typeof logAppEvent === 'function') {
+      logAppEvent('PLAY_SLOW', 'togglePlayPause ignorado (buffering <1.2s)');
+    }
     return;
   }
 
@@ -1626,6 +1696,20 @@ async function togglePlayPause() {
     targetIsPlaying: state.isPlaying
   });
   updatePlayPauseIcons();
+
+  if (typeof logAppEvent === 'function') {
+    logAppEvent('PLAY', `togglePlayPause -> ${state.isPlaying ? 'PLAY' : 'PAUSE'}`, {
+      seq: cmdSeq,
+      track: state.playingTrackTitle || '',
+      id: (state.playingTrackId || '').slice(0, 10),
+      posSec: Math.round(state.currentTimeSec || 0),
+      local: Boolean(isLocalWebPlayerActive()),
+      webDev: webPlayerDeviceId ? webPlayerDeviceId.slice(0, 6) : 'none',
+      actDev: spotifyAuth.activeDeviceId ? spotifyAuth.activeDeviceId.slice(0, 6) : 'none',
+      stale: typeof webPlayerResumeStale !== 'undefined' ? Boolean(webPlayerResumeStale) : false,
+      hidden: typeof document !== 'undefined' ? document.hidden : false
+    });
+  }
 
   if (!state.isPlaying && typeof setPlaybackBuffering === 'function') {
     setPlaybackBuffering(false);
@@ -1639,15 +1723,35 @@ async function togglePlayPause() {
     try {
       if (!state.isPlaying && typeof webPlayer.pause === 'function') {
         await webPlayer.pause();
+        if (typeof logAppEvent === 'function') {
+          logAppEvent('SDK', 'webPlayer.pause() resuelto', { seq: cmdSeq, ms: Math.round(performance.now() - t0) });
+        }
         return;
       }
       if (state.isPlaying && typeof webPlayer.getCurrentState === 'function') {
         const localState = await webPlayer.getCurrentState();
         if (cmdSeq !== playbackActionSeq) return;
+        if (typeof logAppEvent === 'function') {
+          logAppEvent('SDK', `togglePlayPause getCurrentState`, {
+            seq: cmdSeq,
+            hasTrack: Boolean(localState && localState.track_window && localState.track_window.current_track),
+            paused: localState ? Boolean(localState.paused) : 'null',
+            posMs: localState ? Math.round(localState.position || 0) : -1,
+            loading: localState ? Boolean(localState.loading) : 'null',
+            ms: Math.round(performance.now() - t0)
+          });
+        }
         if (localState && localState.track_window && localState.track_window.current_track && typeof webPlayer.resume === 'function') {
           const posBefore = typeof localState.position === 'number' ? localState.position : Math.round((state.currentTimeSec || 0) * 1000);
           const curUri = localState.track_window.current_track.uri || state.playingTrackUri;
           await webPlayer.resume();
+          if (typeof logAppEvent === 'function') {
+            logAppEvent('SDK', 'webPlayer.resume() resuelto -> watchdog 950ms', {
+              seq: cmdSeq,
+              posBefore: Math.round(posBefore),
+              ms: Math.round(performance.now() - t0)
+            });
+          }
           if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(false);
           scheduleLocalSdkResumeWatchdog(cmdSeq, posBefore, curUri, webPlayerDeviceId);
           return;
@@ -1657,7 +1761,11 @@ async function togglePlayPause() {
           return;
         }
       }
-    } catch (e) { }
+    } catch (e) {
+      if (typeof logAppEvent === 'function') {
+        logAppEvent('SDK_ERR', `togglePlayPause local SDK error: ${(e && e.message) || e}`, { seq: cmdSeq });
+      }
+    }
   }
 
   if (spotifyAuth.accessToken) {
