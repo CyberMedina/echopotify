@@ -370,6 +370,52 @@ function isLocalWebPlayerActive() {
 
 let lastSdkStateEventAt = 0;
 let lastSdkLoggedSig = '';
+let sdkLoadingStuckTimer = null;
+let lastLoadingStuckRecoveryAt = 0;
+
+function clearSdkLoadingStuckWatchdog() {
+  if (sdkLoadingStuckTimer) {
+    clearTimeout(sdkLoadingStuckTimer);
+    sdkLoadingStuckTimer = null;
+  }
+}
+
+function scheduleSdkLoadingStuckWatchdog(trackId, trackUri, trackName) {
+  if (sdkLoadingStuckTimer) return; // Already armed for current loading state
+  const armedSeq = playbackActionSeq;
+  const armedTrackId = trackId || '';
+  sdkLoadingStuckTimer = setTimeout(async () => {
+    sdkLoadingStuckTimer = null;
+    if (armedSeq !== playbackActionSeq || !state.isPlaying || !isLocalWebPlayerActive()) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (!webPlayer || typeof webPlayer.getCurrentState !== 'function') return;
+    try {
+      const s = await webPlayer.getCurrentState();
+      if (armedSeq !== playbackActionSeq || !state.isPlaying) return;
+      if (!s || s.paused || !s.loading) return;
+      const now = Date.now();
+      if (now - lastLoadingStuckRecoveryAt < 10000) return;
+      lastLoadingStuckRecoveryAt = now;
+      const curT = s.track_window && s.track_window.current_track;
+      const retryUri = (curT && curT.uri) || trackUri || state.playingTrackUri;
+      if (!retryUri) return;
+      if (typeof logAppEvent === 'function') {
+        logAppEvent('PLAY_SLOW', `SDK atascado en loading=true (>2.8s, sin audio real) -> reconectando SDK`, {
+          track: (curT && curT.name) || trackName || state.playingTrackTitle || '',
+          id: armedTrackId.slice(0, 10),
+          posMs: Math.round(s.position || 0)
+        });
+      }
+      const freshId = await reconnectWebPlayer('sdk_loading_stuck', 5500);
+      if (!freshId || armedSeq !== playbackActionSeq || !state.isPlaying) return;
+      activateWebPlayerAudio(true);
+      const body = (state.activeContextUri && (state.activeContextType === 'playlist' || state.activeContextType === 'album'))
+        ? { context_uri: state.activeContextUri, offset: { uri: retryUri }, position_ms: 0 }
+        : { uris: [retryUri], position_ms: 0 };
+      await executeSpotifyPlay(body, armedSeq, { preserveShuffle: true });
+    } catch (_) {}
+  }, 2800);
+}
 
 function handleWebPlayerStateChanged(sdkState) {
   if (!sdkState || !sdkState.track_window || !sdkState.track_window.current_track) return;
@@ -504,7 +550,15 @@ function handleWebPlayerStateChanged(sdkState) {
 
   const rawSec = Math.max(0, (sdkState.position || 0) / 1000);
   const incomingIsPlaying = !sdkState.paused;
-  if (incomingIsPlaying && typeof setPlaybackBuffering === 'function') {
+  const sdkIsLoading = Boolean(sdkState.loading);
+
+  if (incomingIsPlaying && sdkIsLoading) {
+    scheduleSdkLoadingStuckWatchdog(curCleanId, cur.uri, cur.name);
+  } else {
+    clearSdkLoadingStuckWatchdog();
+  }
+
+  if (incomingIsPlaying && !sdkIsLoading && typeof setPlaybackBuffering === 'function') {
     const waitingForSpecificSwitch = Boolean(
       intent &&
       intent.type === 'track_switch' &&
@@ -1321,22 +1375,11 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
 
   const buildDevQuery = id => (id ? `?device_id=${id}` : '');
 
-  // En el primer play contra el Web Player local, transferirlo silenciosamente para activarlo en Spotify Connect
-  if (targetDeviceId && targetDeviceId === webPlayerDeviceId && !webPlayerTransferredOnce) {
-    let preTransferred = await transferPlaybackToDevice(targetDeviceId, false, { silent: true });
-    if (cmdSeq !== playbackActionSeq) return null;
-    if (!preTransferred && webPlayerReadyAt && (Date.now() - webPlayerReadyAt < 4000)) {
-      // El Web Player acaba de emitir 'ready': esperar propagación en Spotify Connect antes de disparar /play
-      await sleepMs(700);
-      if (cmdSeq !== playbackActionSeq) return null;
-      preTransferred = await transferPlaybackToDevice(targetDeviceId, false, { silent: true });
-      if (cmdSeq !== playbackActionSeq) return null;
-    }
-    if (preTransferred) {
-      await sleepMs(100);
-      if (cmdSeq !== playbackActionSeq) return null;
-    }
-  }
+  // NOTE: Do NOT call transferPlaybackToDevice(devId, false) before PUT /me/player/play?device_id=...
+  // On Android WebView, pre-transferring starts loading the last paused track (loading=true) and then
+  // PUT /play 100ms later collides with that in-flight Widevine/EME load, deadlocking the SDK in
+  // { paused: false, loading: true } (scrubber advances in complete silence!). PUT /play?device_id=...
+  // activates & plays in a single atomic command; transferPlaybackToDevice is reserved for 404/403 recovery.
 
   // Asegurar estado explícito de Shuffle antes de iniciar contexto/lista (evita reproducir álbumes en aleatorio residual)
   if (typeof opts.setShuffle === 'boolean' && Boolean(spotifyAuth.shuffleState) !== opts.setShuffle) {
@@ -1510,6 +1553,16 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
             activateWebPlayerAudio();
             if (typeof webPlayer.resume === 'function') {
               await webPlayer.resume().catch(() => {});
+            }
+          } else if (sdkState.loading) {
+            if (typeof logAppEvent === 'function') {
+              logAppEvent('PLAY_SLOW', `Watchdog 2.2s: SDK atascado en loading=true en ${curT.name || curT.id} -> armando recovery`, {
+                posMs: Math.round(sdkState.position || 0),
+                loading: true
+              });
+            }
+            if (typeof scheduleSdkLoadingStuckWatchdog === 'function') {
+              scheduleSdkLoadingStuckWatchdog(curT.id, curT.uri, curT.name);
             }
           } else {
             if (typeof logAppEvent === 'function' && (sdkState.position || 0) < 150) {
