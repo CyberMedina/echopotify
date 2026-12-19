@@ -28,7 +28,7 @@
  *   - LYRICS_CACHE: persistent global KV namespace for 90-day cached translations
  */
 
-const WORKER_VERSION = 6;
+const WORKER_VERSION = 7;
 const CACHE_SCHEMA_VER = '12';
 
 const ALLOWED_ORIGINS = [
@@ -493,12 +493,27 @@ function artistsMatch(candidateNorm, targetNorm) {
   return false;
 }
 
+function isUnwantedMixEdition(item, reqLower = '') {
+  const req = String(reqLower || '').toLowerCase();
+  if (/\b(mix|mixed|mashup|megamix)\b/i.test(req)) return false;
+  const rawAlb = String((item && item.collectionName) || '').toLowerCase();
+  const rawUrl = String((item && item.collectionViewUrl) || '').toLowerCase();
+  return (
+    /\b(mixed|dj mix|continuous mix|megamix|mashup)\b/i.test(rawAlb) ||
+    /(?:^|[\/\-])(mixed|dj-mix|continuous-mix|megamix)(?:[\/\-]|$)/i.test(rawUrl)
+  );
+}
+
 function scoreAlbumCandidate(item, normArt, normAlb, rawAlbRequested = '') {
   let score = 0;
   const rawAlb = String(item.collectionName || '').toLowerCase();
   const rAlb = normalizeText(item.collectionName);
   const rArt = normalizeText(item.artistName);
   const reqLower = String(rawAlbRequested || '').toLowerCase();
+
+  if (isUnwantedMixEdition(item, reqLower)) {
+    return -100;
+  }
 
   if (normAlb && rAlb === normAlb) score += 14;
   else if (normAlb && (hasWordBoundaryMatch(rAlb, normAlb) || hasWordBoundaryMatch(normAlb, rAlb))) score += 8;
@@ -1260,8 +1275,9 @@ async function resolveAlbumUnified({ artist, album, upc, lang }) {
   // match the song inside Apple Music search results and resolve its parent album!
   if (ranked.length === 0 && amSearch.songFallbackItems.length > 0) {
     const songMatches = amSearch.songFallbackItems
-      .filter((item) => artistsMatch(normalizeText(item.artistName), normArt) && titlesMatch(normalizeText(item.collectionName), normAlb))
+      .filter((item) => !isUnwantedMixEdition(item, cleanAlbum) && artistsMatch(normalizeText(item.artistName), normArt) && titlesMatch(normalizeText(item.collectionName), normAlb))
       .map((item) => ({ item, score: scoreAlbumCandidate(item, normArt, normAlb, cleanAlbum) }))
+      .filter((x) => x.score >= 4)
       .sort((a, b) => b.score - a.score);
     if (songMatches.length > 0) {
       ranked = songMatches;
