@@ -1348,7 +1348,12 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
     setPlaybackBuffering(true);
   }
   let targetDeviceId = await resolvePlaybackDeviceId();
-  if (cmdSeq !== playbackActionSeq) return null;
+  if (cmdSeq !== playbackActionSeq) {
+    if (typeof logAppEvent === 'function') {
+      logAppEvent('PLAY_SLOW', 'executeSpotifyPlay cancelado por cmdSeq', { cmdSeq, cur: playbackActionSeq, target: playPayloadSummary });
+    }
+    return null;
+  }
 
   if (!targetDeviceId && !spotifyAuth.activeDeviceId) {
     if (typeof logAppEvent === 'function') {
@@ -1677,6 +1682,9 @@ async function playSpotifyUris(urisArray, upcomingSlice = [], opts = {}) {
     ? urisArray.filter(u => typeof u === 'string' && u.length > 0 && !u.startsWith('spotify:local:'))
     : [];
   if (cleanUris.length === 0) return null;
+  if (typeof logAppEvent === 'function') {
+    logAppEvent('PLAY', `playSpotifyUris(${cleanUris.length})`, { seq: cmdSeq, first: cleanUris[0], auto: Boolean(opts && opts.keepAutoplaySession) });
+  }
 
   // Limitar a 80 URIs por llamada a /me/player/play (el máximo de la API de Spotify es 100)
   const safeUris = cleanUris.slice(0, 80);

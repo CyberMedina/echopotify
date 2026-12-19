@@ -1916,6 +1916,16 @@ function scheduleSdkSkipVerification(expectedTrack, fallbackUris, fallbackRemain
 }
 
 async function skipNextTrack() {
+  if (typeof logAppEvent === 'function') {
+    logAppEvent('PLAY', 'skipNextTrack() llamado', {
+      auto: Boolean(state.isAutoplayQueue),
+      idx: state.autoplaySessionIndex,
+      sess: Array.isArray(state.autoplaySessionTracks) ? state.autoplaySessionTracks.length : 0,
+      sdkQ: Array.isArray(state.sdkNextTracks) ? state.sdkNextTracks.length : 0,
+      liveQ: Array.isArray(state.liveQueueTracks) ? state.liveQueueTracks.length : 0,
+      local: typeof isLocalWebPlayerActive === 'function' ? isLocalWebPlayerActive() : false
+    });
+  }
   // Record Spotify 30-second skip/satisfaction feedback BEFORE advancing
   const playedBeforeSkip = state.currentTimeSec || 0;
   const durBeforeSkip = state.durationSec || 210;
@@ -1976,6 +1986,7 @@ async function skipNextTrack() {
         : '';
       const canUseSdkDirectSkip = Boolean(
         !didReRankRadioTail &&
+        !window.SpotiEchoNative &&
         nextTrackCid &&
         sdkFirstCid &&
         sdkFirstCid === nextTrackCid &&
