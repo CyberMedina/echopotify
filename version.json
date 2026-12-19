@@ -1,9 +1,9 @@
 {
-  "version": "2.0.4",
-  "build": "2026.12.19-166",
-  "title": "Transiciones más suaves",
+  "version": "2.0.5",
+  "build": "2026.12.19-167",
+  "title": "Portadas animadas más rápidas",
   "notes": [
-    "Micro-fade al pausar, reanudar y cambiar de canción",
-    "Sin cortes secos en los saltos rápidos"
+    "Reutiliza el video ya cargado al abrir el detalle del álbum",
+    "Precarga en Wi-Fi la portada animada de la siguiente canción"
   ]
 }

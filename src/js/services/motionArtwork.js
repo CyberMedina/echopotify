@@ -1106,6 +1106,16 @@ const MotionArtwork = (() => {
       return;
     }
 
+    // Immediate 0ms reuse if this exact album is already loaded in Now Playing (hot HTTP cache + 0 Worker calls)
+    if (key === npCurrentKey && npCurrentData && (npCurrentData.hasMotion || !entity.upc || npCurrentData.usedUpc)) {
+      albumCurrentKey = key;
+      albumCurrentData = npCurrentData;
+      renderAlbumEditorialUI(npCurrentData, true);
+      if (npCurrentData.colors) applyAppleAlbumTheme(npCurrentData.colors);
+      syncAlbumPlayback();
+      return;
+    }
+
     // Immediate 0ms render if already in localStorage/memory cache (zero layout shift & zero color jump!)
     const cachedEntry = getCachedAlbum(key);
     if (cachedEntry && (cachedEntry.hasMotion || !entity.upc || cachedEntry.usedUpc)) {
@@ -1485,6 +1495,30 @@ const MotionArtwork = (() => {
     refreshAll();
   }
 
+  // Wi-Fi-only lightweight prewarm: caches next track's motion metadata + first 256 KB of MP4 header
+  // in the browser HTTP cache (zero extra GPU RAM, silently skipped on cellular/Data Saver).
+  const prewarmedMp4Urls = new Set();
+  async function prewarmNextAlbum(artist, album, upc = null) {
+    if (!isEnabled() || !album) return;
+    const isMetered = Boolean(
+      (typeof NetworkPolicy !== 'undefined' && typeof NetworkPolicy.isMetered === 'function' && NetworkPolicy.isMetered()) ||
+      (typeof navigator !== 'undefined' && navigator.connection && (navigator.connection.saveData || /^(slow-)?2g|3g|4g$/i.test(navigator.connection.effectiveType || '') && navigator.connection.type === 'cellular'))
+    );
+    if (isMetered) return;
+    const primaryArt = getPrimaryArtist(artist);
+    const key = makeAlbumKey(primaryArt, album, true);
+    if (!key || key === npCurrentKey) return;
+    const data = getCachedAlbum(key) || await fetchMotionData(primaryArt, album, upc, true).catch(() => null);
+    if (!data || !data.hasMotion) return;
+    const mp4Url = data.squareUrl || data.tallUrl || data.wideUrl || '';
+    if (!mp4Url || prewarmedMp4Urls.has(mp4Url)) return;
+    prewarmedMp4Urls.add(mp4Url);
+    if (prewarmedMp4Urls.size > 16) prewarmedMp4Urls.clear();
+    try {
+      fetch(mp4Url, { headers: { Range: 'bytes=0-262143' }, priority: 'low' }).catch(() => { });
+    } catch (_) { }
+  }
+
   return {
     syncNowPlaying,
     syncNowPlayingPlayback,
@@ -1499,6 +1533,7 @@ const MotionArtwork = (() => {
     pauseAll,
     refreshAll,
     clearCache,
+    prewarmNextAlbum,
     getNowPlayingData: () => npCurrentData
   };
 })();
