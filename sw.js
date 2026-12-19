@@ -1,4 +1,4 @@
-const STATIC_CACHE = 'spotiecho-static-v5';
+const STATIC_CACHE = 'spotiecho-static-v6';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

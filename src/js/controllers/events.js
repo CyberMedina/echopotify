@@ -1885,6 +1885,36 @@ function pushCurrentTrackToHistory() {
   }
 }
 
+function scheduleSdkSkipVerification(expectedTrack, fallbackUris, fallbackRemaining, cmdSeq, playOpts = {}) {
+  if (!expectedTrack || !Array.isArray(fallbackUris) || fallbackUris.length === 0) return;
+  const expectedId = cleanTrackId(expectedTrack.id || expectedTrack.uri);
+  setTimeout(async () => {
+    if (cmdSeq !== playbackActionSeq) return;
+    if (typeof isLocalWebPlayerActive !== 'function' || !isLocalWebPlayerActive()) return;
+    if (typeof webPlayer === 'undefined' || !webPlayer || typeof webPlayer.getCurrentState !== 'function') return;
+    try {
+      const s = await webPlayer.getCurrentState();
+      if (cmdSeq !== playbackActionSeq) return;
+      const curT = s && s.track_window && s.track_window.current_track;
+      const curId = curT ? cleanTrackId(curT.id || curT.uri) : '';
+      const stuckWrongTrack = Boolean(expectedId && curId && curId !== expectedId);
+      const stuckPausedStart = Boolean(!s || (s.paused && !s.loading && (s.position || 0) < 500));
+      if (stuckWrongTrack || stuckPausedStart) {
+        if (typeof logAppEvent === 'function') {
+          logAppEvent('PLAY_SLOW', `webPlayer.nextTrack() no avanzó -> fallback PUT /play`, {
+            seq: cmdSeq,
+            want: expectedTrack.title || expectedId,
+            got: curT ? curT.name : 'none',
+            paused: s ? s.paused : null,
+            posMs: s ? s.position : -1
+          });
+        }
+        await playSpotifyUris(fallbackUris, fallbackRemaining, playOpts);
+      }
+    } catch (_) { }
+  }, 950);
+}
+
 async function skipNextTrack() {
   // Record Spotify 30-second skip/satisfaction feedback BEFORE advancing
   const playedBeforeSkip = state.currentTimeSec || 0;
@@ -1978,8 +2008,14 @@ async function skipNextTrack() {
         replenishAutoplayQueue();
       }
       if (canUseSdkDirectSkip) {
+        const skipCmdSeq = playbackActionSeq;
+        const forwardUris = [nextTrack.uri, ...remaining.slice(0, 19).map(t => t.uri)].filter(Boolean);
         try {
+          if (typeof logAppEvent === 'function') {
+            logAppEvent('SDK', `webPlayer.nextTrack() llamado (autoplay)`, { seq: skipCmdSeq, want: nextTrack.title });
+          }
           await webPlayer.nextTrack();
+          scheduleSdkSkipVerification(nextTrack, forwardUris, remaining, skipCmdSeq, { keepAutoplaySession: true });
           return;
         } catch (e) { }
       }
@@ -2110,7 +2146,18 @@ async function skipNextTrack() {
   const cmdSeq = playbackActionSeq;
   if (isLocalWebPlayerActive() && typeof webPlayer.nextTrack === 'function') {
     try {
+      if (typeof logAppEvent === 'function') {
+        logAppEvent('SDK', `webPlayer.nextTrack() llamado`, { seq: cmdSeq, want: pickedNextTrack ? pickedNextTrack.title : '' });
+      }
       await webPlayer.nextTrack();
+      if (pickedNextTrack && pickedNextTrack.uri) {
+        const fallbackUris = [pickedNextTrack.uri, ...pickedRemaining.slice(0, 19).map(t => t.uri)].filter(Boolean);
+        scheduleSdkSkipVerification(pickedNextTrack, fallbackUris, pickedRemaining, cmdSeq, {
+          keepAutoplaySession: Boolean(state.isAutoplayQueue),
+          keepLocalContext: Boolean(state.isLocalContextQueue),
+          keepPollutedGuard: Boolean(state.hasPollutedCloudQueue)
+        });
+      }
       return;
     } catch (e) { }
   }
