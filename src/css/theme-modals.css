@@ -2472,6 +2472,164 @@ body:not(.theme-dark) .editorial-sheet-text {
   color: rgba(23, 26, 29, 0.88);
 }
 
+/* Apple Music Track Info & Credits Card inside Reading Sheet */
+.track-info-meta-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.track-info-meta-card.hidden {
+  display: none;
+}
+
+.track-info-release-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.track-info-release-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.56);
+  margin-bottom: 3px;
+}
+
+.track-info-release-date {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: #ffffff;
+}
+
+.track-info-year-pill {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.track-info-list {
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+
+.track-info-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 15px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 14px;
+}
+
+.track-info-row:last-child {
+  border-bottom: none;
+}
+
+.track-info-k {
+  flex-shrink: 0;
+  color: rgba(255, 255, 255, 0.58);
+  font-weight: 500;
+}
+
+.track-info-v {
+  color: rgba(255, 255, 255, 0.94);
+  font-weight: 600;
+  text-align: right;
+  word-break: break-word;
+}
+
+.track-info-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.track-info-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.11);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.track-info-section-title {
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.track-info-copyright {
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.48);
+}
+
+body:not(.theme-dark) .track-info-release-banner {
+  background: rgba(23, 26, 29, 0.06);
+  border-color: rgba(23, 26, 29, 0.10);
+}
+
+body:not(.theme-dark) .track-info-release-label,
+body:not(.theme-dark) .track-info-k,
+body:not(.theme-dark) .track-info-section-title {
+  color: rgba(23, 26, 29, 0.56);
+}
+
+body:not(.theme-dark) .track-info-release-date,
+body:not(.theme-dark) .track-info-v,
+body:not(.theme-dark) .track-info-year-pill,
+body:not(.theme-dark) .track-info-badge {
+  color: rgba(23, 26, 29, 0.92);
+}
+
+body:not(.theme-dark) .track-info-year-pill,
+body:not(.theme-dark) .track-info-badge {
+  background: rgba(23, 26, 29, 0.09);
+  border-color: rgba(23, 26, 29, 0.12);
+}
+
+body:not(.theme-dark) .track-info-list {
+  background: rgba(23, 26, 29, 0.04);
+  border-color: rgba(23, 26, 29, 0.08);
+}
+
+body:not(.theme-dark) .track-info-row {
+  border-bottom-color: rgba(23, 26, 29, 0.07);
+}
+
+body:not(.theme-dark) .track-info-copyright {
+  color: rgba(23, 26, 29, 0.48);
+}
+
 .np-more-actions {
   display: flex;
   flex-direction: column;

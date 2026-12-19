@@ -963,15 +963,17 @@ const MotionArtwork = (() => {
     if (sheet) sheet.classList.remove('open');
   }
 
-  function openReadingSheet({ title, subtitle, cover, text, isArtist = false } = {}) {
+  function openReadingSheet({ title, subtitle, cover, text, isArtist = false, metaHtml = '' } = {}) {
     const bodyText = text ? String(text).trim() : '';
-    if (!bodyText) return;
+    const hasMeta = Boolean(metaHtml && String(metaHtml).trim());
+    if (!bodyText && !hasMeta) return;
     const sheet = document.getElementById('albumEditorialSheet');
     if (!sheet) return;
 
     const coverEl = document.getElementById('albumEditorialSheetCover');
     const titleEl = document.getElementById('albumEditorialSheetTitle');
     const artistEl = document.getElementById('albumEditorialSheetArtist');
+    const metaEl = document.getElementById('trackInfoMetaCard');
     const textEl = document.getElementById('albumEditorialSheetText');
     const bodyScroll = sheet.querySelector('.editorial-sheet-body');
 
@@ -979,7 +981,19 @@ const MotionArtwork = (() => {
     if (coverEl && cover) coverEl.src = cover;
     if (titleEl) titleEl.textContent = title || (isArtist ? 'Acerca del artista' : 'Notas del editor');
     if (artistEl) artistEl.textContent = subtitle || '';
-    if (textEl) textEl.textContent = bodyText;
+    if (metaEl) {
+      if (hasMeta) {
+        metaEl.innerHTML = metaHtml;
+        metaEl.classList.remove('hidden');
+      } else {
+        metaEl.innerHTML = '';
+        metaEl.classList.add('hidden');
+      }
+    }
+    if (textEl) {
+      textEl.textContent = bodyText;
+      textEl.classList.toggle('hidden', !bodyText);
+    }
     if (bodyScroll) bodyScroll.scrollTop = 0;
 
     sheet.classList.add('open');
@@ -1484,6 +1498,7 @@ const MotionArtwork = (() => {
     resetArtistDetail,
     pauseAll,
     refreshAll,
-    clearCache
+    clearCache,
+    getNowPlayingData: () => npCurrentData
   };
 })();

@@ -6,7 +6,7 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-build" content="2026.12.19-149" />
+  <meta name="app-build" content="2026.12.19-150" />
   <meta name="theme-color" content="#121212" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -73,7 +73,7 @@
   <link rel="stylesheet" href="src/css/base.css?v=7.7" />
   <link rel="stylesheet" href="src/css/views.css?v=10.16" />
   <link rel="stylesheet" href="src/css/now-playing.css?v=12.8" />
-  <link rel="stylesheet" href="src/css/theme-modals.css?v=10.5" />
+  <link rel="stylesheet" href="src/css/theme-modals.css?v=10.6" />
   <link rel="stylesheet" href="src/css/mobile-base.css?v=2.4" />
   <link rel="stylesheet" href="src/css/mobile-views.css?v=4.5" />
   <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=4.5" />
@@ -1474,6 +1474,7 @@
           </button>
         </div>
         <div class="devices-content-body editorial-sheet-body">
+          <div class="track-info-meta-card hidden" id="trackInfoMetaCard"></div>
           <p class="editorial-sheet-text" id="albumEditorialSheetText"></p>
         </div>
       </div>
@@ -1510,6 +1511,15 @@
             <span class="lg-popover-label">Ir al artista</span>
             <svg width="19" height="19" aria-hidden="true">
               <use href="#sf-artist"></use>
+            </svg>
+          </button>
+          <button type="button" class="lg-popover-item" data-np-more-action="credits" id="npMoreCreditsBtn">
+            <span class="lg-popover-label">Información y créditos</span>
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="12" y1="16" x2="12" y2="12"></line>
+              <line x1="12" y1="8" x2="12.01" y2="8"></line>
             </svg>
           </button>
           <button type="button" class="lg-popover-item" data-np-more-action="lyrics">
@@ -1607,7 +1617,7 @@
   <script src="src/js/services/radio.js?v=7.3"></script>
   <script src="src/js/services/homeFeed.js?v=1.5"></script>
   <script src="src/js/services/lyrics.js?v=8.4"></script>
-  <script src="src/js/services/motionArtwork.js?v=5.0"></script>
+  <script src="src/js/services/motionArtwork.js?v=5.1"></script>
   <script src="src/js/services/mediaSession.js?v=1.8"></script>
 
   <!-- UI Views & Renderers -->
@@ -1617,7 +1627,7 @@
 
   <!-- Controllers & Bootstrap -->
   <script src="src/js/controllers/navigation.js?v=10.2"></script>
-  <script src="src/js/controllers/events.js?v=14.6"></script>
+  <script src="src/js/controllers/events.js?v=14.7"></script>
   <script src="src/js/main.js?v=11.1"></script>
 </body>
 

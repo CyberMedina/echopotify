@@ -3987,6 +3987,172 @@ if (transferPlaybackBtn) {
     card.style.transformOrigin = `${originX.toFixed(1)}px ${originY}`;
   }
 
+  const trackInfoCache = new Map();
+
+  function formatSpanishReleaseDate(rawDate) {
+    const s = String(rawDate || '').trim();
+    if (!s) return { full: '', year: '' };
+    const parts = s.split('-');
+    const year = parts[0] || '';
+    if (parts.length === 1) return { full: year, year };
+    const months = [
+      'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+      'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'
+    ];
+    const mIdx = Math.max(0, Math.min(11, (parseInt(parts[1], 10) || 1) - 1));
+    if (parts.length === 2 || !parts[2]) {
+      const mName = months[mIdx];
+      return { full: `${mName.charAt(0).toUpperCase() + mName.slice(1)} de ${year}`, year };
+    }
+    const day = parseInt(parts[2], 10);
+    return { full: day ? `${day} de ${months[mIdx]} de ${year}` : `${months[mIdx]} de ${year}`, year };
+  }
+
+  function buildTrackInfoMetaHtml(info) {
+    const esc = (typeof escapeHtml === 'function')
+      ? escapeHtml
+      : (v) => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const dateFmt = formatSpanishReleaseDate(info.releaseDate);
+    const yearTxt = dateFmt.year || info.year || '';
+    const dateTxt = dateFmt.full || yearTxt || (info.loading ? 'Cargando fecha…' : 'No disponible');
+    const typeLabel = info.albumType === 'single'
+      ? 'Sencillo'
+      : (info.albumType === 'compilation' ? 'Recopilación' : 'Álbum');
+    const durStr = (typeof formatTime === 'function' && info.durationSec > 0) ? formatTime(info.durationSec) : '';
+    const trackPosStr = (info.trackNumber > 0)
+      ? (info.totalTracks > 0 ? `${info.trackNumber} de ${info.totalTracks}` : `${info.trackNumber}`)
+      : '';
+
+    const rows = [];
+    if (info.albumName) rows.push(`<div class="track-info-row"><span class="track-info-k">${esc(typeLabel)}</span><span class="track-info-v">${esc(info.albumName)}</span></div>`);
+    if (trackPosStr) rows.push(`<div class="track-info-row"><span class="track-info-k">Pista</span><span class="track-info-v">${esc(trackPosStr)}</span></div>`);
+    if (durStr) rows.push(`<div class="track-info-row"><span class="track-info-k">Duración</span><span class="track-info-v">${esc(durStr)}</span></div>`);
+    if (info.label) rows.push(`<div class="track-info-row"><span class="track-info-k">Sello</span><span class="track-info-v">${esc(info.label)}</span></div>`);
+
+    const badges = [];
+    if (info.explicit) badges.push('<span class="track-info-badge">Explícita (E)</span>');
+    if (info.audioBadges) {
+      if (info.audioBadges.dolbyAtmos) badges.push('<span class="track-info-badge">Dolby Atmos</span>');
+      if (info.audioBadges.hiResLossless) badges.push('<span class="track-info-badge">Hi-Res Lossless</span>');
+      else if (info.audioBadges.lossless) badges.push('<span class="track-info-badge">Lossless</span>');
+      if (info.audioBadges.digitalMaster) badges.push('<span class="track-info-badge">Apple Digital Master</span>');
+    }
+
+    let html = `
+      <div class="track-info-release-banner">
+        <div>
+          <div class="track-info-release-label">Fecha de lanzamiento</div>
+          <div class="track-info-release-date">${esc(dateTxt)}</div>
+        </div>
+        ${yearTxt ? `<span class="track-info-year-pill">${esc(yearTxt)}</span>` : ''}
+      </div>
+    `;
+    if (rows.length > 0) {
+      html += `<div class="track-info-list">${rows.join('')}</div>`;
+    }
+    if (badges.length > 0) {
+      html += `<div class="track-info-badges">${badges.join('')}</div>`;
+    }
+    if (info.copyright) {
+      html += `<div class="track-info-copyright">${esc(info.copyright)}</div>`;
+    }
+    if (info.hasEditorial) {
+      html += `<div class="track-info-section-title">Notas del editor</div>`;
+    }
+    return html;
+  }
+
+  async function openPlayingTrackInfoSheet() {
+    if (typeof window.openReadingSheet !== 'function') return;
+    const trackId = state.playingTrackId || '';
+    const title = state.playingTrackTitle || 'Canción';
+    const artist = state.playingArtist || 'Artista';
+    const cover = state.playingCover || state.playingThumb || '';
+    const npMotion = (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.getNowPlayingData === 'function')
+      ? MotionArtwork.getNowPlayingData()
+      : null;
+    const editorialNote = (npMotion && npMotion.editorialNote) ? String(npMotion.editorialNote).trim() : '';
+    const audioBadges = (npMotion && npMotion.audioBadges) ? npMotion.audioBadges : null;
+
+    const cached = trackId ? trackInfoCache.get(trackId) : null;
+    const initialInfo = cached ? { ...cached, audioBadges: cached.audioBadges || audioBadges, hasEditorial: Boolean(editorialNote) } : {
+      albumName: state.playingAlbumTitle || '',
+      albumType: 'album',
+      releaseDate: '',
+      year: '',
+      trackNumber: 0,
+      totalTracks: 0,
+      durationSec: Math.round(state.durationSec || 0),
+      explicit: false,
+      label: '',
+      copyright: '',
+      audioBadges,
+      hasEditorial: Boolean(editorialNote),
+      loading: Boolean(trackId)
+    };
+
+    window.openReadingSheet({
+      title,
+      subtitle: initialInfo.year ? `${artist} • ${initialInfo.year}` : artist,
+      cover,
+      metaHtml: buildTrackInfoMetaHtml(initialInfo),
+      text: editorialNote,
+      isArtist: false
+    });
+
+    if (cached || !trackId || typeof spotifyFetch !== 'function') return;
+
+    try {
+      const tr = await spotifyFetch(`/tracks/${encodeURIComponent(trackId)}`);
+      if (!tr || tr.error) return;
+      const alb = tr.album || null;
+      let label = '';
+      let copyright = '';
+      const albId = (alb && alb.id) || (state.playingAlbumId ? String(state.playingAlbumId).replace(/^alb_/, '') : '');
+      if (albId) {
+        const albFull = await spotifyFetch(`/albums/${encodeURIComponent(albId)}`).catch(() => null);
+        if (albFull && !albFull.error) {
+          label = albFull.label || '';
+          if (Array.isArray(albFull.copyrights) && albFull.copyrights.length > 0) {
+            const pCopy = albFull.copyrights.find(c => c && c.type === 'P') || albFull.copyrights[0];
+            copyright = (pCopy && pCopy.text) ? String(pCopy.text).trim() : '';
+          }
+        }
+      }
+
+      const releaseDate = (alb && alb.release_date) ? String(alb.release_date) : '';
+      const year = releaseDate ? releaseDate.split('-')[0] : '';
+      const fullInfo = {
+        albumName: (alb && alb.name) || state.playingAlbumTitle || '',
+        albumType: (alb && alb.album_type) || 'album',
+        releaseDate,
+        year,
+        trackNumber: Number(tr.track_number) || 0,
+        totalTracks: (alb && Number(alb.total_tracks)) || 0,
+        durationSec: tr.duration_ms ? Math.round(tr.duration_ms / 1000) : Math.round(state.durationSec || 0),
+        explicit: Boolean(tr.explicit),
+        label,
+        copyright,
+        audioBadges,
+        hasEditorial: Boolean(editorialNote),
+        loading: false
+      };
+      trackInfoCache.set(trackId, fullInfo);
+
+      // Update live if sheet is still open for this track
+      const edSheet = document.getElementById('albumEditorialSheet');
+      if (edSheet && edSheet.classList.contains('open') && state.playingTrackId === trackId) {
+        const metaEl = document.getElementById('trackInfoMetaCard');
+        const subEl = document.getElementById('albumEditorialSheetArtist');
+        if (metaEl) {
+          metaEl.innerHTML = buildTrackInfoMetaHtml(fullInfo);
+          metaEl.classList.remove('hidden');
+        }
+        if (subEl && year) subEl.textContent = `${artist} • ${year}`;
+      }
+    } catch (_) {}
+  }
+
   function openMoreSheet() {
     const coverEl = document.getElementById('npMoreCover');
     const titleEl = document.getElementById('npMoreTitle');
@@ -3997,7 +4163,15 @@ if (transferPlaybackBtn) {
     const thumb = state.playingThumb || state.playingCover || '';
     if (coverEl && thumb) coverEl.src = thumb;
     if (titleEl) titleEl.textContent = state.playingTrackTitle || 'Reproduciendo';
-    if (artistEl) artistEl.textContent = state.playingArtist || '';
+    const cachedInfo = state.playingTrackId ? trackInfoCache.get(state.playingTrackId) : null;
+    const knownAlb = state.playingAlbumId
+      ? (liveCatalog.entities[state.playingAlbumId] || liveCatalog.entities[`alb_${String(state.playingAlbumId).replace(/^alb_/, '')}`])
+      : null;
+    const knownYear = (cachedInfo && cachedInfo.year) || (knownAlb && knownAlb.year) || '';
+    if (artistEl) {
+      const baseArtist = state.playingArtist || '';
+      artistEl.textContent = (baseArtist && knownYear) ? `${baseArtist} • ${knownYear}` : baseArtist;
+    }
 
     const isLiked = Boolean(state.playingTrackId && liveCatalog.likedTrackIds && liveCatalog.likedTrackIds.has(state.playingTrackId));
     if (likeLabel) likeLabel.textContent = isLiked ? 'Quitar de Tus me gusta' : 'Guardar en Tus me gusta';
@@ -4100,6 +4274,9 @@ if (transferPlaybackBtn) {
       if (typeof openArtistDetail === 'function' && (artId || artName)) {
         openArtistDetail(artId || artName, artName);
       }
+    } else if (action === 'credits') {
+      closeMoreSheet();
+      openPlayingTrackInfoSheet();
     } else if (action === 'like') {
       closeMoreSheet();
       const favBtn = document.getElementById('npFavBtn');
