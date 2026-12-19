@@ -2233,6 +2233,8 @@ body.hw-tier-low .lg-popover-card {
 .lg-popover-list {
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+  border-radius: 0 0 18px 18px;
 }
 
 .lg-popover-item {
@@ -2253,7 +2255,9 @@ body.hw-tier-low .lg-popover-card {
   cursor: pointer;
   text-align: left;
   position: relative;
-  transition: background 0.12s ease;
+  transition: background 0.08s ease;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
 }
 
 .lg-popover-item + .lg-popover-item::before {
@@ -2271,8 +2275,9 @@ body.hw-tier-low .lg-popover-card {
   background: rgba(255, 255, 255, 0.10);
 }
 
-.lg-popover-item:active {
-  background: rgba(255, 255, 255, 0.16);
+.lg-popover-item:active,
+.lg-popover-item.is-touch-hover {
+  background: rgba(255, 255, 255, 0.18);
 }
 
 .lg-popover-item svg {

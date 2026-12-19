@@ -124,6 +124,9 @@
     }, { passive: true, capture: true });
 
     // 1. Delegated HD Haptics for curated tactile controls
+    // Apple Music-style slide-to-highlight + Samsung LRA tick inside .lg-popover-card / .np-more-actions
+    const POPOVER_CONTAINER_SELECTOR = '.lg-popover-card, .np-more-actions';
+    let activeMenuContainer = null;
     let activeMenuHoverEl = null;
     let menuTouchMoved = false;
     let menuTouchStartY = 0;
@@ -133,49 +136,63 @@
         activeMenuHoverEl.classList.remove('is-touch-hover');
         activeMenuHoverEl = null;
       }
+      activeMenuContainer = null;
       menuTouchMoved = false;
     }
 
     document.addEventListener('touchstart', (e) => {
       const t = e.touches && e.touches[0];
       if (!t || !e.target || !e.target.closest) return;
-      const item = e.target.closest(POPOVER_ITEM_SELECTOR);
-      if (!item) return;
+      const container = e.target.closest(POPOVER_CONTAINER_SELECTOR);
+      if (!container) return;
+      activeMenuContainer = container;
       menuTouchStartY = t.clientY;
       menuTouchMoved = false;
+      const item = e.target.closest(POPOVER_ITEM_SELECTOR);
       if (activeMenuHoverEl && activeMenuHoverEl !== item) {
         activeMenuHoverEl.classList.remove('is-touch-hover');
       }
-      activeMenuHoverEl = item;
-      item.classList.add('is-touch-hover');
-    }, { passive: true });
-
-    document.addEventListener('touchmove', (e) => {
-      if (!activeMenuHoverEl) return;
-      const t = e.touches && e.touches[0];
-      if (!t) return;
-      if (Math.abs(t.clientY - menuTouchStartY) > 6) menuTouchMoved = true;
-      const hit = document.elementFromPoint(t.clientX, t.clientY);
-      const item = hit && hit.closest ? hit.closest(POPOVER_ITEM_SELECTOR) : null;
-      if (item && item !== activeMenuHoverEl) {
-        activeMenuHoverEl.classList.remove('is-touch-hover');
-        activeMenuHoverEl = item;
-        item.classList.add('is-touch-hover');
+      activeMenuHoverEl = item || null;
+      if (activeMenuHoverEl) {
+        activeMenuHoverEl.classList.add('is-touch-hover');
         if (isSupported() && isEnabled()) {
-          Haptics.menuSelect();
+          Haptics.sliderTick();
         }
-      } else if (!item && activeMenuHoverEl) {
-        activeMenuHoverEl.classList.remove('is-touch-hover');
-        activeMenuHoverEl = null;
       }
     }, { passive: true });
 
+    document.addEventListener('touchmove', (e) => {
+      if (!activeMenuContainer) return;
+      const t = e.touches && e.touches[0];
+      if (!t) return;
+      if (e.cancelable) e.preventDefault();
+      if (Math.abs(t.clientY - menuTouchStartY) > 6) menuTouchMoved = true;
+      const hit = document.elementFromPoint(t.clientX, t.clientY);
+      const item = hit && hit.closest ? hit.closest(POPOVER_ITEM_SELECTOR) : null;
+      if (item && activeMenuContainer.contains(item)) {
+        if (item !== activeMenuHoverEl) {
+          if (activeMenuHoverEl) activeMenuHoverEl.classList.remove('is-touch-hover');
+          activeMenuHoverEl = item;
+          activeMenuHoverEl.classList.add('is-touch-hover');
+          if (isSupported() && isEnabled()) {
+            Haptics.sliderTick();
+          }
+        }
+      } else if (activeMenuHoverEl) {
+        activeMenuHoverEl.classList.remove('is-touch-hover');
+        activeMenuHoverEl = null;
+      }
+    }, { passive: false });
+
     document.addEventListener('touchend', () => {
-      if (!activeMenuHoverEl) return;
+      if (!activeMenuContainer) return;
       const targetItem = activeMenuHoverEl;
       const shouldActivate = menuTouchMoved;
       clearMenuHover();
       if (shouldActivate && targetItem && typeof targetItem.click === 'function') {
+        if (isSupported() && isEnabled()) {
+          Haptics.menuSelect();
+        }
         targetItem.click();
       }
     }, { passive: true });

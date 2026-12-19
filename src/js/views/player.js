@@ -3568,9 +3568,9 @@ function updateActiveDeviceBadgeUI(device) {
       const oldIcon = cachedDeviceRowEl.querySelector('.np-device-icon');
       if (oldIcon) {
         const temp = document.createElement('div');
-        // Use the Apple Music-style AirPlay icon when playing locally (instead of a laptop icon)
+        // Use the default Connect device icon (monitor + speaker) when playing locally instead of laptop/airplay
         temp.innerHTML = isLocalDevice
-          ? `<svg width="21" height="21" aria-hidden="true"><use href="#sf-airplay"></use></svg>`
+          ? `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v1"></path><line x1="6" y1="20" x2="10" y2="20"></line><line x1="8" y1="16" x2="8" y2="20"></line><rect x="13" y="9" width="9" height="12" rx="2"></rect><circle cx="17.5" cy="12.2" r="0.8" fill="currentColor" stroke="none"></circle><circle cx="17.5" cy="16.5" r="2.2"></circle></svg>`
           : getDeviceTypeSvg(device.type);
         const newSvg = temp.firstElementChild;
         if (newSvg) {

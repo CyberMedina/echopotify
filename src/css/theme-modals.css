@@ -2633,39 +2633,36 @@ body:not(.theme-dark) .track-info-copyright {
 .np-more-actions {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 
 .np-more-row {
   width: 100%;
-  min-height: 42px;
-  padding: 0 12px;
+  min-height: 50px;
+  padding: 0 14px;
   border: none;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.05);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
   color: #ffffff;
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   cursor: pointer;
   text-align: left;
-  transition: background 0.12s ease, transform 0.10s ease;
+  transition: background 0.12s ease;
 }
 
-.np-more-row:hover,
-.np-more-row.is-touch-hover,
-.lg-popover-item.is-touch-hover {
-  background: rgba(255, 255, 255, 0.14);
+.np-more-row:hover {
+  background: rgba(255, 255, 255, 0.11);
 }
 
 .np-more-row:active,
 .np-more-row.is-touch-hover {
   background: rgba(255, 255, 255, 0.18);
-  transform: scale(0.985);
 }
 
 .np-more-row svg {
@@ -2678,10 +2675,8 @@ body:not(.theme-dark) .np-more-row {
   color: #171a1d;
 }
 
-body:not(.theme-dark) .np-more-row:hover,
-body:not(.theme-dark) .np-more-row.is-touch-hover,
-body:not(.theme-dark) .lg-popover-item.is-touch-hover {
-  background: rgba(23, 26, 29, 0.11);
+body:not(.theme-dark) .np-more-row:hover {
+  background: rgba(23, 26, 29, 0.09);
 }
 
 body:not(.theme-dark) .np-more-row:active,
