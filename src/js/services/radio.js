@@ -1192,7 +1192,15 @@
       });
     }
 
-    // Resolve cached tracks first (free), plus up to 14 fresh unplayed Spotify lookups in polite batches of 4
+    // Adapt concurrency & lookup budget on cellular/metered networks (reduces slow 4G+ spikes)
+    const isMeteredDz = Boolean(
+      (typeof NetworkPolicy !== 'undefined' && typeof NetworkPolicy.isMetered === 'function' && NetworkPolicy.isMetered()) ||
+      (typeof navigator !== 'undefined' && navigator.connection && (navigator.connection.saveData || /^(slow-)?2g|3g$/i.test(navigator.connection.effectiveType || '')))
+    );
+    const maxFreshLookups = isMeteredDz ? 10 : 14;
+    const lookupBatchSize = isMeteredDz ? 2 : 4;
+
+    // Resolve cached tracks first (free), then fresh unplayed Spotify lookups in adaptive batches
     const resolvedItems = [];
     const toLookup = [];
     for (let i = 0; i < candidateRaw.length; i++) {
@@ -1205,13 +1213,13 @@
           channel: 'deezer_graph',
           reason: c.reason
         });
-      } else if (toLookup.length < 14 && isFreshCandidate(c.tr)) {
+      } else if (toLookup.length < maxFreshLookups && isFreshCandidate(c.tr)) {
         toLookup.push(c);
       }
     }
 
-    for (let i = 0; i < toLookup.length; i += 4) {
-      const batch = toLookup.slice(i, i + 4);
+    for (let i = 0; i < toLookup.length; i += lookupBatchSize) {
+      const batch = toLookup.slice(i, i + lookupBatchSize);
       const hits = await Promise.all(
         batch.map(async (c) => {
           const lite = await resolveSingleDeezerTrack(c.tr);
@@ -1225,9 +1233,6 @@
         })
       );
       hits.forEach(h => { if (h) resolvedItems.push(h); });
-    }
-
-    if (toLookup.length > 0) {
       saveResolvedTrackCache();
     }
 

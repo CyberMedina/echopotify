@@ -1,9 +1,9 @@
 {
-  "version": "2.0.1",
-  "build": "2026.12.19-163",
-  "title": "Radio aún más precisa",
+  "version": "2.0.2",
+  "build": "2026.12.19-164",
+  "title": "Más ágil en datos móviles",
   "notes": [
-    "Evita mezclar géneros distintos desde tus playlists",
-    "Colas más coherentes en canciones de cualquier estilo"
+    "Optimiza la carga de recomendaciones en 4G y ahorro de datos",
+    "Guarda el caché por lote para no repetir búsquedas"
   ]
 }
