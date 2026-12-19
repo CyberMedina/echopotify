@@ -851,16 +851,18 @@ const MotionArtwork = (() => {
     // while Now Playing is closed (or while app is backgrounded, or in mobile Lyrics/Queue modes)
     const isHidden = typeof document !== 'undefined' && Boolean(document.hidden);
     const isMobilePortrait = (typeof Viewport !== 'undefined' && Viewport.isMobilePortrait());
-    const npVisibleForVideo = Boolean(
-      !isHidden &&
-      typeof state !== 'undefined' &&
-      state.isNowPlayingOpen &&
-      (!isMobilePortrait || state.nowPlayingMode === 'centered')
-    );
-
-    if (!isEnabled() || !npVisibleForVideo) {
+    if (!isEnabled() || isHidden || typeof state === 'undefined' || !state.isNowPlayingOpen) {
       if (videoEl.dataset.activeSrc) {
         clearVideo(videoEl);
+      }
+      return;
+    }
+
+    // On mobile Lyrics/Queue tab switch: PAUSE (keep decoded frame warm in videoEl) instead of
+    // clearing src, so returning to Cover view shows the animated video INSTANTLY (0ms flash)!
+    if (isMobilePortrait && state.nowPlayingMode !== 'centered') {
+      if (videoEl.dataset.activeSrc) {
+        videoEl.pause();
       }
       return;
     }

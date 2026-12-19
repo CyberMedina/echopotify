@@ -1,9 +1,9 @@
 {
-  "version": "2.0.5",
-  "build": "2026.12.19-167",
-  "title": "Portadas animadas más rápidas",
+  "version": "2.0.6",
+  "build": "2026.12.19-168",
+  "title": "Portada animada instantánea",
   "notes": [
-    "Reutiliza el video ya cargado al abrir el detalle del álbum",
-    "Precarga en Wi-Fi la portada animada de la siguiente canción"
+    "Al volver desde Cola o Letras, el video ya no se recarga",
+    "Transición sin parpadeo entre portada estática y animada"
   ]
 }
