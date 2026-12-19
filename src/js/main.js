@@ -1102,8 +1102,10 @@ syncLitePerfUI();
 // SILK BROWSER / PWA UPDATE DETECTOR (0-Byte HEAD/ETag + Event-Driven + 1-Tap Reload)
 // ============================================================================
 (function initSilkUpdateController() {
+  const versionMeta = document.querySelector('meta[name="app-version"]');
   const buildMeta = document.querySelector('meta[name="app-build"]');
   const currentBuild = buildMeta ? (buildMeta.getAttribute('content') || '').trim() : '';
+  const currentVersion = (versionMeta ? (versionMeta.getAttribute('content') || '').trim() : '') || '';
   const buildLabel = document.getElementById('appBuildVersionLabel');
   const btnLabel = document.getElementById('appUpdateBtnLabel');
   const forceUpdateBtn = document.getElementById('forceUpdateAppBtn');
@@ -1112,6 +1114,7 @@ syncLitePerfUI();
   let isChecking = false;
   let baselineSignature = '';
   let availableBuild = '';
+  let availableInfo = null; // { version, build, title, notes[] }
   let status = 'idle'; // 'idle' | 'checking' | 'up_to_date' | 'available'
   let lastCheckAt = 0;
   let idlePollTimer = null;
@@ -1123,6 +1126,11 @@ syncLitePerfUI();
     return idx >= 0 ? `b${buildStr.slice(idx + 1)}` : buildStr;
   }
 
+  function displayVersion(verStr, buildStr) {
+    if (verStr) return `v${verStr}`;
+    return formatShortBuild(buildStr);
+  }
+
   function ensureProfileUpdateDots() {
     document.querySelectorAll('.profile-btn').forEach((btn) => {
       if (!btn.querySelector('.profile-update-dot')) {
@@ -1132,6 +1140,103 @@ syncLitePerfUI();
         btn.appendChild(dot);
       }
     });
+  }
+
+  async function fetchReleaseNotes() {
+    try {
+      const res = await fetch(`./version.json?_=${Date.now()}`, { cache: 'no-store' });
+      if (!res || !res.ok) return null;
+      const data = await res.json();
+      if (!data || typeof data !== 'object') return null;
+      return {
+        version: String(data.version || '').trim(),
+        build: String(data.build || '').trim(),
+        title: String(data.title || '').trim(),
+        notes: Array.isArray(data.notes) ? data.notes.map(n => String(n || '').trim()).filter(Boolean).slice(0, 5) : []
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function showUpdatingOverlay(targetLabel) {
+    let overlay = document.getElementById('appUpdatingOverlay');
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = 'appUpdatingOverlay';
+      overlay.className = 'ota-updating-overlay';
+      overlay.setAttribute('role', 'status');
+      overlay.setAttribute('aria-live', 'polite');
+      overlay.innerHTML = `
+        <p class="ota-updating-title" id="otaUpdatingTitle"></p>
+        <div class="ota-progress-track"><div class="ota-progress-bar" id="otaProgressBar"></div></div>
+      `;
+      document.body.appendChild(overlay);
+    }
+    const titleEl = overlay.querySelector('#otaUpdatingTitle');
+    const barEl = overlay.querySelector('#otaProgressBar');
+    if (titleEl) {
+      titleEl.textContent = targetLabel ? `Actualizando a ${targetLabel}…` : 'Actualizando SpotiEcho…';
+    }
+    if (barEl) barEl.style.width = '22%';
+    requestAnimationFrame(() => {
+      overlay.classList.add('is-open');
+      if (barEl) setTimeout(() => { barEl.style.width = '68%'; }, 90);
+      if (barEl) setTimeout(() => { barEl.style.width = '92%'; }, 320);
+    });
+  }
+
+  function closeUpdateSheet() {
+    const sheet = document.getElementById('appUpdateSheet');
+    if (sheet) sheet.classList.remove('is-open');
+  }
+
+  function openUpdateSheet(info) {
+    const verLabel = displayVersion(info && info.version, (info && info.build) || availableBuild);
+    let sheet = document.getElementById('appUpdateSheet');
+    if (!sheet) {
+      sheet = document.createElement('div');
+      sheet.id = 'appUpdateSheet';
+      sheet.className = 'ota-sheet-backdrop';
+      sheet.setAttribute('role', 'dialog');
+      sheet.setAttribute('aria-modal', 'true');
+      sheet.innerHTML = `
+        <div class="ota-sheet-card">
+          <div class="ota-sheet-eyebrow" id="otaSheetEyebrow"></div>
+          <h3 class="ota-sheet-title" id="otaSheetTitle"></h3>
+          <p class="ota-sheet-subtitle" id="otaSheetSubtitle"></p>
+          <ul class="ota-sheet-notes" id="otaSheetNotes"></ul>
+          <div class="ota-sheet-actions">
+            <button type="button" class="ota-btn-primary" id="otaSheetConfirmBtn">Actualizar</button>
+            <button type="button" class="ota-btn-secondary" id="otaSheetDismissBtn">Más tarde</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(sheet);
+      sheet.addEventListener('click', (ev) => {
+        if (ev.target === sheet) closeUpdateSheet();
+      });
+      sheet.querySelector('#otaSheetDismissBtn').addEventListener('click', closeUpdateSheet);
+      sheet.querySelector('#otaSheetConfirmBtn').addEventListener('click', () => {
+        closeUpdateSheet();
+        forceHardReloadApp(availableBuild || String(Date.now()), verLabel);
+      });
+    }
+
+    sheet.querySelector('#otaSheetEyebrow').textContent = verLabel ? `SpotiEcho ${verLabel}` : 'Nueva versión';
+    sheet.querySelector('#otaSheetTitle').textContent = (info && info.title) || 'Hay una nueva versión';
+    sheet.querySelector('#otaSheetSubtitle').textContent = 'Tu música seguirá donde la dejaste al terminar.';
+    const notesEl = sheet.querySelector('#otaSheetNotes');
+    notesEl.innerHTML = '';
+    const notes = (info && Array.isArray(info.notes) && info.notes.length > 0)
+      ? info.notes
+      : ['Mejoras de rendimiento y estabilidad'];
+    notes.forEach((line) => {
+      const li = document.createElement('li');
+      li.textContent = line;
+      notesEl.appendChild(li);
+    });
+    requestAnimationFrame(() => sheet.classList.add('is-open'));
   }
 
   function renderUpdateUI() {
@@ -1149,31 +1254,43 @@ syncLitePerfUI();
     }
 
     if (btnLabel) {
-      if (hasUpdate) {
-        btnLabel.textContent = 'Nueva versión disponible';
-      } else {
-        btnLabel.textContent = 'Buscar actualizaciones';
-      }
+      btnLabel.textContent = hasUpdate ? 'Actualización disponible' : 'Versión de la app';
     }
 
     if (buildLabel) {
       if (hasUpdate) {
-        buildLabel.textContent = `${formatShortBuild(currentBuild)} → ${formatShortBuild(availableBuild)}`;
+        const nextVer = (availableInfo && availableInfo.version) ? `v${availableInfo.version}` : formatShortBuild(availableBuild);
+        buildLabel.textContent = nextVer;
       } else if (status === 'checking') {
         buildLabel.textContent = 'Buscando…';
-      } else if (status === 'up_to_date' && currentBuild) {
-        buildLabel.textContent = `v${currentBuild}`;
-      } else if (currentBuild) {
-        buildLabel.textContent = `v${currentBuild}`;
+      } else {
+        buildLabel.textContent = displayVersion(currentVersion, currentBuild);
       }
     }
   }
 
+  // Subtle post-update confirmation toast (once per version)
+  try {
+    const seenKey = 'sp_last_seen_version';
+    const curVerId = currentVersion || currentBuild;
+    const prevVerId = localStorage.getItem(seenKey);
+    if (curVerId && prevVerId && prevVerId !== curVerId) {
+      setTimeout(() => {
+        if (typeof showToast === 'function') {
+          showToast(`Ya tienes SpotiEcho ${displayVersion(currentVersion, currentBuild)}`, true);
+        }
+      }, 1200);
+    }
+    if (curVerId) localStorage.setItem(seenKey, curVerId);
+  } catch (_) { }
+
   renderUpdateUI();
 
-  async function forceHardReloadApp(tag) {
+  async function forceHardReloadApp(tag, verLabel = '') {
     if (isReloading) return;
     isReloading = true;
+    showUpdatingOverlay(verLabel || ((availableInfo && availableInfo.version) ? `v${availableInfo.version}` : ''));
+    await new Promise((r) => setTimeout(r, 380));
     // Save active track & position so the new Web Playback SDK device auto-resumes after update reload
     try {
       if (typeof state !== 'undefined' && state.isPlaying && state.playingTrackUri) {
@@ -1232,12 +1349,27 @@ syncLitePerfUI();
   }
 
   if (forceUpdateBtn) {
-    forceUpdateBtn.addEventListener('click', (e) => {
+    forceUpdateBtn.addEventListener('click', async (e) => {
       e.stopPropagation();
-      if (typeof showToast === 'function') {
-        showToast(availableBuild ? `Instalando v${availableBuild}...` : 'Actualizando SpotiEcho...', true);
+      const hasUpdate = Boolean(availableBuild && availableBuild !== currentBuild);
+      if (hasUpdate) {
+        if (!availableInfo) {
+          availableInfo = await fetchReleaseNotes();
+          renderUpdateUI();
+        }
+        openUpdateSheet(availableInfo);
+        return;
       }
-      forceHardReloadApp(availableBuild || String(Date.now()));
+      const res = await checkForRemoteAppUpdate({ force: true, allowAutoReload: false });
+      if (res && res.availableBuild && res.availableBuild !== currentBuild) {
+        if (!availableInfo) {
+          availableInfo = await fetchReleaseNotes();
+          renderUpdateUI();
+        }
+        openUpdateSheet(availableInfo);
+      } else if (typeof showToast === 'function') {
+        showToast(`Ya tienes la última versión (${displayVersion(currentVersion, currentBuild)})`, true);
+      }
     });
   }
 
@@ -1373,7 +1505,14 @@ syncLitePerfUI();
         forceHardReloadApp(remoteBuild);
       } else if (toastShownForBuild !== remoteBuild && typeof showToast === 'function') {
         toastShownForBuild = remoteBuild;
-        showToast(`Actualización disponible (${formatShortBuild(remoteBuild)}) · Abre Perfil`, true);
+        fetchReleaseNotes().then((notes) => {
+          if (notes) {
+            availableInfo = notes;
+            renderUpdateUI();
+          }
+          const lbl = displayVersion(notes && notes.version, remoteBuild);
+          showToast(`Actualización disponible (${lbl})`, true);
+        });
       }
 
       return { status, currentBuild, availableBuild };
@@ -1398,10 +1537,17 @@ syncLitePerfUI();
     status = 'available';
     stopBackgroundPolling();
     renderUpdateUI();
-    if (toastShownForBuild !== cleanBuild && typeof showToast === 'function') {
-      toastShownForBuild = cleanBuild;
-      showToast(`Actualización lista (${formatShortBuild(cleanBuild)}) · Abre Perfil`, true);
-    }
+    fetchReleaseNotes().then((notes) => {
+      if (notes) {
+        availableInfo = notes;
+        renderUpdateUI();
+      }
+      if (toastShownForBuild !== cleanBuild && typeof showToast === 'function') {
+        toastShownForBuild = cleanBuild;
+        const lbl = displayVersion(notes && notes.version, cleanBuild);
+        showToast(`Actualización disponible (${lbl})`, true);
+      }
+    });
   };
 
   window.onNativeOtaStatus = (stateStr) => {

@@ -2686,3 +2686,223 @@ body:not(.theme-dark) .np-more-row:active {
 body:not(.theme-dark) .np-more-row svg {
   color: rgba(23, 26, 29, 0.72);
 }
+
+/* ==========================================================================
+   NATIVE-STYLE OTA UPDATE SHEET & PROGRESS OVERLAY
+   ========================================================================== */
+.ota-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 12000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.56);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+
+.ota-sheet-backdrop.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.ota-sheet-card {
+  width: 100%;
+  max-width: 390px;
+  padding: 26px 24px 22px;
+  border-radius: 26px;
+  background: rgba(28, 30, 34, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+  text-align: left;
+  transform: translateY(14px) scale(0.97);
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ota-sheet-backdrop.is-open .ota-sheet-card {
+  transform: translateY(0) scale(1);
+}
+
+body:not(.theme-dark) .ota-sheet-card {
+  background: rgba(252, 252, 254, 0.95);
+  border-color: rgba(23, 26, 29, 0.10);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.22);
+  color: #171a1d;
+}
+
+.ota-sheet-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(10, 132, 255, 0.18);
+  color: #5eb0ff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-bottom: 12px;
+}
+
+body:not(.theme-dark) .ota-sheet-eyebrow {
+  background: rgba(0, 122, 255, 0.12);
+  color: #007aff;
+}
+
+.ota-sheet-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.ota-sheet-subtitle {
+  margin: 6px 0 18px;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.68);
+  line-height: 1.4;
+}
+
+body:not(.theme-dark) .ota-sheet-subtitle {
+  color: rgba(23, 26, 29, 0.62);
+}
+
+.ota-sheet-notes {
+  margin: 0 0 22px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ota-sheet-notes li {
+  position: relative;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.ota-sheet-notes li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #5eb0ff;
+}
+
+body:not(.theme-dark) .ota-sheet-notes li {
+  color: rgba(23, 26, 29, 0.88);
+}
+
+body:not(.theme-dark) .ota-sheet-notes li::before {
+  background: #007aff;
+}
+
+.ota-sheet-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ota-btn-primary {
+  width: 100%;
+  height: 46px;
+  border: none;
+  border-radius: 14px;
+  background: #ffffff;
+  color: #111316;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.15s ease;
+}
+
+.ota-btn-primary:active {
+  transform: scale(0.98);
+  opacity: 0.9;
+}
+
+body:not(.theme-dark) .ota-btn-primary {
+  background: #111316;
+  color: #ffffff;
+}
+
+.ota-btn-secondary {
+  width: 100%;
+  height: 42px;
+  border: none;
+  border-radius: 14px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.68);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ota-btn-secondary:active {
+  opacity: 0.7;
+}
+
+body:not(.theme-dark) .ota-btn-secondary {
+  color: rgba(23, 26, 29, 0.62);
+}
+
+.ota-updating-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 12500;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  background: rgba(12, 14, 18, 0.78);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  color: #ffffff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.ota-updating-overlay.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.ota-updating-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.ota-progress-track {
+  width: min(240px, 72vw);
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.ota-progress-bar {
+  width: 18%;
+  height: 100%;
+  border-radius: 999px;
+  background: #ffffff;
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
