@@ -1155,7 +1155,44 @@
       pushRaw(tr, 0.56 - idx * 0.04, `Esencial de ${primaryArtistName}`);
     });
 
-    // Resolve cached tracks first (free), plus up to 14 fresh Spotify lookups in polite batches of 4
+    // Helper: check if a raw Deezer candidate is already played/recent so we don't waste lookups
+    const isFreshCandidate = (tr) => {
+      const cTitle = normalizeCanonicalTitle(tr.title);
+      if (cTitle && sessionCtx.sessionPlayedCanonical.has(cTitle)) return false;
+      const known = findKnownTrackByCanon(tr.title, tr.artist);
+      if (known) {
+        if (sessionCtx.sessionPlayedIds.has(known.id)) return false;
+        if (sessionCtx.recentHistoryIds.includes(known.id)) return false;
+      }
+      return true;
+    };
+
+    const relatedArtists = (Array.isArray(dz.related) ? dz.related : [])
+      .filter(a => a && a.name)
+      .map(a => ({ id: `dz_${a.id}`, name: a.name, weight: a.nbFan || 1, fromDeezer: true }));
+
+    // Drift-safe 1-hop expansion: ONLY when fresh unplayed tracks from direct radio fall below 14.
+    // Picks up to 2 directly related artists (never chained beyond 1 hop) and attenuates similarity (0.72).
+    let freshCount = candidateRaw.reduce((acc, c) => acc + (isFreshCandidate(c.tr) ? 1 : 0), 0);
+    if (freshCount < 14 && relatedArtists.length > 0) {
+      const hopTargets = relatedArtists.slice(0, 2);
+      const hopGraphs = await Promise.all(
+        hopTargets.map(ra => fetchDeezerArtistGraph(ra.name).catch(() => null))
+      );
+      hopGraphs.forEach((hDz, hIdx) => {
+        if (!hDz || !Array.isArray(hDz.radio)) return;
+        const relName = hopTargets[hIdx].name;
+        const hLen = Math.max(1, hDz.radio.length);
+        hDz.radio.forEach((tr, idx) => {
+          const isSeedArt = normArtistKey(tr.artist) === seedNormName;
+          const posFactor = 1 - (idx / hLen) * 0.30;
+          const sim = (isSeedArt ? 0.50 : 0.72) * posFactor;
+          pushRaw(tr, sim, `Escena de ${relName}`);
+        });
+      });
+    }
+
+    // Resolve cached tracks first (free), plus up to 14 fresh unplayed Spotify lookups in polite batches of 4
     const resolvedItems = [];
     const toLookup = [];
     for (let i = 0; i < candidateRaw.length; i++) {
@@ -1168,7 +1205,7 @@
           channel: 'deezer_graph',
           reason: c.reason
         });
-      } else if (toLookup.length < 14) {
+      } else if (toLookup.length < 14 && isFreshCandidate(c.tr)) {
         toLookup.push(c);
       }
     }
@@ -1193,10 +1230,6 @@
     if (toLookup.length > 0) {
       saveResolvedTrackCache();
     }
-
-    const relatedArtists = (Array.isArray(dz.related) ? dz.related : [])
-      .filter(a => a && a.name)
-      .map(a => ({ id: `dz_${a.id}`, name: a.name, weight: a.nbFan || 1, fromDeezer: true }));
 
     return {
       items: resolvedItems,
