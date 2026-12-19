@@ -487,11 +487,11 @@ body.layout-mobile .np-main-grid.np-mode-queue .np-transport-row {
 body.layout-mobile .np-main-grid.np-mode-queue .np-right-queue {
   -webkit-mask-image: linear-gradient(to bottom,
       #000000 0%,
-      #000000 88%,
+      #000000 94%,
       transparent 100%);
   mask-image: linear-gradient(to bottom,
       #000000 0%,
-      #000000 88%,
+      #000000 94%,
       transparent 100%);
 }
 

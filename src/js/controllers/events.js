@@ -1915,6 +1915,21 @@ function scheduleSdkSkipVerification(expectedTrack, fallbackUris, fallbackRemain
   }, 950);
 }
 
+let coalescedSkipPlayTimer = null;
+
+function scheduleCoalescedPlayUris(uris, remaining, opts = {}, delayMs = 170) {
+  if (coalescedSkipPlayTimer) {
+    clearTimeout(coalescedSkipPlayTimer);
+    coalescedSkipPlayTimer = null;
+  }
+  const armedSeq = playbackActionSeq;
+  coalescedSkipPlayTimer = setTimeout(() => {
+    coalescedSkipPlayTimer = null;
+    if (armedSeq !== playbackActionSeq) return;
+    playSpotifyUris(uris, remaining, opts);
+  }, delayMs);
+}
+
 async function skipNextTrack() {
   if (typeof logAppEvent === 'function') {
     logAppEvent('PLAY', 'skipNextTrack() llamado', {
@@ -2032,7 +2047,7 @@ async function skipNextTrack() {
       }
       const forwardUris = [nextTrack.uri, ...remaining.slice(0, 19).map(t => t.uri)].filter(Boolean);
       if (forwardUris.length > 0) {
-        await playSpotifyUris(forwardUris, remaining, { keepAutoplaySession: true });
+        scheduleCoalescedPlayUris(forwardUris, remaining, { keepAutoplaySession: true });
       }
       return;
     }
@@ -2141,7 +2156,7 @@ async function skipNextTrack() {
     if (shouldDirectPutPlay) {
       const nextUris = [pickedNextTrack.uri, ...pickedRemaining.slice(0, 19).map(t => t.uri)].filter(Boolean);
       if (nextUris.length > 0) {
-        await playSpotifyUris(nextUris, pickedRemaining, {
+        scheduleCoalescedPlayUris(nextUris, pickedRemaining, {
           keepAutoplaySession: Boolean(state.isAutoplayQueue),
           keepLocalContext: Boolean(state.isLocalContextQueue),
           keepPollutedGuard: wasPollutedCloudQueue
