@@ -10,6 +10,9 @@ let isHandlingNativePopState = false;
 
 function pushNativeBackStep(tag) {
   if (isHandlingNativePopState) return;
+  // In native Capacitor APK, MainActivity routes hardware/gesture Back directly to window.handleNativeBackPress()
+  // so pushing redundant window.history entries only bloats history.length.
+  if (typeof window !== 'undefined' && window.SpotiEchoNative) return;
   if (typeof window === 'undefined' || !window.history || typeof window.history.pushState !== 'function') return;
   try {
     window.history.pushState({ spNav: tag || 'step', ts: Date.now() }, '');
@@ -73,42 +76,99 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
   });
 }
 
+function normalizeNavEntityKey(screenName, rawId) {
+  if (!rawId) return '';
+  const str = String(rawId).trim();
+  if (!str) return '';
+  const ent = (typeof liveCatalog !== 'undefined' && liveCatalog && liveCatalog.entities)
+    ? liveCatalog.entities[str]
+    : null;
+  if (screenName === 'artist') {
+    if (ent && ent.spotifyId) return String(ent.spotifyId);
+    const stripped = str.replace(/^art_/, '');
+    if (/^[0-9A-Za-z]{22}$/.test(stripped)) return stripped;
+    if (ent && (ent.name || ent.title)) return String(ent.name || ent.title).trim().toLowerCase();
+    return stripped.toLowerCase();
+  }
+  if (screenName === 'album') {
+    if (str === 'liked_songs' || (ent && ent.type === 'liked')) return 'liked_songs';
+    if (ent && ent.spotifyId) return String(ent.spotifyId);
+    return str.replace(/^(alb_|pl_)/, '');
+  }
+  return str;
+}
+
+function getScreenScrollTop(screenName) {
+  if (!screenName) return 0;
+  const sec = document.getElementById(`view-${screenName}`);
+  return sec ? Math.max(0, Math.round(sec.scrollTop || 0)) : 0;
+}
+
 function switchScreen(screenName, opts = {}) {
   const isBack = Boolean(opts.isBack);
+  const prevScreen = state.activeScreen;
+
+  // Save scroll position of the screen we are leaving on the top of navStack
+  if (!isBack && prevScreen && Array.isArray(state.navStack) && state.navStack.length > 0) {
+    const topEntry = state.navStack[state.navStack.length - 1];
+    if (topEntry && typeof topEntry === 'object' && topEntry.screen === prevScreen) {
+      topEntry.scrollTop = getScreenScrollTop(prevScreen);
+    }
+  }
+
+  // Cancel in-flight fetches ONLY for the detail screen we are leaving (never the one we are entering!)
+  if (prevScreen && prevScreen !== screenName && (prevScreen === 'album' || prevScreen === 'artist')) {
+    if (typeof window.invalidatePendingDetailLoads === 'function') {
+      window.invalidatePendingDetailLoads(prevScreen);
+    }
+  }
+
   if (!isBack) {
     if (screenName === 'home' || screenName === 'library' || screenName === 'search' || screenName === 'login') {
-      state.navStack = [{ screen: screenName }];
-      if (screenName === 'library' || screenName === 'search') {
+      state.navStack = [{ screen: screenName, scrollTop: 0 }];
+      if ((screenName === 'library' || screenName === 'search') && prevScreen !== screenName) {
         pushNativeBackStep(screenName);
       }
     } else {
-      pushNativeBackStep(screenName);
-      if (!Array.isArray(state.navStack)) state.navStack = [{ screen: 'home' }];
+      if (!Array.isArray(state.navStack) || state.navStack.length === 0) {
+        state.navStack = [{ screen: 'home', scrollTop: 0 }];
+      }
       const currentEntry = {
         screen: screenName,
-        entityId: state.selectedEntityId,
-        artistId: state.selectedArtistId
+        entityId: screenName === 'album' ? state.selectedEntityId : null,
+        artistId: screenName === 'artist' ? state.selectedArtistId : null,
+        artistHint: screenName === 'artist' ? (opts.artistHint || null) : null,
+        navKey: screenName === 'album'
+          ? normalizeNavEntityKey('album', state.selectedEntityId)
+          : (screenName === 'artist' ? normalizeNavEntityKey('artist', state.selectedArtistId) : screenName),
+        scrollTop: 0
       };
 
-      // Si la pantalla a la que navegamos ya existe previamente en la pila (ej. Album A -> Artista -> Album A),
-      // recortar la pila hasta esa entrada para erradicar cualquier ciclo o bucle infinito de "atrás".
+      // Deduplicate & trim cycles (e.g. Album A -> Artist -> Album A, or same artist opened via slug vs spotifyId)
       const existingIdx = state.navStack.findIndex(entry => {
         if (!entry) return false;
         const eScreen = typeof entry === 'string' ? entry : entry.screen;
         if (eScreen !== screenName) return false;
-        if (screenName === 'album' && typeof entry === 'object') return entry.entityId === currentEntry.entityId;
-        if (screenName === 'artist' && typeof entry === 'object') return entry.artistId === currentEntry.artistId;
+        if (screenName === 'album' && typeof entry === 'object') {
+          const eKey = entry.navKey || normalizeNavEntityKey('album', entry.entityId);
+          return Boolean(eKey && currentEntry.navKey && eKey === currentEntry.navKey);
+        }
+        if (screenName === 'artist' && typeof entry === 'object') {
+          const eKey = entry.navKey || normalizeNavEntityKey('artist', entry.artistId);
+          return Boolean(eKey && currentEntry.navKey && eKey === currentEntry.navKey);
+        }
         return true;
       });
 
       if (existingIdx >= 0) {
         state.navStack = state.navStack.slice(0, existingIdx + 1);
+        state.navStack[existingIdx] = { ...state.navStack[existingIdx], ...currentEntry };
       } else {
+        pushNativeBackStep(screenName);
         state.navStack.push(currentEntry);
       }
     }
   }
-  const prevScreen = state.activeScreen;
   state.activeScreen = screenName;
 
   document.querySelectorAll('.screen-view').forEach(sec => {
@@ -215,8 +275,23 @@ function switchScreen(screenName, opts = {}) {
   }
   if (typeof syncSystemBarsColor === 'function') syncSystemBarsColor();
 
+  if (isBack && typeof opts.restoreScrollTop === 'number') {
+    const targetSec = document.getElementById(`view-${screenName}`);
+    const savedY = Math.max(0, opts.restoreScrollTop);
+    if (targetSec) {
+      targetSec.scrollTop = savedY;
+      requestAnimationFrame(() => {
+        if (state.activeScreen === screenName) targetSec.scrollTop = savedY;
+      });
+    }
+  }
+
   if (typeof uiLog === 'function') {
-    const stackStr = (state.navStack || []).map(s => typeof s === 'object' ? `${s.screen}:${s.entityId || s.artistId || ''}` : s).join(' > ');
+    const stackStr = (state.navStack || []).map(s => {
+      if (typeof s !== 'object' || !s) return String(s || '');
+      const id = s.screen === 'album' ? s.entityId : (s.screen === 'artist' ? s.artistId : '');
+      return id ? `${s.screen}:${id}` : s.screen;
+    }).join(' > ');
     uiLog('NAV', `switchScreen(${screenName})${isBack ? ' [BACK]' : ''} | stack: ${stackStr}`);
   }
 }
@@ -227,34 +302,33 @@ function goBack() {
     return;
   }
 
+  // Cancel any in-flight detail fetch from the screen we are leaving
+  if ((state.activeScreen === 'album' || state.activeScreen === 'artist') && typeof window.invalidatePendingDetailLoads === 'function') {
+    window.invalidatePendingDetailLoads(state.activeScreen);
+  }
+
   if (Array.isArray(state.navStack) && state.navStack.length > 1) {
     state.navStack.pop(); // Remover la pantalla actual
     const prev = state.navStack[state.navStack.length - 1];
     const prevScreen = (prev && typeof prev === 'object') ? (prev.screen || 'home') : (prev || 'home');
+    const savedScroll = (prev && typeof prev === 'object' && typeof prev.scrollTop === 'number') ? prev.scrollTop : 0;
 
-    // Restaurar los IDs de entidad/artista asociados a la pantalla anterior
+    // Re-render full detail view when returning to a previous Album/Playlist or Artist so zero stale DOM remains
     if (prev && typeof prev === 'object') {
-      if (prevScreen === 'album' && prev.entityId) {
-        state.selectedEntityId = prev.entityId;
-        const entity = liveCatalog.entities[prev.entityId];
-        if (entity) {
-          const detailCoverEl = document.getElementById('albumDetailCover');
-          if (detailCoverEl) swapHeroImageAtomically(detailCoverEl, entity.coverLarge || entity.cover, entity.cover);
-          const titleEl = document.getElementById('albumDetailTitle');
-          if (titleEl) titleEl.textContent = entity.title || 'Álbum';
-          renderAlbumDetailArtist(entity);
-          const metaEl = document.getElementById('albumDetailMeta');
-          if (metaEl) metaEl.textContent = entity.meta || '';
-        }
-      } else if (prevScreen === 'artist' && prev.artistId) {
-        state.selectedArtistId = prev.artistId;
+      if (prevScreen === 'album' && prev.entityId && typeof openEntityDetail === 'function') {
+        openEntityDetail(prev.entityId, { isBack: true, restoreScrollTop: savedScroll });
+        return;
+      }
+      if (prevScreen === 'artist' && prev.artistId && typeof openArtistDetail === 'function') {
+        openArtistDetail(prev.artistId, prev.artistHint || null, { isBack: true, restoreScrollTop: savedScroll });
+        return;
       }
     }
 
-    switchScreen(prevScreen, { isBack: true });
+    switchScreen(prevScreen, { isBack: true, restoreScrollTop: savedScroll });
   } else {
-    state.navStack = [{ screen: 'home' }];
-    switchScreen('home', { isBack: true });
+    state.navStack = [{ screen: 'home', scrollTop: 0 }];
+    switchScreen('home', { isBack: true, restoreScrollTop: 0 });
   }
 }
 

@@ -160,7 +160,9 @@ async function toggleLikeTrack(trackIdInput, trackInfo = null) {
   if (state.activeScreen === 'library' && liveCatalog.libraryFilter === 'liked') {
     renderLibrary('liked');
   } else if (state.activeScreen === 'album' && (state.selectedEntityId === 'liked_songs' || (liveCatalog.entities[state.selectedEntityId] && liveCatalog.entities[state.selectedEntityId].type === 'liked'))) {
-    openEntityDetail(state.selectedEntityId || 'liked_songs');
+    const albumViewEl = document.getElementById('view-album');
+    const keepScroll = albumViewEl ? Math.max(0, Math.round(albumViewEl.scrollTop || 0)) : 0;
+    openEntityDetail(state.selectedEntityId || 'liked_songs', { isBack: true, restoreScrollTop: keepScroll });
   }
 }
 
@@ -393,9 +395,19 @@ function formatCompactArtistCount(total) {
 }
 
 let artistDetailOpenSeq = 0;
+let entityDetailOpenSeq = 0;
 
-async function openArtistDetail(entityId, artistHint = null) {
+if (typeof window !== 'undefined') {
+  window.invalidatePendingDetailLoads = (targetScreen = 'all') => {
+    if (targetScreen === 'all' || targetScreen === 'artist') artistDetailOpenSeq++;
+    if (targetScreen === 'all' || targetScreen === 'album') entityDetailOpenSeq++;
+  };
+}
+
+async function openArtistDetail(entityId, artistHint = null, opts = {}) {
   const openSeq = ++artistDetailOpenSeq;
+  const isBack = Boolean(opts && opts.isBack);
+  const restoreScrollTop = (opts && typeof opts.restoreScrollTop === 'number') ? opts.restoreScrollTop : 0;
   if (state.isNowPlayingOpen) {
     closeNowPlaying();
   }
@@ -492,12 +504,17 @@ async function openArtistDetail(entityId, artistHint = null) {
   }
 
   // Switch view to artist (extracts palette synchronously from cover/coverLarge or preserves previous tint until API loads)
-  switchScreen('artist');
+  switchScreen('artist', { isBack, restoreScrollTop, artistHint });
   const artistViewEl = document.getElementById('view-artist');
   if (artistViewEl) {
-    artistViewEl.classList.remove('is-scrolled');
-    artistViewEl.scrollTop = 0;
-    requestAnimationFrame(() => { artistViewEl.scrollTop = 0; });
+    const targetY = isBack ? Math.max(0, restoreScrollTop) : 0;
+    artistViewEl.classList.toggle('is-scrolled', targetY > 24);
+    artistViewEl.scrollTop = targetY;
+    requestAnimationFrame(() => {
+      if (openSeq === artistDetailOpenSeq && state.activeScreen === 'artist') {
+        artistViewEl.scrollTop = targetY;
+      }
+    });
   }
 
   // Populate Information Tab
@@ -747,16 +764,19 @@ function renderAlbumDetailArtist(entity) {
   }
 }
 
-async function openEntityDetail(entityId) {
+async function openEntityDetail(entityId, opts = {}) {
+  const openSeq = ++entityDetailOpenSeq;
+  const isBack = Boolean(opts && opts.isBack);
+  const restoreScrollTop = (opts && typeof opts.restoreScrollTop === 'number') ? opts.restoreScrollTop : 0;
   state.selectedEntityId = entityId;
   let entity = liveCatalog.entities[entityId];
   if (!entity) {
-    if (typeof entityId === 'string' && entityId.startsWith('art_')) return openArtistDetail(entityId);
+    if (typeof entityId === 'string' && entityId.startsWith('art_')) return openArtistDetail(entityId, null, opts);
     return;
   }
 
   if (entity && (entity.type === 'artist' || (typeof entityId === 'string' && entityId.startsWith('art_')))) {
-    return openArtistDetail(entityId);
+    return openArtistDetail(entityId, null, opts);
   }
 
   if (entityId === 'liked_songs' || entity.type === 'liked') {
@@ -787,11 +807,16 @@ async function openEntityDetail(entityId) {
   }
 
   // switchScreen('album') sets state.activeScreen='album' and extracts palette synchronously (0ms) from cached DOM <img> or paletteCache
-  switchScreen('album');
+  switchScreen('album', { isBack, restoreScrollTop });
   const albumViewEl = document.getElementById('view-album');
   if (albumViewEl) {
-    albumViewEl.scrollTop = 0;
-    requestAnimationFrame(() => { albumViewEl.scrollTop = 0; });
+    const targetY = isBack ? Math.max(0, restoreScrollTop) : 0;
+    albumViewEl.scrollTop = targetY;
+    requestAnimationFrame(() => {
+      if (openSeq === entityDetailOpenSeq && state.activeScreen === 'album') {
+        albumViewEl.scrollTop = targetY;
+      }
+    });
   }
   const willFetchAlbumDetails = Boolean(!entity.tracks && entity.spotifyId && entity.type === 'album');
   const hasCachedMotion = Boolean(
@@ -813,6 +838,7 @@ async function openEntityDetail(entityId) {
 
     if (entity.type === 'playlist') {
       const plData = await spotifyFetch(`/playlists/${entity.spotifyId}`);
+      if (openSeq !== entityDetailOpenSeq) return;
       if (plData) {
         if (plData.images && plData.images.length > 0 && (!entity.cover || entity.cover === DEFAULT_PLAYLIST_COVER)) {
           const freshLarge = getSpotifyImage(plData.images, 'large');
@@ -872,6 +898,7 @@ async function openEntityDetail(entityId) {
       }
     } else if (entity.type === 'album') {
       const albData = await spotifyFetch(`/albums/${entity.spotifyId}`);
+      if (openSeq !== entityDetailOpenSeq) return;
       if (albData) {
         const releaseYear = albData.release_date ? String(albData.release_date).split('-')[0] : '';
         const typeLabel = albData.album_type === 'single'
@@ -927,6 +954,7 @@ async function openEntityDetail(entityId) {
       }
     } else if (entity.type === 'artist') {
       const topData = await spotifyFetch(`/artists/${entity.spotifyId}/top-tracks?market=from_token`);
+      if (openSeq !== entityDetailOpenSeq) return;
       if (topData && Array.isArray(topData.tracks)) {
         entity.tracks = topData.tracks.map((t, idx) => {
           const imgs = (t.album && Array.isArray(t.album.images)) ? t.album.images : [];
@@ -958,6 +986,7 @@ async function openEntityDetail(entityId) {
     }
   }
 
+  if (openSeq !== entityDetailOpenSeq) return;
   const tracks = entity.tracks || [];
   tracklistEl.innerHTML = tracks.map((track, idx) => {
     const isPlayingTrack = (state.playingTrackId && track.id === state.playingTrackId) ||
