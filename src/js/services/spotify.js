@@ -1991,10 +1991,12 @@ async function replenishAutoplayQueue() {
   if (state.nowPlayingMode === 'queue' && typeof renderQueuePanelUI === 'function') {
     renderQueuePanelUI();
   }
-  const cmdSeq = playbackActionSeq;
+  const reqSeedId = cleanTrackId(seed.id || seed.uri);
   try {
     const moreTracks = await fetchSpotifyAutoplayTracks(seed, 10);
-    if (cmdSeq !== playbackActionSeq || !state.isAutoplayQueue) return;
+    // Cancel only if autoplay ended or the user switched to a different track (pause/play/seek must NOT drop fetched recommendations!)
+    const curTrackId = cleanTrackId(state.playingTrackId || state.playingTrackUri);
+    if (!state.isAutoplayQueue || (reqSeedId && curTrackId && reqSeedId !== curTrackId)) return;
     if (Array.isArray(moreTracks) && moreTracks.length > 0) {
       const existingIds = new Set(
         (state.autoplaySessionTracks || []).map(t => cleanTrackId(t.id || t.uri))
