@@ -3143,6 +3143,27 @@ async function fetchAndRenderQueueForCurrentTrack(trackObj) {
         state.liveQueueTracks = mergedQueue;
         state.discoveryTracks = [];
         state.queueLoading = false;
+        // If filtering out recently played tracks left a tiny queue (<5) outside an album/playlist,
+        // seamlessly top it up with EchoRadio + Deezer graph (showing skeletons below existing rows)
+        if (!isSequentialNativeContext && mergedQueue.length < 5 && !state.autoplayLoading && typeof replenishAutoplayQueue === 'function') {
+          const curSeed = {
+            id: state.playingTrackId,
+            uri: state.playingTrackUri,
+            title: state.playingTrackTitle,
+            name: state.playingTrackTitle,
+            artist: state.playingArtist,
+            artists: state.playingArtists,
+            album: state.playingAlbumTitle,
+            cover: state.playingCover,
+            thumb: state.playingThumb || state.playingCover,
+            duration: state.durationSec || 210
+          };
+          state.isAutoplayQueue = true;
+          state.autoplaySessionTracks = (curSeed.id || curSeed.uri) ? [curSeed, ...mergedQueue] : [...mergedQueue];
+          state.autoplaySessionIndex = (curSeed.id || curSeed.uri) ? 0 : -1;
+          state.contextUpcomingTracks = mergedQueue;
+          replenishAutoplayQueue();
+        }
         if (state.nowPlayingMode === 'queue') {
           renderQueuePanelUI();
         }
