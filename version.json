@@ -1,9 +1,9 @@
 {
-  "version": "2.0.3",
-  "build": "2026.12.19-165",
-  "title": "Saltos más fluidos",
+  "version": "2.0.4",
+  "build": "2026.12.19-166",
+  "title": "Transiciones más suaves",
   "notes": [
-    "Cambios rápidos de canción más estables y sin cortes",
-    "Mejor visibilidad de la última canción en la cola"
+    "Micro-fade al pausar, reanudar y cambiar de canción",
+    "Sin cortes secos en los saltos rápidos"
   ]
 }

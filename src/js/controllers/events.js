@@ -1722,7 +1722,13 @@ async function togglePlayPause() {
   if (isLocalWebPlayerActive()) {
     try {
       if (!state.isPlaying && typeof webPlayer.pause === 'function') {
+        if (typeof fadeOutWebPlayerBeforeStop === 'function') {
+          await fadeOutWebPlayerBeforeStop(130);
+        }
         await webPlayer.pause();
+        if (typeof restoreWebPlayerVolumeImmediate === 'function') {
+          restoreWebPlayerVolumeImmediate();
+        }
         if (typeof logAppEvent === 'function') {
           logAppEvent('SDK', 'webPlayer.pause() resuelto', { seq: cmdSeq, ms: Math.round(performance.now() - t0) });
         }
@@ -1744,6 +1750,9 @@ async function togglePlayPause() {
         if (localState && localState.track_window && localState.track_window.current_track && typeof webPlayer.resume === 'function') {
           const posBefore = typeof localState.position === 'number' ? localState.position : Math.round((state.currentTimeSec || 0) * 1000);
           const curUri = localState.track_window.current_track.uri || state.playingTrackUri;
+          if (typeof fadeInWebPlayer === 'function') {
+            fadeInWebPlayer(180);
+          }
           await webPlayer.resume();
           if (typeof logAppEvent === 'function') {
             logAppEvent('SDK', 'webPlayer.resume() resuelto -> watchdog 950ms', {
@@ -1782,7 +1791,10 @@ async function togglePlayPause() {
           if (localState && localState.track_window && localState.track_window.current_track && typeof webPlayer.resume === 'function') {
             const posBefore = typeof localState.position === 'number' ? localState.position : Math.round((state.currentTimeSec || 0) * 1000);
             const curUri = localState.track_window.current_track.uri || state.playingTrackUri;
-            await webPlayer.resume();
+            if (typeof fadeInWebPlayer === 'function') {
+            fadeInWebPlayer(180);
+          }
+          await webPlayer.resume();
             if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(false);
             scheduleLocalSdkResumeWatchdog(cmdSeq, posBefore, curUri, devId);
             return;
@@ -1922,11 +1934,21 @@ function scheduleCoalescedPlayUris(uris, remaining, opts = {}, delayMs = 170) {
     clearTimeout(coalescedSkipPlayTimer);
     coalescedSkipPlayTimer = null;
   }
+  if (typeof fadeOutWebPlayerBeforeStop === 'function' && isLocalWebPlayerActive()) {
+    fadeOutWebPlayerBeforeStop(90).catch(() => { });
+  }
   const armedSeq = playbackActionSeq;
   coalescedSkipPlayTimer = setTimeout(() => {
     coalescedSkipPlayTimer = null;
-    if (armedSeq !== playbackActionSeq) return;
-    playSpotifyUris(uris, remaining, opts);
+    if (armedSeq !== playbackActionSeq) {
+      if (typeof restoreWebPlayerVolumeImmediate === 'function') restoreWebPlayerVolumeImmediate();
+      return;
+    }
+    playSpotifyUris(uris, remaining, opts).finally(() => {
+      if (typeof fadeInWebPlayer === 'function' && isLocalWebPlayerActive()) {
+        setTimeout(() => fadeInWebPlayer(220), 120);
+      }
+    });
   }, delayMs);
 }
 

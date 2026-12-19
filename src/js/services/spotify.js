@@ -368,6 +368,80 @@ function isLocalWebPlayerActive() {
   );
 }
 
+// --------------------------------------------------------------------------
+// LIGHTWEIGHT AUDIO MICRO-FADE (eliminates harsh digital cuts on pause/resume/skip)
+// --------------------------------------------------------------------------
+let sdkFadeTimer = null;
+let sdkTargetVolume = 0.85;
+let sdkVolumeCaptured = false;
+
+function cancelSdkVolumeFade() {
+  if (sdkFadeTimer) {
+    clearTimeout(sdkFadeTimer);
+    sdkFadeTimer = null;
+  }
+}
+
+async function ensureSdkTargetVolume() {
+  if (sdkVolumeCaptured || !webPlayer || typeof webPlayer.getVolume !== 'function') return sdkTargetVolume;
+  try {
+    const v = await webPlayer.getVolume();
+    if (typeof v === 'number' && v > 0.05 && v <= 1) {
+      sdkTargetVolume = v;
+      sdkVolumeCaptured = true;
+    }
+  } catch (_) { }
+  return sdkTargetVolume;
+}
+
+function fadeWebPlayerVolume(fromVol, toVol, durationMs = 140, steps = 4) {
+  cancelSdkVolumeFade();
+  if (!isLocalWebPlayerActive() || typeof webPlayer.setVolume !== 'function') {
+    return Promise.resolve();
+  }
+  const safeSteps = Math.max(1, steps);
+  const stepMs = Math.max(16, Math.round(durationMs / safeSteps));
+  return new Promise((resolve) => {
+    let i = 0;
+    const tick = () => {
+      i++;
+      if (!webPlayer || typeof webPlayer.setVolume !== 'function') {
+        sdkFadeTimer = null;
+        resolve();
+        return;
+      }
+      const progress = Math.min(1, i / safeSteps);
+      const nextVol = Math.max(0, Math.min(1, fromVol + (toVol - fromVol) * progress));
+      webPlayer.setVolume(nextVol).catch(() => { });
+      if (i >= safeSteps) {
+        sdkFadeTimer = null;
+        resolve();
+        return;
+      }
+      sdkFadeTimer = setTimeout(tick, stepMs);
+    };
+    tick();
+  });
+}
+
+async function fadeOutWebPlayerBeforeStop(durationMs = 120) {
+  if (!isLocalWebPlayerActive() || typeof webPlayer.setVolume !== 'function') return;
+  const target = await ensureSdkTargetVolume();
+  await fadeWebPlayerVolume(target, 0, durationMs, 4);
+}
+
+function fadeInWebPlayer(durationMs = 180) {
+  if (!isLocalWebPlayerActive() || typeof webPlayer.setVolume !== 'function') return;
+  const target = sdkTargetVolume || 0.85;
+  fadeWebPlayerVolume(0, target, durationMs, 4);
+}
+
+function restoreWebPlayerVolumeImmediate() {
+  cancelSdkVolumeFade();
+  if (!isLocalWebPlayerActive() || typeof webPlayer.setVolume !== 'function') return;
+  webPlayer.setVolume(sdkTargetVolume || 0.85).catch(() => { });
+}
+
 let lastSdkStateEventAt = 0;
 let lastSdkLoggedSig = '';
 let sdkLoadingStuckTimer = null;
