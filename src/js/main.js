@@ -1186,6 +1186,28 @@ syncLitePerfUI();
         sessionStorage.setItem('sp_ota_resume_track', JSON.stringify(snap));
       }
     } catch (_) { }
+    // Clear cached index.html entries so native OTA reload never serves stale ?v=... script tags
+    try {
+      if ('caches' in window && typeof caches.keys === 'function') {
+        const keys = await caches.keys();
+        await Promise.all(keys.map(async (k) => {
+          const c = await caches.open(k);
+          const reqs = await c.keys();
+          await Promise.all(
+            reqs
+              .filter(r => {
+                try {
+                  const p = new URL(r.url).pathname;
+                  return p.endsWith('/') || p.endsWith('/index.html');
+                } catch (_) {
+                  return false;
+                }
+              })
+              .map(r => c.delete(r))
+          );
+        }));
+      }
+    } catch (_) { }
     // In Native APK with local OTA bundle: swap directly to downloaded OTA without clearing offline shell!
     if (typeof window !== 'undefined' && window.SpotiEchoNative && typeof window.SpotiEchoNative.applyOtaUpdate === 'function') {
       try {

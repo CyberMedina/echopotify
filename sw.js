@@ -1,4 +1,4 @@
-const STATIC_CACHE = 'spotiecho-static-v12';
+const STATIC_CACHE = 'spotiecho-static-v13';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -61,8 +61,8 @@ self.addEventListener('fetch', (event) => {
       );
       return;
     }
-    // Stale-While-Revalidate for index.html -> instant ~20ms PWA boot (eliminates Chrome top loading bar)
-    // while silently updating cache in the background for the next launch
+    // Network-First for index.html (with fast 1.2s offline/slow-network fallback to cache)
+    // Ensures every OTA/push activates on the VERY FIRST reload — never stuck on stale ?v=... tags!
     const cacheKey = new Request(url.origin + url.pathname);
     event.respondWith(
       caches.open(STATIC_CACHE).then(async (cache) => {
@@ -75,11 +75,16 @@ self.addEventListener('fetch', (event) => {
             return fresh;
           })
           .catch(() => null);
-        if (cached) {
-          event.waitUntil(networkPromise);
-          return cached;
+        if (!cached) {
+          return (await networkPromise) || fetch(event.request);
         }
-        return (await networkPromise) || fetch(event.request);
+        const timed = await Promise.race([
+          networkPromise,
+          new Promise((resolve) => setTimeout(() => resolve(null), 1200))
+        ]);
+        if (timed) return timed;
+        event.waitUntil(networkPromise);
+        return cached;
       })
     );
     return;
