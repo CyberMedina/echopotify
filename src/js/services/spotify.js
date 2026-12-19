@@ -655,6 +655,23 @@ function initWebPlayer() {
           });
         }
       }
+      // Auto-resume playback after an in-app update reload (avoids silent dead old device_id)
+      try {
+        const rawResume = (typeof sessionStorage !== 'undefined') ? sessionStorage.getItem('sp_ota_resume_track') : null;
+        if (rawResume) {
+          sessionStorage.removeItem('sp_ota_resume_track');
+          const snap = JSON.parse(rawResume);
+          if (snap && snap.uri && snap.ts && (Date.now() - snap.ts) < 30000) {
+            if (typeof logAppEvent === 'function') {
+              logAppEvent('RESUME', `Auto-resume tras actualización: ${snap.title || snap.uri}`, { posMs: snap.posMs || 0, dev: device_id.slice(0, 8) });
+            }
+            const resumeCmdSeq = ++playbackActionSeq;
+            setTimeout(() => {
+              executeSpotifyPlay({ uris: [snap.uri], position_ms: Math.max(0, snap.posMs || 0) }, resumeCmdSeq, { suppressErrorUI: true });
+            }, 350);
+          }
+        }
+      } catch (_) { }
     });
 
     webPlayer.addListener('not_ready', ({ device_id }) => {

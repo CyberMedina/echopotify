@@ -1174,6 +1174,18 @@ syncLitePerfUI();
   async function forceHardReloadApp(tag) {
     if (isReloading) return;
     isReloading = true;
+    // Save active track & position so the new Web Playback SDK device auto-resumes after update reload
+    try {
+      if (typeof state !== 'undefined' && state.isPlaying && state.playingTrackUri) {
+        const snap = {
+          uri: state.playingTrackUri,
+          title: state.playingTrackTitle || '',
+          posMs: Math.max(0, Math.round((state.currentTimeSec || 0) * 1000)),
+          ts: Date.now()
+        };
+        sessionStorage.setItem('sp_ota_resume_track', JSON.stringify(snap));
+      }
+    } catch (_) { }
     // In Native APK with local OTA bundle: swap directly to downloaded OTA without clearing offline shell!
     if (typeof window !== 'undefined' && window.SpotiEchoNative && typeof window.SpotiEchoNative.applyOtaUpdate === 'function') {
       try {
