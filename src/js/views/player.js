@@ -3564,11 +3564,14 @@ function updateActiveDeviceBadgeUI(device) {
     cachedDeviceRowEl.classList.add('has-device');
     cachedDeviceRowEl.classList.toggle('is-external-device', !isLocalDevice);
     cachedDeviceRowEl.title = `Escuchando en: ${name} (toca para cambiar)`;
-    if (device.type) {
+    if (device.type || isLocalDevice) {
       const oldIcon = cachedDeviceRowEl.querySelector('.np-device-icon');
       if (oldIcon) {
         const temp = document.createElement('div');
-        temp.innerHTML = getDeviceTypeSvg(device.type);
+        // Use the Apple Music-style AirPlay icon when playing locally (instead of a laptop icon)
+        temp.innerHTML = isLocalDevice
+          ? `<svg width="21" height="21" aria-hidden="true"><use href="#sf-airplay"></use></svg>`
+          : getDeviceTypeSvg(device.type);
         const newSvg = temp.firstElementChild;
         if (newSvg) {
           newSvg.classList.add('np-device-icon');

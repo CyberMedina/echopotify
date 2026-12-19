@@ -2633,35 +2633,38 @@ body:not(.theme-dark) .track-info-copyright {
 .np-more-actions {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .np-more-row {
   width: 100%;
-  min-height: 50px;
-  padding: 0 14px;
+  min-height: 42px;
+  padding: 0 12px;
   border: none;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.06);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
   color: #ffffff;
   font-family: var(--font-sans);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   cursor: pointer;
   text-align: left;
-  transition: background 0.14s ease, transform 0.12s ease;
+  transition: background 0.12s ease, transform 0.10s ease;
 }
 
-.np-more-row:hover {
-  background: rgba(255, 255, 255, 0.11);
+.np-more-row:hover,
+.np-more-row.is-touch-hover,
+.lg-popover-item.is-touch-hover {
+  background: rgba(255, 255, 255, 0.14);
 }
 
-.np-more-row:active {
-  background: rgba(255, 255, 255, 0.16);
+.np-more-row:active,
+.np-more-row.is-touch-hover {
+  background: rgba(255, 255, 255, 0.18);
   transform: scale(0.985);
 }
 
@@ -2675,12 +2678,15 @@ body:not(.theme-dark) .np-more-row {
   color: #171a1d;
 }
 
-body:not(.theme-dark) .np-more-row:hover {
-  background: rgba(23, 26, 29, 0.09);
+body:not(.theme-dark) .np-more-row:hover,
+body:not(.theme-dark) .np-more-row.is-touch-hover,
+body:not(.theme-dark) .lg-popover-item.is-touch-hover {
+  background: rgba(23, 26, 29, 0.11);
 }
 
-body:not(.theme-dark) .np-more-row:active {
-  background: rgba(23, 26, 29, 0.14);
+body:not(.theme-dark) .np-more-row:active,
+body:not(.theme-dark) .np-more-row.is-touch-hover {
+  background: rgba(23, 26, 29, 0.15);
 }
 
 body:not(.theme-dark) .np-more-row svg {

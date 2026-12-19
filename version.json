@@ -1,9 +1,10 @@
 {
-  "version": "2.0.6",
-  "build": "2026.12.19-168",
-  "title": "Portada animada instantánea",
+  "version": "2.0.7",
+  "build": "2026.12.19-169",
+  "title": "Menú y detalles táctiles",
   "notes": [
-    "Al volver desde Cola o Letras, el video ya no se recarga",
-    "Transición sin parpadeo entre portada estática y animada"
+    "Desliza el dedo en el menú ••• para resaltar y vibrar como en Apple Music",
+    "Menú de opciones más compacto y limpio",
+    "Icono AirPlay al reproducir en tu teléfono"
   ]
 }

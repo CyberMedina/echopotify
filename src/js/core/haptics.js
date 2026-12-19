@@ -124,6 +124,64 @@
     }, { passive: true, capture: true });
 
     // 1. Delegated HD Haptics for curated tactile controls
+    let activeMenuHoverEl = null;
+    let menuTouchMoved = false;
+    let menuTouchStartY = 0;
+
+    function clearMenuHover() {
+      if (activeMenuHoverEl) {
+        activeMenuHoverEl.classList.remove('is-touch-hover');
+        activeMenuHoverEl = null;
+      }
+      menuTouchMoved = false;
+    }
+
+    document.addEventListener('touchstart', (e) => {
+      const t = e.touches && e.touches[0];
+      if (!t || !e.target || !e.target.closest) return;
+      const item = e.target.closest(POPOVER_ITEM_SELECTOR);
+      if (!item) return;
+      menuTouchStartY = t.clientY;
+      menuTouchMoved = false;
+      if (activeMenuHoverEl && activeMenuHoverEl !== item) {
+        activeMenuHoverEl.classList.remove('is-touch-hover');
+      }
+      activeMenuHoverEl = item;
+      item.classList.add('is-touch-hover');
+    }, { passive: true });
+
+    document.addEventListener('touchmove', (e) => {
+      if (!activeMenuHoverEl) return;
+      const t = e.touches && e.touches[0];
+      if (!t) return;
+      if (Math.abs(t.clientY - menuTouchStartY) > 6) menuTouchMoved = true;
+      const hit = document.elementFromPoint(t.clientX, t.clientY);
+      const item = hit && hit.closest ? hit.closest(POPOVER_ITEM_SELECTOR) : null;
+      if (item && item !== activeMenuHoverEl) {
+        activeMenuHoverEl.classList.remove('is-touch-hover');
+        activeMenuHoverEl = item;
+        item.classList.add('is-touch-hover');
+        if (isSupported() && isEnabled()) {
+          Haptics.menuSelect();
+        }
+      } else if (!item && activeMenuHoverEl) {
+        activeMenuHoverEl.classList.remove('is-touch-hover');
+        activeMenuHoverEl = null;
+      }
+    }, { passive: true });
+
+    document.addEventListener('touchend', () => {
+      if (!activeMenuHoverEl) return;
+      const targetItem = activeMenuHoverEl;
+      const shouldActivate = menuTouchMoved;
+      clearMenuHover();
+      if (shouldActivate && targetItem && typeof targetItem.click === 'function') {
+        targetItem.click();
+      }
+    }, { passive: true });
+
+    document.addEventListener('touchcancel', clearMenuHover, { passive: true });
+
     document.addEventListener('click', (e) => {
       if (!isSupported() || !isEnabled()) return;
       if (Date.now() - lastTouchPointerDownAt > 1200) return;
