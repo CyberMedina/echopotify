@@ -595,18 +595,27 @@
       const pickIdx = homeFeedState.shuffleSalt % Math.min(seedCandidates.length, 4);
       const seedArt = seedCandidates[pickIdx];
       const radioPool = [];
+      // 1. Deezer-backed related/radio tracks resolved in local cache (highest genre fidelity)
+      if (insights && typeof insights.getRelatedArtistTracks === 'function') {
+        radioPool.push(...insights.getRelatedArtistTracks(seedArt.name, 22));
+      }
+      // 2. Warm Deezer graph cache in background for future visits (no UI yank)
+      if (typeof EchoRadio !== 'undefined' && typeof EchoRadio.fetchDeezerArtistGraph === 'function') {
+        EchoRadio.fetchDeezerArtistGraph(seedArt.name).catch(() => {});
+      }
+      // 3. Co-occurrence scene tracks from user's playlists & collaborations
       if (insights && typeof insights.getArtistSceneTracks === 'function') {
         radioPool.push(...insights.getArtistSceneTracks(seedArt.id, 22));
       }
-      // Supplement with matching tracks from first-page catalog (deterministic across reloads!)
+      // 4. Matching tracks from first-page catalog (deterministic across reloads!)
       const seedNameLow = seedArt.name.toLowerCase();
       [...homeFeedState.recentTracks, ...homeFeedState.shortTermTracks, ...homeFeedState.mediumTermTracks, ...(liveCatalog.likedTracks || []).slice(0, 50)].forEach(t => {
         if (!t) return;
         const aStr = (t.artist || t.subtitle || '').toLowerCase();
         if (aStr.includes(seedNameLow)) radioPool.push(t);
       });
-      // Pad with related top tracks if artist only has a few locally
-      if (radioPool.length < 10) {
+      // Only fall back to mediumTermTracks if we genuinely have almost nothing (< 4 tracks)
+      if (radioPool.length < 4) {
         radioPool.push(...seededShuffle(homeFeedState.mediumTermTracks, 23).slice(0, 14));
       }
       const mixArtist = registerVirtualMix(

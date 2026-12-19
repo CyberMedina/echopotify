@@ -28,7 +28,7 @@
  *   - LYRICS_CACHE: persistent global KV namespace for 90-day cached translations
  */
 
-const WORKER_VERSION = 7;
+const WORKER_VERSION = 8;
 const CACHE_SCHEMA_VER = '12';
 
 const ALLOWED_ORIGINS = [
@@ -1414,6 +1414,119 @@ async function resolveArtistUnified({ name, lang }) {
 }
 
 // ---------------------------------------------------------------------------
+// DEEZER PUBLIC GRAPH RESOLVER (related + radio + top, 7-day Edge cache)
+// ---------------------------------------------------------------------------
+const DEEZER_CACHE_TTL_SEC = 604800; // 7 days on hit
+const DEEZER_MISS_TTL_SEC = 3600;    // 1 hour on confirmed miss
+
+function mapDeezerTrack(t) {
+  if (!t || !t.id || !t.title) return null;
+  const artistName = (t.artist && t.artist.name) ? String(t.artist.name).trim() : '';
+  if (!artistName) return null;
+  const albumObj = (t.album && typeof t.album === 'object') ? t.album : null;
+  return {
+    id: Number(t.id),
+    title: String(t.title).trim(),
+    artist: artistName,
+    artistId: (t.artist && t.artist.id) ? Number(t.artist.id) : null,
+    album: albumObj && albumObj.title ? String(albumObj.title).trim() : '',
+    duration: Number(t.duration) || 210,
+    rank: Number(t.rank) || 0,
+    isrc: t.isrc ? String(t.isrc).trim() : '',
+    cover: (albumObj && (albumObj.cover_medium || albumObj.cover_big || albumObj.cover)) || ''
+  };
+}
+
+function pickBestDeezerArtist(items, rawQuery) {
+  if (!Array.isArray(items) || items.length === 0) return null;
+  const target = normalizeText(rawQuery);
+  let best = null;
+  let bestScore = -Infinity;
+  for (const ar of items) {
+    if (!ar || !ar.id || !ar.name) continue;
+    const norm = normalizeText(ar.name);
+    let score = 0;
+    if (target && norm === target) score += 100;
+    else if (target && (hasWordBoundaryMatch(norm, target) || hasWordBoundaryMatch(target, norm))) score += 40;
+    else score -= 20;
+    // Tie-break by log popularity (nb_fan)
+    const fans = Number(ar.nb_fan) || 0;
+    if (fans > 0) score += Math.min(25, Math.log10(fans + 1) * 4);
+    if (score > bestScore) {
+      bestScore = score;
+      best = ar;
+    }
+  }
+  return best || items[0];
+}
+
+async function resolveDeezerGraph(artistName) {
+  const cleanName = String(artistName || '').trim().slice(0, 120);
+  if (!cleanName) {
+    return { ok: false, version: WORKER_VERSION, found: false, related: [], radio: [], top: [], _cacheable: false };
+  }
+
+  const searchUrl = `https://api.deezer.com/search/artist?q=${encodeURIComponent(cleanName)}&limit=5`;
+  const searchRes = await fetchWithTimeout(searchUrl, { headers: { Accept: 'application/json' } }, 4500).catch(() => null);
+  if (!searchRes || !searchRes.ok) {
+    return { ok: false, version: WORKER_VERSION, found: false, related: [], radio: [], top: [], _cacheable: false };
+  }
+  const searchJson = await searchRes.json().catch(() => null);
+  const best = pickBestDeezerArtist(searchJson && searchJson.data, cleanName);
+  if (!best || !best.id) {
+    return { ok: true, version: WORKER_VERSION, found: false, artist: null, related: [], radio: [], top: [], _cacheable: true };
+  }
+
+  const aid = best.id;
+  const [relRes, radRes, topRes] = await Promise.all([
+    fetchWithTimeout(`https://api.deezer.com/artist/${aid}/related?limit=14`, { headers: { Accept: 'application/json' } }, 4500).catch(() => null),
+    fetchWithTimeout(`https://api.deezer.com/artist/${aid}/radio?limit=25`, { headers: { Accept: 'application/json' } }, 4500).catch(() => null),
+    fetchWithTimeout(`https://api.deezer.com/artist/${aid}/top?limit=15`, { headers: { Accept: 'application/json' } }, 4500).catch(() => null)
+  ]);
+
+  const relJson = relRes && relRes.ok ? await relRes.json().catch(() => null) : null;
+  const radJson = radRes && radRes.ok ? await radRes.json().catch(() => null) : null;
+  const topJson = topRes && topRes.ok ? await topRes.json().catch(() => null) : null;
+
+  const related = Array.isArray(relJson && relJson.data)
+    ? relJson.data
+        .filter((a) => a && a.id && a.name)
+        .map((a) => ({
+          id: Number(a.id),
+          name: String(a.name).trim(),
+          nbFan: Number(a.nb_fan) || 0,
+          picture: a.picture_medium || a.picture || ''
+        }))
+    : [];
+
+  const radio = Array.isArray(radJson && radJson.data)
+    ? radJson.data.map(mapDeezerTrack).filter(Boolean)
+    : [];
+
+  const top = Array.isArray(topJson && topJson.data)
+    ? topJson.data.map(mapDeezerTrack).filter(Boolean)
+    : [];
+
+  const anyOk = Boolean(relRes && relRes.ok) || Boolean(radRes && radRes.ok) || Boolean(topRes && topRes.ok);
+
+  return {
+    ok: true,
+    version: WORKER_VERSION,
+    found: true,
+    artist: {
+      id: Number(best.id),
+      name: String(best.name).trim(),
+      nbFan: Number(best.nb_fan) || 0,
+      picture: best.picture_medium || best.picture || ''
+    },
+    related,
+    radio,
+    top,
+    _cacheable: anyOk
+  };
+}
+
+// ---------------------------------------------------------------------------
 // CLOUDFLARE WORKER ENTRYPOINT
 // ---------------------------------------------------------------------------
 function respondWithCached(cached, allowedOrigin, cacheHeaderVal) {
@@ -1555,6 +1668,52 @@ export default {
       }
     }
 
+    // Route 1C: Deezer Artist Graph (GET /?resolve=deezer-graph&artist=...)
+    if (resolveMode === 'deezer-graph') {
+      const artist = (reqUrl.searchParams.get('artist') || reqUrl.searchParams.get('name') || '').trim().slice(0, 140);
+      const normArtist = normalizeCacheToken(artist);
+      if (!normArtist) {
+        return new Response(JSON.stringify({ ok: false, error: 'Missing artist parameter' }), {
+          status: 400,
+          headers: corsHeaders
+        });
+      }
+
+      const cacheKeyUrl = new URL(reqUrl.origin);
+      cacheKeyUrl.pathname = '/__cache/deezer-graph';
+      cacheKeyUrl.searchParams.set('v', '1');
+      cacheKeyUrl.searchParams.set('a', normArtist);
+      const cacheKey = new Request(cacheKeyUrl.toString(), { method: 'GET' });
+
+      const cached = await cache.match(cacheKey);
+      if (cached) return respondWithCached(cached, allowedOrigin, 'EDGE-HIT');
+
+      try {
+        const data = await resolveDeezerGraph(artist);
+        const cacheable = data._cacheable !== false;
+        delete data._cacheable;
+        const isHit = Boolean(data.found && (data.related.length > 0 || data.radio.length > 0));
+        const maxAge = isHit ? DEEZER_CACHE_TTL_SEC : DEEZER_MISS_TTL_SEC;
+        const response = new Response(JSON.stringify(data), {
+          status: 200,
+          headers: {
+            ...corsHeaders,
+            'Cache-Control': cacheable ? `public, max-age=${maxAge}` : 'no-store',
+            'X-Worker-Cache': cacheable ? 'MISS' : 'BYPASS'
+          }
+        });
+        if (cacheable) {
+          ctx.waitUntil(cache.put(cacheKey, response.clone()));
+        }
+        return response;
+      } catch (err) {
+        return new Response(
+          JSON.stringify({ ok: false, version: WORKER_VERSION, found: false, related: [], radio: [], top: [], error: String((err && err.message) || err) }),
+          { status: 200, headers: corsHeaders }
+        );
+      }
+    }
+
     // Route 2: Direct Transparent Artist Logo (TheAudioDB, 30-day Edge cache — backwards-compatible)
     const artistLogoParam = (reqUrl.searchParams.get('artistLogo') || '').trim();
     if (artistLogoParam) {
@@ -1587,6 +1746,7 @@ export default {
           endpoints: [
             '/?resolve=album&artist=Olivia+Rodrigo&album=GUTS&lang=es-MX',
             '/?resolve=artist&name=Olivia+Rodrigo&lang=es-MX',
+            '/?resolve=deezer-graph&artist=Soda+Stereo',
             '/?url=https://music.apple.com/...&lang=es-MX',
             '/?artistLogo=Olivia+Rodrigo',
             'POST /translate'

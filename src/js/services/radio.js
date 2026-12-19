@@ -10,11 +10,15 @@
   const FEEDBACK_STORAGE_KEY = 'sp_radio_feedback_v1';
   const SCENE_CACHE_KEY = 'sp_radio_scene_cache_v1';
   const COMP_CACHE_KEY = 'sp_radio_comp_cache_v1';
+  const DEEZER_CACHE_KEY = 'sp_radio_deezer_cache_v1';
+  const RESOLVED_TRACK_CACHE_KEY = 'sp_radio_resolved_tracks_v1';
+  const DEEZER_WORKER_URL = 'https://spotiecho-artwork.medinajhonatan02.workers.dev';
 
-  const CHANNELS = ['track_compilations', 'playlist_cooc', 'collab_scene', 'session_seq', 'catalog_explore'];
+  const CHANNELS = ['deezer_graph', 'track_compilations', 'playlist_cooc', 'collab_scene', 'session_seq', 'catalog_explore'];
   const GRAPH_TTL_MS = 24 * 60 * 60 * 1000;      // 24h incremental refresh
   const SCENE_TTL_MS = 7 * 24 * 60 * 60 * 1000;  // 7d artist scene cache
   const COMP_TTL_MS = 7 * 24 * 60 * 60 * 1000;   // 7d track compilation co-occurrence cache
+  const DEEZER_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7d Deezer graph cache (related + radio + top)
   const FEEDBACK_HALF_LIFE_DAYS = 14;
   const SESSION_GAP_MS = 20 * 60 * 1000;         // 20 min session boundary
 
@@ -23,6 +27,8 @@
   const MAX_GRAPH_TRACKS = 1800;
   const MAX_SCENE_ARTISTS = 80;
   const MAX_COMP_CACHED = 60;
+  const MAX_DEEZER_CACHED = 60;
+  const MAX_RESOLVED_TRACKS = 500;
   const MAX_RADIO_HISTORY = 100;
 
   const NOISE_TAG_PATTERNS = [
@@ -49,8 +55,11 @@
   // --------------------------------------------------------------------------
   let graph = createEmptyGraph();
   let feedback = createEmptyFeedback();
-  let sceneCache = {};       // { [artistId]: { updatedAt, coArtists: [{id, name, weight}], tracks: [TrackLite] } }
-  let compilationCache = {}; // { [seedTrackId]: { updatedAt, items: [], compArtists: [] } }
+  let sceneCache = {};         // { [artistId]: { updatedAt, coArtists: [{id, name, weight}], tracks: [TrackLite] } }
+  let compilationCache = {};   // { [seedTrackId]: { updatedAt, items: [], compArtists: [] } }
+  let deezerCache = {};        // { [normArtistKey]: { updatedAt, artist, related: [], radio: [], top: [] } }
+  let resolvedTrackCache = {}; // { [normTitle|normArtist]: { id, ts } }
+  const deezerInFlight = new Map();
   let isIndexingGraph = false;
   let graphLoadedFromStorage = false;
 
@@ -401,6 +410,26 @@
         }
       }
     } catch (e) {}
+
+    try {
+      const rawDz = safeStorage.getItem(DEEZER_CACHE_KEY);
+      if (rawDz) {
+        const parsed = JSON.parse(rawDz);
+        if (parsed && typeof parsed === 'object') {
+          deezerCache = parsed;
+        }
+      }
+    } catch (e) {}
+
+    try {
+      const rawRes = safeStorage.getItem(RESOLVED_TRACK_CACHE_KEY);
+      if (rawRes) {
+        const parsed = JSON.parse(rawRes);
+        if (parsed && typeof parsed === 'object') {
+          resolvedTrackCache = parsed;
+        }
+      }
+    } catch (e) {}
   }
 
   function saveFeedback() {
@@ -478,6 +507,32 @@
         compilationCache = trimmed;
       }
       safeStorage.setItem(COMP_CACHE_KEY, JSON.stringify(compilationCache));
+    } catch (e) {}
+  }
+
+  function saveDeezerCache() {
+    try {
+      const keys = Object.keys(deezerCache);
+      if (keys.length > MAX_DEEZER_CACHED) {
+        keys.sort((a, b) => (deezerCache[b].updatedAt || 0) - (deezerCache[a].updatedAt || 0));
+        const trimmed = {};
+        keys.slice(0, MAX_DEEZER_CACHED).forEach(k => { trimmed[k] = deezerCache[k]; });
+        deezerCache = trimmed;
+      }
+      safeStorage.setItem(DEEZER_CACHE_KEY, JSON.stringify(deezerCache));
+    } catch (e) {}
+  }
+
+  function saveResolvedTrackCache() {
+    try {
+      const keys = Object.keys(resolvedTrackCache);
+      if (keys.length > MAX_RESOLVED_TRACKS) {
+        keys.sort((a, b) => (resolvedTrackCache[b].ts || 0) - (resolvedTrackCache[a].ts || 0));
+        const trimmed = {};
+        keys.slice(0, MAX_RESOLVED_TRACKS).forEach(k => { trimmed[k] = resolvedTrackCache[k]; });
+        resolvedTrackCache = trimmed;
+      }
+      safeStorage.setItem(RESOLVED_TRACK_CACHE_KEY, JSON.stringify(resolvedTrackCache));
     } catch (e) {}
   }
 
@@ -935,6 +990,218 @@
     sceneCache[artistId] = entry;
     saveSceneCache();
     return entry;
+  }
+
+  // --------------------------------------------------------------------------
+  // CHANNEL -1: DEEZER PUBLIC GRAPH (RELATED + RADIO + TOP VIA EDGE WORKER)
+  // Zero API key, $0/mo, 7-day Edge + localStorage cache. Resolves tracks to
+  // real Spotify IDs with persistent cache so repeat sessions cost 0 searches.
+  // --------------------------------------------------------------------------
+  async function fetchDeezerArtistGraph(artistName) {
+    loadPersistedState();
+    const key = normArtistKey(artistName);
+    if (!key) return null;
+
+    const cached = deezerCache[key];
+    if (cached && cached.updatedAt && (Date.now() - cached.updatedAt) < DEEZER_TTL_MS) {
+      return cached;
+    }
+
+    if (deezerInFlight.has(key)) return deezerInFlight.get(key);
+
+    const reqPromise = (async () => {
+      try {
+        const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 5500) : null;
+        const url = `${DEEZER_WORKER_URL}/?resolve=deezer-graph&artist=${encodeURIComponent(String(artistName).trim())}`;
+        const res = await fetch(url, {
+          signal: controller ? controller.signal : undefined,
+          headers: { Accept: 'application/json' }
+        }).catch(() => null);
+        if (timer) clearTimeout(timer);
+        if (!res || !res.ok) return null;
+
+        const data = await res.json().catch(() => null);
+        if (!data || !data.found) return null;
+
+        const entry = {
+          updatedAt: Date.now(),
+          artist: data.artist || null,
+          related: Array.isArray(data.related) ? data.related : [],
+          radio: Array.isArray(data.radio) ? data.radio : [],
+          top: Array.isArray(data.top) ? data.top : []
+        };
+        deezerCache[key] = entry;
+        saveDeezerCache();
+        return entry;
+      } catch (_) {
+        return null;
+      } finally {
+        deezerInFlight.delete(key);
+      }
+    })();
+
+    deezerInFlight.set(key, reqPromise);
+    return reqPromise;
+  }
+
+  function findKnownTrackByCanon(title, artistName) {
+    const cTitle = normalizeCanonicalTitle(title);
+    const cArt = normArtistKey(artistName);
+    if (!cTitle || !cArt) return null;
+    const cacheKey = `${cTitle}|${cArt}`;
+    const hit = resolvedTrackCache[cacheKey];
+    if (hit && hit.id && graph.tracks[hit.id]) return graph.tracks[hit.id];
+
+    const all = Object.values(graph.tracks || {});
+    for (let i = 0; i < all.length; i++) {
+      const gt = all[i];
+      if (!gt || !gt.title) continue;
+      if (normalizeCanonicalTitle(gt.title) !== cTitle) continue;
+      const gArt = normArtistKey((gt.artist || '').split(',')[0]);
+      if (gArt === cArt) {
+        resolvedTrackCache[cacheKey] = { id: gt.id, ts: Date.now() };
+        return gt;
+      }
+    }
+    return null;
+  }
+
+  async function resolveSingleDeezerTrack(dzTrack) {
+    if (!dzTrack || !dzTrack.title || !dzTrack.artist) return null;
+    const cTitle = normalizeCanonicalTitle(dzTrack.title);
+    const cArt = normArtistKey(dzTrack.artist);
+    if (!cTitle || !cArt) return null;
+    const cacheKey = `${cTitle}|${cArt}`;
+
+    // 1. Check in-memory / persisted track cache (0 HTTP calls)
+    const known = findKnownTrackByCanon(dzTrack.title, dzTrack.artist);
+    if (known) return known;
+
+    // 2. Skip lookup if we recently confirmed a miss
+    const cached = resolvedTrackCache[cacheKey];
+    if (cached && !cached.id && cached.ts && (Date.now() - cached.ts) < DEEZER_TTL_MS) {
+      return null;
+    }
+
+    // 3. Query Spotify: prefer exact ISRC if available, fallback to clean title + artist
+    const cleanTitle = cleanTitleForSearch(dzTrack.title) || dzTrack.title;
+    let res = null;
+    if (dzTrack.isrc && /^[A-Z]{2}[A-Z0-9]{10}$/i.test(dzTrack.isrc)) {
+      res = await spotifyFetch(`/search?q=${encodeURIComponent('isrc:' + dzTrack.isrc)}&type=track&limit=1`).catch(() => null);
+    }
+    let rawHit = res && res.tracks && Array.isArray(res.tracks.items) && res.tracks.items[0];
+    if (!rawHit) {
+      const q = `track:"${cleanTitle}" artist:"${dzTrack.artist}"`;
+      res = await spotifyFetch(`/search?q=${encodeURIComponent(q)}&type=track&limit=1`).catch(() => null);
+      rawHit = res && res.tracks && Array.isArray(res.tracks.items) && res.tracks.items[0];
+    }
+
+    if (!rawHit) {
+      resolvedTrackCache[cacheKey] = { id: '', ts: Date.now() };
+      return null;
+    }
+
+    const lite = toTrackLite(rawHit);
+    if (!lite) return null;
+    registerTrackInGraph(lite, false);
+    resolvedTrackCache[cacheKey] = { id: lite.id, ts: Date.now() };
+    return lite;
+  }
+
+  async function retrieveDeezerGraph(seedLite) {
+    if (!seedLite || !spotifyAuth || !spotifyAuth.accessToken) {
+      return { items: [], relatedArtists: [] };
+    }
+    const primaryArtistName = (seedLite.artists && seedLite.artists[0] && seedLite.artists[0].name)
+      || (seedLite.artist ? seedLite.artist.split(',')[0].trim() : '');
+    if (!primaryArtistName) return { items: [], relatedArtists: [] };
+
+    const dz = await fetchDeezerArtistGraph(primaryArtistName);
+    if (!dz) return { items: [], relatedArtists: [] };
+
+    const seedNormName = normArtistKey(primaryArtistName);
+    const seedCanonTitle = normalizeCanonicalTitle(seedLite.title);
+
+    // Prioritize Deezer Radio tracks (best song-radio mix), excluding exact seed song
+    const candidateRaw = [];
+    const seenRaw = new Set();
+    const pushRaw = (tr, sim, reason) => {
+      if (!tr || !tr.title || !tr.artist) return;
+      const cTitle = normalizeCanonicalTitle(tr.title);
+      if (!cTitle || (seedCanonTitle && cTitle === seedCanonTitle)) return;
+      if (isNoiseTrack({ title: tr.title, duration: tr.duration }, seedLite.title)) return;
+      const k = `${cTitle}|${normArtistKey(tr.artist)}`;
+      if (seenRaw.has(k)) return;
+      seenRaw.add(k);
+      candidateRaw.push({ tr, sim, reason });
+    };
+
+    const radioList = Array.isArray(dz.radio) ? dz.radio : [];
+    const totalRadio = Math.max(1, radioList.length);
+    radioList.forEach((tr, idx) => {
+      const isSeedArt = normArtistKey(tr.artist) === seedNormName;
+      const posFactor = 1 - (idx / totalRadio) * 0.35;
+      const sim = (isSeedArt ? 0.62 : 0.96) * posFactor;
+      const reason = isSeedArt
+        ? `Más de ${primaryArtistName}`
+        : `Radio de ${primaryArtistName}`;
+      pushRaw(tr, sim, reason);
+    });
+
+    // Add a few top tracks from the artist as subtle glue (capped low so radio stays diverse)
+    const topList = Array.isArray(dz.top) ? dz.top : [];
+    topList.slice(0, 4).forEach((tr, idx) => {
+      pushRaw(tr, 0.56 - idx * 0.04, `Esencial de ${primaryArtistName}`);
+    });
+
+    // Resolve cached tracks first (free), plus up to 14 fresh Spotify lookups in polite batches of 4
+    const resolvedItems = [];
+    const toLookup = [];
+    for (let i = 0; i < candidateRaw.length; i++) {
+      const c = candidateRaw[i];
+      const known = findKnownTrackByCanon(c.tr.title, c.tr.artist);
+      if (known) {
+        resolvedItems.push({
+          track: known,
+          deezerSim: c.sim,
+          channel: 'deezer_graph',
+          reason: c.reason
+        });
+      } else if (toLookup.length < 14) {
+        toLookup.push(c);
+      }
+    }
+
+    for (let i = 0; i < toLookup.length; i += 4) {
+      const batch = toLookup.slice(i, i + 4);
+      const hits = await Promise.all(
+        batch.map(async (c) => {
+          const lite = await resolveSingleDeezerTrack(c.tr);
+          if (!lite) return null;
+          return {
+            track: lite,
+            deezerSim: c.sim,
+            channel: 'deezer_graph',
+            reason: c.reason
+          };
+        })
+      );
+      hits.forEach(h => { if (h) resolvedItems.push(h); });
+    }
+
+    if (toLookup.length > 0) {
+      saveResolvedTrackCache();
+    }
+
+    const relatedArtists = (Array.isArray(dz.related) ? dz.related : [])
+      .filter(a => a && a.name)
+      .map(a => ({ id: `dz_${a.id}`, name: a.name, weight: a.nbFan || 1, fromDeezer: true }));
+
+    return {
+      items: resolvedItems,
+      relatedArtists
+    };
   }
 
   // --------------------------------------------------------------------------
@@ -1708,22 +1975,25 @@
 
     // Check which retrieval signals actually have non-zero coverage so we renormalize cleanly on Cold Start
     const list = Array.from(mergedMap.values());
+    const hasDeezerSignal = list.some(c => c.deezerSim > 0);
     const hasCompSignal = list.some(c => c.compSim > 0);
     const hasPlaylistSignal = list.some(c => c.playlistSim > 0);
     const hasSceneSignal = list.some(c => c.sceneSim > 0);
     const hasSeqSignal = list.some(c => c.seqSim > 0);
 
     const rawWeights = {
-      comp: hasCompSignal ? 0.36 : 0,
-      playlist: hasPlaylistSignal ? 0.24 : 0,
-      scene: hasSceneSignal ? 0.16 : 0,
-      seq: hasSeqSignal ? 0.08 : 0,
-      era: 0.06,
-      user: 0.05,
-      bandit: 0.05
+      deezer: hasDeezerSignal ? 0.38 : 0,
+      comp: hasCompSignal ? (hasDeezerSignal ? 0.16 : 0.36) : 0,
+      playlist: hasPlaylistSignal ? (hasDeezerSignal ? 0.18 : 0.24) : 0,
+      scene: hasSceneSignal ? (hasDeezerSignal ? 0.10 : 0.16) : 0,
+      seq: hasSeqSignal ? (hasDeezerSignal ? 0.06 : 0.08) : 0,
+      era: 0.04,
+      user: 0.04,
+      bandit: 0.04
     };
-    const wSum = rawWeights.comp + rawWeights.playlist + rawWeights.scene + rawWeights.seq + rawWeights.era + rawWeights.user + rawWeights.bandit || 1;
+    const wSum = rawWeights.deezer + rawWeights.comp + rawWeights.playlist + rawWeights.scene + rawWeights.seq + rawWeights.era + rawWeights.user + rawWeights.bandit || 1;
     const W = {
+      deezer: rawWeights.deezer / wSum,
       comp: rawWeights.comp / wSum,
       playlist: rawWeights.playlist / wSum,
       scene: rawWeights.scene / wSum,
@@ -1771,6 +2041,7 @@
       const consensusBonus = channelCount >= 2 ? (0.07 * (channelCount - 1)) : 0;
 
       const finalScore =
+        W.deezer * (cand.deezerSim || 0) +
         W.comp * (cand.compSim || 0) +
         W.playlist * (cand.playlistSim || 0) +
         W.scene * effectiveScene +
@@ -2020,28 +2291,34 @@
 
     const contextAnchors = buildContextAnchors(seedLite);
 
-    // Stage 1: Multi-channel Retrieval (Local channels synchronously; Compilations + Collab Scene in parallel)
+    // Stage 1: Multi-channel Retrieval (Local channels synchronously; Deezer + Compilations + Collab Scene in parallel)
     const playlistItems = retrievePlaylistCooccurrence(contextAnchors);
     const seqItems = retrieveSessionSequential(contextAnchors);
-    const [compRes, sceneRes] = await Promise.all([
+    const [deezerRes, compRes, sceneRes] = await Promise.all([
+      retrieveDeezerGraph(seedLite),
       retrieveTrackCompilations(seedLite),
       retrieveCollabScene(seedLite, contextAnchors)
     ]);
+    const deezerItems = (deezerRes && deezerRes.items) ? deezerRes.items : [];
+    const deezerRelated = (deezerRes && deezerRes.relatedArtists) ? deezerRes.relatedArtists : [];
     const compItems = (compRes && compRes.items) ? compRes.items : [];
     const compArtists = (compRes && compRes.compArtists) ? compRes.compArtists : [];
     const sceneItems = (sceneRes && sceneRes.items) ? sceneRes.items : [];
     const collabNeighbors = (sceneRes && sceneRes.neighbors) ? sceneRes.neighbors : [];
 
-    // Merge neighbor artists (preferring compilation co-occurring artists when collab graph is sparse)
+    // Merge neighbor artists (Deezer related artists are highest precision, followed by collab/compilations)
     const combinedNeighbors = [];
     const seenNb = new Set();
     const pushNbList = (arr) => {
       (arr || []).forEach(nb => {
-        if (!nb || !nb.id || seenNb.has(nb.id)) return;
-        seenNb.add(nb.id);
+        if (!nb || !nb.name) return;
+        const k = normArtistKey(nb.name);
+        if (!k || seenNb.has(k)) return;
+        seenNb.add(k);
         combinedNeighbors.push(nb);
       });
     };
+    pushNbList(deezerRelated);
     if (collabNeighbors.length < 2) {
       pushNbList(compArtists);
       pushNbList(collabNeighbors);
@@ -2051,7 +2328,7 @@
     }
 
     // Run controlled catalog exploration (skip generic artist fallback if pool is already strong)
-    const hasStrongPool = (compItems.length + playlistItems.length) >= 8;
+    const hasStrongPool = (deezerItems.length + compItems.length + playlistItems.length) >= 8;
     const exploreItems = await retrieveCatalogExplore(seedLite, combinedNeighbors, hasStrongPool);
 
     // Merge all candidates into unified pool (preserving multi-channel consensus)
@@ -2064,6 +2341,7 @@
         const chSet = new Set([item.channel]);
         merged.set(tid, {
           track: item.track,
+          deezerSim: fieldName === 'deezerSim' ? item.deezerSim : 0,
           compSim: fieldName === 'compSim' ? item.compSim : 0,
           playlistSim: fieldName === 'playlistSim' ? item.playlistSim : 0,
           sceneSim: fieldName === 'sceneSim' ? item.sceneSim : 0,
@@ -2085,6 +2363,7 @@
       }
     };
 
+    deezerItems.forEach(it => mergeItem(it, 'deezerSim'));
     compItems.forEach(it => mergeItem(it, 'compSim'));
     playlistItems.forEach(it => mergeItem(it, 'playlistSim'));
     sceneItems.forEach(it => mergeItem(it, 'sceneSim'));
@@ -2101,7 +2380,7 @@
     const finalTracks = selectWithMMRDiversity(scored, limit, seedLite.title);
 
     if (typeof uiLog === 'function') {
-      uiLog('RADIO', `Generadas ${finalTracks.length} pistas (pool=${merged.size}, comp=${compItems.length}, pl=${playlistItems.length}, scene=${sceneItems.length}, seq=${seqItems.length}, exp=${exploreItems.length})`);
+      uiLog('RADIO', `Generadas ${finalTracks.length} pistas (pool=${merged.size}, dz=${deezerItems.length}, comp=${compItems.length}, pl=${playlistItems.length}, scene=${sceneItems.length}, seq=${seqItems.length}, exp=${exploreItems.length})`);
     }
     return finalTracks;
   }
@@ -2287,6 +2566,7 @@
     feedback = createEmptyFeedback();
     sceneCache = {};
     compilationCache = {};
+    deezerCache = {};
     sessionCtx.seedTrack = null;
     sessionCtx.window = [];
     sessionCtx.sessionPlayedIds.clear();
@@ -2296,6 +2576,7 @@
     safeStorage.removeItem(FEEDBACK_STORAGE_KEY);
     safeStorage.removeItem(SCENE_CACHE_KEY);
     safeStorage.removeItem(COMP_CACHE_KEY);
+    safeStorage.removeItem(DEEZER_CACHE_KEY);
   }
 
   function getHomeInsights(opts = {}) {
@@ -2398,13 +2679,49 @@
       return picked;
     };
 
+    // 5. Deezer-cached related artists & radio tracks (0 HTTP calls synchronously)
+    const getDeezerRelated = (artistName, limit = 10) => {
+      const k = normArtistKey(artistName);
+      if (!k || !deezerCache[k] || !Array.isArray(deezerCache[k].related)) return [];
+      return deezerCache[k].related.slice(0, limit);
+    };
+
+    const getRelatedArtistTracks = (artistName, limit = 24) => {
+      const k = normArtistKey(artistName);
+      const dz = k ? deezerCache[k] : null;
+      if (!dz) return [];
+      const picked = [];
+      const seen = new Set();
+      const pushTrack = (t) => {
+        if (!t || !t.id || seen.has(t.id) || picked.length >= limit) return;
+        seen.add(t.id);
+        picked.push(t);
+      };
+      // Already-resolved Deezer radio tracks
+      (dz.radio || []).forEach(rt => {
+        const known = findKnownTrackByCanon(rt.title, rt.artist);
+        if (known) pushTrack(known);
+      });
+      // Library tracks from Deezer related artists
+      const relKeys = new Set((dz.related || []).map(a => normArtistKey(a.name)).filter(Boolean));
+      if (relKeys.size > 0) {
+        allTracks.forEach(t => {
+          const aKey = normArtistKey((t.artist || '').split(',')[0]);
+          if (relKeys.has(aKey)) pushTrack(t);
+        });
+      }
+      return picked;
+    };
+
     return {
       bucket,
       trackCount: allTracks.length,
       timeBucketTracks,
       allTracks,
       getCollaborators,
-      getArtistSceneTracks
+      getArtistSceneTracks,
+      getDeezerRelated,
+      getRelatedArtistTracks
     };
   }
 
@@ -2416,6 +2733,7 @@
     resetSession,
     markHistoryId,
     generateRadioTracks,
+    fetchDeezerArtistGraph,
     recordPlaybackOutcome,
     recordLikeFeedback,
     recordLiveTransition,
@@ -2433,6 +2751,8 @@
         topArtists: Object.keys(graph.topArtistScores || {}).length,
         sceneCached: Object.keys(sceneCache || {}).length,
         compilationCached: Object.keys(compilationCache || {}).length,
+        deezerCached: Object.keys(deezerCache || {}).length,
+        resolvedTracksCached: Object.keys(resolvedTrackCache || {}).length,
         channelBandit: feedback.channelStats,
         sessionWindow: sessionCtx.window
       };
