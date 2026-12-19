@@ -1,10 +1,9 @@
 {
-  "version": "2.0.0",
-  "build": "2026.12.19-162",
-  "title": "Radio y cola renovadas",
+  "version": "2.0.1",
+  "build": "2026.12.19-163",
+  "title": "Radio aún más precisa",
   "notes": [
-    "Recomendaciones más precisas y sin canciones repetidas",
-    "Carga más fluida en la cola mientras escuchas",
-    "La música sigue donde iba después de actualizar"
+    "Evita mezclar géneros distintos desde tus playlists",
+    "Colas más coherentes en canciones de cualquier estilo"
   ]
 }

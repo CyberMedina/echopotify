@@ -2008,11 +2008,32 @@
 
     // Check which retrieval signals actually have non-zero coverage so we renormalize cleanly on Cold Start
     const list = Array.from(mergedMap.values());
-    const hasDeezerSignal = list.some(c => c.deezerSim > 0);
+    const deezerCandidates = list.filter(c => c.deezerSim > 0);
+    const hasDeezerSignal = deezerCandidates.length > 0;
+    const strongDeezerScene = deezerCandidates.length >= 6;
     const hasCompSignal = list.some(c => c.compSim > 0);
     const hasPlaylistSignal = list.some(c => c.playlistSim > 0);
     const hasSceneSignal = list.some(c => c.sceneSim > 0);
     const hasSeqSignal = list.some(c => c.seqSim > 0);
+
+    // Build trusted artist scene from Deezer radio + cached related artists so mixed user playlists
+    // (e.g. Taylor Swift next to Quevedo, or Bad Bunny next to Michael Jackson) don't pollute Song Radio.
+    const trustedSceneArtistKeys = new Set();
+    if (strongDeezerScene) {
+      const sKey = normArtistKey(sessionCtx.seedArtistName);
+      if (sKey) trustedSceneArtistKeys.add(sKey);
+      deezerCandidates.forEach(c => {
+        const aKey = normArtistKey((c.track && c.track.artist ? c.track.artist.split(',')[0] : ''));
+        if (aKey) trustedSceneArtistKeys.add(aKey);
+      });
+      const cachedDz = sKey ? deezerCache[sKey] : null;
+      if (cachedDz && Array.isArray(cachedDz.related)) {
+        cachedDz.related.forEach(ra => {
+          const rk = normArtistKey(ra && ra.name);
+          if (rk) trustedSceneArtistKeys.add(rk);
+        });
+      }
+    }
 
     const rawWeights = {
       deezer: hasDeezerSignal ? 0.38 : 0,
@@ -2073,6 +2094,16 @@
       const channelCount = cand.channels ? cand.channels.size : 1;
       const consensusBonus = channelCount >= 2 ? (0.07 * (channelCount - 1)) : 0;
 
+      // Cross-genre guard: when Deezer provides a strong scene pool, attenuate playlist/session-only tracks
+      // from unrelated artists so mixed personal playlists don't hijack a Song Radio.
+      let crossGenrePen = 0;
+      if (strongDeezerScene && !(cand.deezerSim > 0) && !(cand.compSim > 0) && !(cand.sceneSim > 0)) {
+        const candArtKey = normArtistKey((tr.artist || '').split(',')[0]);
+        if (!candArtKey || !trustedSceneArtistKeys.has(candArtKey)) {
+          crossGenrePen = 0.28;
+        }
+      }
+
       const finalScore =
         W.deezer * (cand.deezerSim || 0) +
         W.comp * (cand.compSim || 0) +
@@ -2084,7 +2115,8 @@
         W.bandit * banditVal +
         qualityBonus +
         consensusBonus -
-        fbPen;
+        fbPen -
+        crossGenrePen;
 
       cand.score = finalScore;
       cand.isFamiliar = isTrackFamiliar(tr.id);
