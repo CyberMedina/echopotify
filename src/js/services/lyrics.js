@@ -216,17 +216,46 @@ function parseLyricsPlusWordSync(lyricsData, expectedDurationSec, cleanTrackTitl
     return null;
   }
 
-  // 1. Strict Version & Mix Validation:
-  // If the playing track is NOT a mix or radio edit, reject mismatched mixes (e.g. DJ mixes where intros are cut)
+  // 1. Strict Version, Mix & Untrusted Source Validation:
+  // If the playing track is NOT a mix/demo/edit, reject mismatched mixes or untrusted QQ Music/NetEase fuzzy fallbacks
   const meta = lyricsData.metadata || {};
   const metaTitle = (meta.title || '').toLowerCase();
+  const metaArtist = (meta.artist || '').toLowerCase();
+  const metaSource = (meta.source || '').toLowerCase();
   const playingTitle = (cleanTrackTitle || '').toLowerCase();
-  
+  const firstLineText = (lyricsData.lyrics[0] && lyricsData.lyrics[0].text ? String(lyricsData.lyrics[0].text) : '').toLowerCase();
+
   const isPlayingMix = playingTitle.includes('mix') || playingTitle.includes('remix') || playingTitle.includes('edit');
   const isResultMix = metaTitle.includes('mixed') || metaTitle.includes('dj mix') || metaTitle.includes('radio edit');
   if (!isPlayingMix && isResultMix) {
     lyrLog(`lyricsplus dropped: track is mixed/edit ("${meta.title}") but playing studio track`);
     return null;
+  }
+
+  const isPlayingDemo = /\bdemo\b/i.test(playingTitle);
+  const isResultDemo = /(?:\b|[\(（])demo(?:[\)）]|\b)/i.test(metaTitle) || /(?:\b|[\(（])demo(?:[\)）]|\b)/i.test(firstLineText);
+  if (!isPlayingDemo && isResultDemo) {
+    lyrLog(`lyricsplus dropped: result is a Demo ("${meta.title || firstLineText}") for non-demo track`);
+    return null;
+  }
+
+  // Reject anonymous third-party fuzzy fallbacks (e.g. QQ Music returning an unrelated song with no title/artist/duration metadata)
+  const isAnonymousFallback = !metaTitle && !metaArtist && !meta.totalDuration;
+  const isTrustedSource = metaSource.includes('apple') || metaSource.includes('musixmatch') || metaSource.includes('spotify');
+  if (isAnonymousFallback && !isTrustedSource) {
+    lyrLog(`lyricsplus dropped: unverified anonymous fallback from source="${meta.source || 'unknown'}"`);
+    return null;
+  }
+
+  // If LyricsPlus returned an explicit artist, ensure at least one meaningful token overlaps with the playing artist
+  if (metaArtist && cleanArtistName) {
+    const normStr = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').trim();
+    const wantTokens = normStr(cleanArtistName).split(/\s+/).filter(t => t.length >= 2);
+    const gotNorm = normStr(metaArtist);
+    if (wantTokens.length > 0 && gotNorm && !wantTokens.some(t => gotNorm.includes(t))) {
+      lyrLog(`lyricsplus dropped: artist mismatch (lp="${meta.artist}" vs playing="${cleanArtistName}")`);
+      return null;
+    }
   }
 
   // 2. Strict Duration Validation:
@@ -496,7 +525,17 @@ async function getLyricsFromDiskCache(cacheKey) {
       const req = tx.objectStore(LYRICS_IDB_STORE).get(cacheKey);
       req.onsuccess = () => {
         const rec = req.result;
-        resolve(rec && Array.isArray(rec.lines) && rec.lines.length > 0 ? rec.lines : null);
+        if (!rec || !Array.isArray(rec.lines) || rec.lines.length === 0) {
+          resolve(null);
+          return;
+        }
+        // Self-heal previously cached bad QQ Music Demo hits (e.g. "APT（Demo）" for non-demo tracks)
+        const firstTxt = String((rec.lines[0] && rec.lines[0].text) || '');
+        if (!/\bdemo\b/i.test(cacheKey) && /(?:\b|[\(（])demo(?:[\)）]|\b)/i.test(firstTxt)) {
+          resolve(null);
+          return;
+        }
+        resolve(rec.lines);
       };
       req.onerror = () => resolve(null);
     });
