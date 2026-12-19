@@ -2067,13 +2067,29 @@ async function skipNextTrack() {
 
   let pickedNextTrack = null;
   let pickedRemaining = [];
+  let hadSdkPreloadedNext = false;
   if (queueSource.length > 0) {
     pickedNextTrack = queueSource[0];
-    pickedRemaining = queueSource.slice(1);
     const pickedCid = cleanTrackId(pickedNextTrack.id || pickedNextTrack.uri);
+    const pickedTitleKey = (pickedNextTrack.title || '').trim().toLowerCase();
+    // Deduplicate upcoming queue against the track we just switched to (prevents repeats from stale/restored queues)
+    const seenUpcoming = new Set();
+    if (pickedCid) seenUpcoming.add(pickedCid);
+    pickedRemaining = queueSource.slice(1).filter(t => {
+      if (!t) return false;
+      const tid = cleanTrackId(t.id || t.uri);
+      const tTitleKey = (t.title || '').trim().toLowerCase();
+      if (tid && seenUpcoming.has(tid)) return false;
+      if (pickedTitleKey && tTitleKey && tTitleKey === pickedTitleKey && (t.artist || '') === (pickedNextTrack.artist || '')) {
+        return false;
+      }
+      if (tid) seenUpcoming.add(tid);
+      return true;
+    });
     const sdkFirstCid = (Array.isArray(state.sdkNextTracks) && state.sdkNextTracks[0])
       ? cleanTrackId(state.sdkNextTracks[0].id || state.sdkNextTracks[0].uri)
       : '';
+    hadSdkPreloadedNext = Boolean(Array.isArray(state.sdkNextTracks) && state.sdkNextTracks.length > 0 && sdkFirstCid && sdkFirstCid === pickedCid);
     const canUseSdkDirectLocalSkip = Boolean(
       !wasCustomReordered &&
       usingLocalSdk &&
@@ -2117,7 +2133,12 @@ async function skipNextTrack() {
     if (state.isAutoplayQueue && pickedRemaining.length < 8 && typeof replenishAutoplayQueue === 'function') {
       replenishAutoplayQueue();
     }
-    if ((wasCustomReordered || wasLocalContext) && !canUseSdkDirectLocalSkip && pickedNextTrack.uri) {
+    // Bypass doomed webPlayer.nextTrack() when SDK has no matching next track preloaded (saves ~950ms!)
+    const shouldDirectPutPlay = Boolean(
+      pickedNextTrack.uri &&
+      ((wasCustomReordered || wasLocalContext) ? !canUseSdkDirectLocalSkip : (usingLocalSdk && !hadSdkPreloadedNext))
+    );
+    if (shouldDirectPutPlay) {
       const nextUris = [pickedNextTrack.uri, ...pickedRemaining.slice(0, 19).map(t => t.uri)].filter(Boolean);
       if (nextUris.length > 0) {
         await playSpotifyUris(nextUris, pickedRemaining, {
