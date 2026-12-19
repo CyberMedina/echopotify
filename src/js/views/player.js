@@ -3126,9 +3126,20 @@ async function fetchAndRenderQueueForCurrentTrack(trackObj) {
         state.hasPollutedCloudQueue = true;
       } else {
         const usingLocalSdk = typeof isLocalWebPlayerActive === 'function' && isLocalWebPlayerActive();
-        const mergedQueue = (usingLocalSdk && Array.isArray(state.sdkNextTracks) && state.sdkNextTracks.length > 0)
+        let mergedQueue = (usingLocalSdk && Array.isArray(state.sdkNextTracks) && state.sdkNextTracks.length > 0)
           ? buildMergedQueue(state.sdkNextTracks, apiQueue)
           : apiQueue;
+        // In non-album/non-playlist playback, never let Spotify's looping cloud queue repeat tracks just heard
+        if (!isSequentialNativeContext && Array.isArray(state.autoplayHistoryIds) && state.autoplayHistoryIds.length > 0) {
+          const recentSet = new Set(state.autoplayHistoryIds.slice(-30));
+          const freshOnly = mergedQueue.filter(t => {
+            const cid = cleanTrackId(t && (t.id || t.uri));
+            return !cid || !recentSet.has(cid);
+          });
+          if (freshOnly.length > 0) {
+            mergedQueue = freshOnly;
+          }
+        }
         state.liveQueueTracks = mergedQueue;
         state.discoveryTracks = [];
         state.queueLoading = false;

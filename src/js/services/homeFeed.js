@@ -825,9 +825,10 @@
     // 1. Cached albums from this artist (fetched lazily if missing)
     const cachedAlbums = homeFeedState.becauseCache[seed.id];
     const isLoadingBecause = Boolean(homeFeedState.becauseInFlightIds[seed.id]);
+    const isValidSeedSpotifyId = /^[0-9A-Za-z]{22}$/.test(String(seed.id || ''));
     if (Array.isArray(cachedAlbums)) {
       cachedAlbums.forEach(addItem);
-    } else if (spotifyAuth && spotifyAuth.accessToken && !isLoadingBecause) {
+    } else if (spotifyAuth && spotifyAuth.accessToken && isValidSeedSpotifyId && !isLoadingBecause) {
       homeFeedState.becauseInFlightIds[seed.id] = true;
       homeFeedState.becauseCache[seed.id] = []; // mark in-flight
       spotifyFetch(`/artists/${seed.id}/albums?include_groups=album,single&limit=8`).then(res => {
@@ -1030,7 +1031,8 @@
       ? { id: seedTrack.primaryArtistId, name: seedTrack.primaryArtistName }
       : (homeFeedState.shortTermArtists[0] ? { id: homeFeedState.shortTermArtists[0].spotifyId, name: homeFeedState.shortTermArtists[0].name } : null);
 
-    if (seedArt && seedArt.id && !Array.isArray(homeFeedState.becauseCache[seedArt.id]) && spotifyAuth && spotifyAuth.accessToken) {
+    const isValidPreloadArtId = Boolean(seedArt && /^[0-9A-Za-z]{22}$/.test(String(seedArt.id || '')));
+    if (isValidPreloadArtId && !Array.isArray(homeFeedState.becauseCache[seedArt.id]) && spotifyAuth && spotifyAuth.accessToken) {
       homeFeedState.becauseInFlightIds[seedArt.id] = true;
       const pBecause = spotifyFetch(`/artists/${seedArt.id}/albums?include_groups=album,single&limit=8`)
         .then(res => {
