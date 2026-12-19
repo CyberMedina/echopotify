@@ -1963,6 +1963,9 @@ async function replenishAutoplayQueue() {
   if (!seed || (!seed.id && !seed.uri)) return;
 
   state.autoplayLoading = true;
+  if (state.nowPlayingMode === 'queue' && typeof renderQueuePanelUI === 'function') {
+    renderQueuePanelUI();
+  }
   const cmdSeq = playbackActionSeq;
   try {
     const moreTracks = await fetchSpotifyAutoplayTracks(seed, 10);
@@ -1980,10 +1983,12 @@ async function replenishAutoplayQueue() {
         const idx = Math.max(0, state.autoplaySessionIndex || 0);
         state.liveQueueTracks = state.autoplaySessionTracks.slice(idx + 1);
         state.contextUpcomingTracks = state.liveQueueTracks;
-        if (typeof renderQueuePanelUI === 'function') renderQueuePanelUI();
       }
     }
   } finally {
     state.autoplayLoading = false;
+    if (state.nowPlayingMode === 'queue' && typeof renderQueuePanelUI === 'function') {
+      renderQueuePanelUI();
+    }
   }
 }

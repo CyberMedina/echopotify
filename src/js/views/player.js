@@ -2671,7 +2671,10 @@ function renderQueuePanelUI() {
 
     const maxVisible = state.isAutoplayQueue ? 12 : 25;
     const visibleTracks = queue.slice(0, maxVisible);
-    const skeletonCount = (state.queueLoading && visibleTracks.length < 6) ? (6 - visibleTracks.length) : 0;
+    const isLoadingMore = Boolean(state.queueLoading || state.autoplayLoading);
+    const skeletonCount = isLoadingMore
+      ? (visibleTracks.length < 6 ? (6 - visibleTracks.length) : (state.autoplayLoading ? 3 : 0))
+      : 0;
     const visibleIds = visibleTracks.map(t => cleanTrackId(t.id || t.uri) || (t.title || ''));
     const renderSig = `q|${visibleIds.join(',')}|sk:${skeletonCount}|sub:${sub || ''}`;
     if (renderSig === lastQueueRenderSignature && npQueueListContainer.innerHTML) {
