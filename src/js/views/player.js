@@ -4006,7 +4006,10 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
     if (Math.abs(posSec - (state.currentTimeSec || 0)) > 0.45) {
       state.currentTimeSec = posSec;
     }
-    if (typeof updatePlayPauseButtonsUI === 'function') updatePlayPauseButtonsUI();
+    if (state.lyricsManualScrolling && typeof exitLyricsManualScroll === 'function') {
+      exitLyricsManualScroll({ animate: true });
+    }
+    if (typeof updatePlayPauseIcons === 'function') updatePlayPauseIcons();
     if (typeof updateScrubberAndLyricsUI === 'function') updateScrubberAndLyricsUI(false);
     if (typeof window.wakeRenderLoop === 'function') window.wakeRenderLoop();
     return;
@@ -4017,7 +4020,7 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
     state.isPlaying = false;
     state.pcmFlowing = false;
     if (posSec > 0) state.currentTimeSec = posSec;
-    if (typeof updatePlayPauseButtonsUI === 'function') updatePlayPauseButtonsUI();
+    if (typeof updatePlayPauseIcons === 'function') updatePlayPauseIcons();
     if (typeof updateScrubberAndLyricsUI === 'function') updateScrubberAndLyricsUI(false);
     return;
   }
@@ -4025,7 +4028,12 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
   if (kind === 'seeked' || kind === 'position_correction') {
     const posSec = Math.max(0, (Number(evt.positionMs) || 0) / 1000);
     state.currentTimeSec = posSec;
+    if (state.isPlaying) state.pcmFlowing = true;
+    if (state.lyricsManualScrolling && typeof exitLyricsManualScroll === 'function') {
+      exitLyricsManualScroll({ skipSnapBack: true });
+    }
     if (typeof updateScrubberAndLyricsUI === 'function') updateScrubberAndLyricsUI(true);
+    if (typeof window.wakeRenderLoop === 'function') window.wakeRenderLoop();
     return;
   }
 
