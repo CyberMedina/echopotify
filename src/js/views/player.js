@@ -7,9 +7,13 @@
 // 8. LIVE PLAYBACK POLLING & UI SYNCHRONIZATION
 // --------------------------------------------------------------------------
 function syncClockWithHardware(allowSnap = false) {
-  if (!bridge || !bridge.getPlaybackClockJson) return false;
+  if (typeof hasActiveHardwareClock === 'function' && !hasActiveHardwareClock()) return false;
+  const rawClock = (typeof getNativeAudioClockJson === 'function')
+    ? getNativeAudioClockJson()
+    : ((bridge && bridge.getPlaybackClockJson) ? bridge.getPlaybackClockJson() : null);
+  if (!rawClock) return false;
   try {
-    const hw = JSON.parse(bridge.getPlaybackClockJson());
+    const hw = JSON.parse(rawClock);
     if (hw && (hw.loading || hw.playing || hw.flowing)) {
       const hwSec = (hw.posMs || 0) / 1000;
       const wasFlowing = !!state.pcmFlowing;
@@ -2943,9 +2947,31 @@ function reorderQueueTrack(fromIdx, toIdx) {
   });
 })();
 
-async function fetchAndRenderQueueForCurrentTrack(trackObj) {
+let lastFetchedQueueTrackId = '';
+let lastFetchedQueueAt = 0;
+
+async function fetchAndRenderQueueForCurrentTrack(trackObj, opts = {}) {
+  const forceRefresh = Boolean(opts && opts.force);
   const reqTrackId = state.playingTrackId;
   const reqActionSeq = playbackActionSeq;
+  const curCid = cleanTrackId(state.playingTrackId || state.playingTrackUri);
+
+  // Instant 0ms return when user re-opens Queue panel for the same track (no flicker, no reload!)
+  if (
+    !forceRefresh &&
+    ((Array.isArray(state.liveQueueTracks) && state.liveQueueTracks.length > 0) ||
+      (Array.isArray(state.discoveryTracks) && state.discoveryTracks.length > 0)) &&
+    curCid &&
+    curCid === lastFetchedQueueTrackId &&
+    (Date.now() - lastFetchedQueueAt) < 120000
+  ) {
+    state.queueLoading = false;
+    if (state.nowPlayingMode === 'queue') {
+      renderQueuePanelUI();
+    }
+    updateNowPlayingRightPanelMode();
+    return;
+  }
 
   // Helper ligero: pre-calentar solo las próximas 3 canciones (portada HD + miniatura + paleta de color en caché)
   // sin saturar la red ni el decodificador de imágenes del Echo Show con 25 descargas simultáneas
@@ -2994,7 +3020,6 @@ async function fetchAndRenderQueueForCurrentTrack(trackObj) {
     });
   };
 
-  const curCid = cleanTrackId(state.playingTrackId || state.playingTrackUri);
   const curTitleLow = (state.playingTrackTitle || '').trim().toLowerCase();
   const buildMergedQueue = (...lists) => {
     const out = [];
@@ -3093,7 +3118,16 @@ async function fetchAndRenderQueueForCurrentTrack(trackObj) {
   if (state.liveQueueTracks.length > 0) {
     state.discoveryTracks = [];
   }
-  state.queueLoading = Boolean(spotifyAuth.accessToken);
+  // Guard against stale async discovery responses or duplicate concurrent fetches
+  if (state.queueLoading && curCid && curCid === lastFetchedQueueTrackId && !forceRefresh) {
+    return;
+  }
+  // Only show loading skeletons when we have NO queue or discovery rows to display yet
+  const hasVisibleQueueRows = Boolean(
+    (Array.isArray(state.liveQueueTracks) && state.liveQueueTracks.length > 0) ||
+    (Array.isArray(state.discoveryTracks) && state.discoveryTracks.length > 0)
+  );
+  state.queueLoading = Boolean(spotifyAuth.accessToken && !hasVisibleQueueRows);
 
   if (state.nowPlayingMode === 'queue') {
     renderQueuePanelUI();
@@ -3143,6 +3177,8 @@ async function fetchAndRenderQueueForCurrentTrack(trackObj) {
         state.liveQueueTracks = mergedQueue;
         state.discoveryTracks = [];
         state.queueLoading = false;
+        lastFetchedQueueTrackId = curCid;
+        lastFetchedQueueAt = Date.now();
         // If filtering out recently played tracks left a tiny queue (<5) outside an album/playlist,
         // seamlessly top it up with EchoRadio + Deezer graph (showing skeletons below existing rows)
         if (!isSequentialNativeContext && mergedQueue.length < 5 && !state.autoplayLoading && typeof replenishAutoplayQueue === 'function') {
@@ -3255,11 +3291,25 @@ async function fetchAndRenderQueueForCurrentTrack(trackObj) {
     if (reqActionSeq !== playbackActionSeq || reqTrackId !== state.playingTrackId) return;
   }
 
-  state.discoveryTracks = Array.isArray(discovered) ? discovered.slice(0, 8) : [];
+  const discoveredSlice = Array.isArray(discovered) ? discovered.slice(0, 12) : [];
+  if (discoveredSlice.length > 0 && (!Array.isArray(state.liveQueueTracks) || state.liveQueueTracks.length === 0)) {
+    state.liveQueueTracks = discoveredSlice;
+    state.discoveryTracks = [];
+    // If playing on native Android librespot, keep its internal queue synced too
+    if (typeof isLocalNativeEngineDirectReady === 'function' && isLocalNativeEngineDirectReady()) {
+      state.contextUpcomingTracks = discoveredSlice;
+    }
+  } else {
+    state.discoveryTracks = discoveredSlice.slice(0, 8);
+  }
   state.queueLoading = false;
+  if (discoveredSlice.length > 0) {
+    lastFetchedQueueTrackId = curCid;
+    lastFetchedQueueAt = Date.now();
+  }
   renderQueuePanelUI();
-  if (state.discoveryTracks.length > 0) {
-    prewarmImageUrls(state.discoveryTracks.map(t => t.thumb || t.cover));
+  if (discoveredSlice.length > 0) {
+    prewarmImageUrls(discoveredSlice.map(t => t.thumb || t.cover));
   }
   updateNowPlayingRightPanelMode();
 }
@@ -3882,6 +3932,121 @@ function syncActiveDeviceVolumeUI(pct) {
 window.syncActiveDeviceVolumeUI = syncActiveDeviceVolumeUI;
 // Standard native bridge callback when Android hardware +/- volume keys change system volume
 window.onNativeVolumeChanged = syncActiveDeviceVolumeUI;
+
+// Real-time 0ms native event bridge from Android ARM64 librespot (--onevent)
+// Keeps UI, scrubber, lyrics, play/pause, shuffle/repeat & queue instantly synced without HTTP polling lag.
+window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
+  if (!evt || typeof evt !== 'object') return;
+  const kind = String(evt.event || '');
+  if (!kind) return;
+
+  if (typeof logAppEvent === 'function' && (kind === 'track_changed' || kind === 'playing' || kind === 'paused')) {
+    logAppEvent('NATIVE', `librespot:${kind} ${evt.name || evt.trackId || ''}`, {
+      posMs: evt.positionMs || 0,
+      kbps: evt.bitrate || 0
+    });
+  }
+
+  if (kind === 'loading') {
+    if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(true);
+    return;
+  }
+
+  if (kind === 'track_changed') {
+    const trkId = String(evt.trackId || '').trim();
+    const durSec = Math.max(0, Math.round((Number(evt.durationMs) || 0) / 1000));
+    state.pcmFlowing = true;
+    if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(false);
+
+    if (trkId && evt.name) {
+      const nativeItem = {
+        id: trkId,
+        uri: `spotify:track:${trkId}`,
+        name: evt.name,
+        title: evt.name,
+        artist: evt.artist || 'Spotify',
+        artists: String(evt.artist || '').split(',').map(s => s.trim()).filter(Boolean).map(name => ({ name })),
+        album: evt.album || '',
+        cover: evt.cover || '',
+        thumb: evt.cover || '',
+        duration: durSec || 210
+      };
+      reconcileIncomingPlaybackState(nativeItem, 0, true, 'librespot');
+    } else if (trkId && trkId !== cleanTrackId(state.playingTrackId)) {
+      if (typeof pollSpotifyCurrentPlayback === 'function') {
+        pollSpotifyCurrentPlayback();
+      }
+    }
+
+    if (trkId && typeof checkIfTrackLiked === 'function') {
+      checkIfTrackLiked(trkId);
+    }
+    // Optimistically advance in-memory queue in 0ms when the next track matches
+    if (trkId && Array.isArray(state.liveQueueTracks) && state.liveQueueTracks.length > 0) {
+      const firstQ = state.liveQueueTracks[0];
+      if (firstQ && cleanTrackId(firstQ.id || firstQ.uri) === trkId) {
+        state.liveQueueTracks = state.liveQueueTracks.slice(1);
+        if (state.nowPlayingMode === 'queue' && typeof renderQueuePanelUI === 'function') {
+          renderQueuePanelUI();
+        }
+      }
+    }
+    if (typeof fetchAndRenderQueueForCurrentTrack === 'function') {
+      lastFetchedQueueTrackId = '';
+      setTimeout(() => fetchAndRenderQueueForCurrentTrack(null, { force: true }), 450);
+    }
+    return;
+  }
+
+  if (kind === 'playing') {
+    const posSec = Math.max(0, (Number(evt.positionMs) || 0) / 1000);
+    state.isPlaying = true;
+    state.pcmFlowing = true;
+    if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(false);
+    if (Math.abs(posSec - (state.currentTimeSec || 0)) > 0.45) {
+      state.currentTimeSec = posSec;
+    }
+    if (typeof updatePlayPauseButtonsUI === 'function') updatePlayPauseButtonsUI();
+    if (typeof updateScrubberAndLyricsUI === 'function') updateScrubberAndLyricsUI(false);
+    if (typeof window.wakeRenderLoop === 'function') window.wakeRenderLoop();
+    return;
+  }
+
+  if (kind === 'paused' || kind === 'stopped' || kind === 'end_of_track') {
+    const posSec = Math.max(0, (Number(evt.positionMs) || 0) / 1000);
+    state.isPlaying = false;
+    state.pcmFlowing = false;
+    if (posSec > 0) state.currentTimeSec = posSec;
+    if (typeof updatePlayPauseButtonsUI === 'function') updatePlayPauseButtonsUI();
+    if (typeof updateScrubberAndLyricsUI === 'function') updateScrubberAndLyricsUI(false);
+    return;
+  }
+
+  if (kind === 'seeked' || kind === 'position_correction') {
+    const posSec = Math.max(0, (Number(evt.positionMs) || 0) / 1000);
+    state.currentTimeSec = posSec;
+    if (typeof updateScrubberAndLyricsUI === 'function') updateScrubberAndLyricsUI(true);
+    return;
+  }
+
+  if (kind === 'shuffle_changed' && evt.shuffle !== '') {
+    spotifyAuth.shuffleState = (evt.shuffle === 'true' || evt.shuffle === '1');
+    if (typeof updateShuffleRepeatUI === 'function') updateShuffleRepeatUI();
+    return;
+  }
+
+  if (kind === 'repeat_changed') {
+    if (evt.repeatTrack === 'true' || evt.repeatTrack === '1') {
+      spotifyAuth.repeatState = 'track';
+    } else if (evt.repeat === 'true' || evt.repeat === '1') {
+      spotifyAuth.repeatState = 'context';
+    } else {
+      spotifyAuth.repeatState = 'off';
+    }
+    if (typeof updateShuffleRepeatUI === 'function') updateShuffleRepeatUI();
+  }
+};
+
 if (spotifyAuth.activeDeviceName) {
   updateActiveDeviceBadgeUI({
     id: spotifyAuth.activeDeviceId,

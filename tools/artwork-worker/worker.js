@@ -29,7 +29,7 @@
  */
 
 const WORKER_VERSION = 8;
-const CACHE_SCHEMA_VER = '12';
+const CACHE_SCHEMA_VER = '13';
 
 const ALLOWED_ORIGINS = [
   'https://cybermedina.github.io',
@@ -842,9 +842,13 @@ function chooseEcoVariant(variants) {
   const sdr = variants.filter((v) => v.isSdr);
   const pool = sdr.length > 0 ? sdr : variants;
 
-  // Mobile-data eco tier: <= 720px on shortest side (or <= 720x960 pixels) targeting ~850 kbps (~75% smaller than HD)
-  const ecoCapped = pool.filter((v) => Math.min(v.w, v.h) <= 720 && (v.w * v.h) <= (720 * 960 + 20000));
-  const candidates = ecoCapped.length > 0 ? ecoCapped : pool;
+  // Mobile-data Balanced Eco tier: crisp 480p-720p targeting ~850 kbps (zero pixelation on phone screens, ~78% smaller than HD)
+  const midCrisp = pool.filter((v) => {
+    const minSide = Math.min(v.w, v.h);
+    return minSide >= 480 && minSide <= 720 && (v.w * v.h) <= (720 * 960 + 40000);
+  });
+  const fallbackCapped = pool.filter((v) => Math.min(v.w, v.h) <= 720 && (v.w * v.h) <= (720 * 960 + 40000));
+  const candidates = midCrisp.length > 0 ? midCrisp : (fallbackCapped.length > 0 ? fallbackCapped : pool);
 
   const ECO_TARGET_BPS = 850000;
   const sorted = [...candidates].sort((a, b) => {

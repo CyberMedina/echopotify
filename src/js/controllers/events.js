@@ -404,17 +404,21 @@ document.addEventListener('click', async (e) => {
       targetSeekSec: startSec,
       targetIsPlaying: state.isPlaying
     });
-    if (bridge && bridge.notifyTrackSeeked) {
-      bridge.notifyTrackSeeked(seekMs);
+    if (typeof notifyNativeTrackSeeked === 'function') {
+      notifyNativeTrackSeeked(seekMs);
     }
     if (typeof exitLyricsManualScroll === 'function') {
       exitLyricsManualScroll({ skipSnapBack: true });
     }
     updateScrubberAndLyricsUI(true);
-    if (isLocalWebPlayerActive() && typeof webPlayer.seek === 'function') {
+    if (typeof sendNativeEngineCommand === 'function' && sendNativeEngineCommand(`SEEK|${seekMs}`)) {
+      // Handled locally in <15ms via librespot stdin IPC
+    } else if (isLocalWebPlayerActive() && typeof webPlayer.seek === 'function') {
       try { webPlayer.seek(seekMs); } catch (err) { }
     } else if (spotifyAuth.accessToken) {
-      spotifyFetch(`/me/player/seek?position_ms=${seekMs}`, { method: 'PUT' });
+      const seekDevId = spotifyAuth.activeDeviceId || spotifyAuth.engineDeviceId || '';
+      const seekDevParam = seekDevId ? `&device_id=${encodeURIComponent(seekDevId)}` : '';
+      spotifyFetch(`/me/player/seek?position_ms=${seekMs}${seekDevParam}`, { method: 'PUT' });
     }
     if (typeof NativeMediaSession !== 'undefined' && typeof NativeMediaSession.syncPositionState === 'function') {
       NativeMediaSession.syncPositionState(true);
@@ -981,7 +985,7 @@ if (npToggleQueueBtn) {
       state.nowPlayingMode = 'queue';
       state.userPrefersLyrics = false;
       state.userForcedCentered = false;
-      if (spotifyAuth.accessToken) fetchAndRenderQueueForCurrentTrack();
+      if (spotifyAuth.accessToken) fetchAndRenderQueueForCurrentTrack(null, { force: false });
     }
     updateNowPlayingRightPanelMode();
   });
@@ -1837,9 +1841,9 @@ async function togglePlayPause() {
         const retryDevId = devId || await resolvePlaybackDeviceId();
         if (cmdSeq !== playbackActionSeq) return;
         const alreadyPlayingNative = Boolean(
-          typeof bridge !== 'undefined' && bridge && bridge.getPlaybackClockJson &&
+          typeof getNativeAudioClockJson === 'function' &&
           retryDevId === spotifyAuth.engineDeviceId &&
-          (() => { try { const hw = JSON.parse(bridge.getPlaybackClockJson()); return Boolean(hw && hw.flowing); } catch (_) { return false; } })()
+          (() => { try { const raw = getNativeAudioClockJson(); const hw = raw ? JSON.parse(raw) : null; return Boolean(hw && hw.flowing); } catch (_) { return false; } })()
         );
         if (alreadyPlayingNative) {
           if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(false);
@@ -1857,6 +1861,9 @@ async function togglePlayPause() {
         setPlaybackBuffering(false);
       }
     } else {
+      if (typeof sendNativeEngineCommand === 'function' && sendNativeEngineCommand('PAUSE')) {
+        return;
+      }
       const devQ = await getTargetDeviceQuery();
       if (cmdSeq !== playbackActionSeq) return;
       await spotifyFetch(`/me/player/pause${devQ}`, { method: 'PUT' });
@@ -2003,8 +2010,8 @@ async function skipNextTrack() {
     }
   }
 
-  if (bridge && bridge.notifyTrackLoading) {
-    bridge.notifyTrackLoading('');
+  if (typeof hasNativeAudioEngine === 'function' && hasNativeAudioEngine()) {
+    notifyNativeTrackLoading('');
     state.pcmFlowing = false;
     state.currentTimeSec = 0;
   }
@@ -2232,6 +2239,30 @@ async function skipNextTrack() {
   }
 
   if (spotifyAuth.accessToken) {
+    if (typeof isLocalNativeEngineDirectReady === 'function' && isLocalNativeEngineDirectReady()) {
+      // Load the exact visible next track + remaining queue into librespot directly (<20ms IPC)
+      // so UI Queue #1 ALWAYS matches what plays and librespot never stops on an empty queue!
+      if (pickedNextTrack && pickedNextTrack.uri) {
+        const ipcUris = [pickedNextTrack.uri, ...pickedRemaining.slice(0, 49).map(t => t && t.uri).filter(Boolean)];
+        const dedupUris = Array.from(new Set(ipcUris.filter(u => typeof u === 'string' && u.startsWith('spotify:track:'))));
+        if (dedupUris.length > 0 && sendNativeEngineCommand(`LOAD_TRACKS|${dedupUris.join(',')}|0`)) {
+          setTimeout(() => {
+            if (cmdSeq === playbackActionSeq && typeof fetchAndRenderQueueForCurrentTrack === 'function') {
+              fetchAndRenderQueueForCurrentTrack(null, { force: true });
+            }
+          }, 600);
+          return;
+        }
+      }
+      if (sendNativeEngineCommand('NEXT')) {
+        setTimeout(() => {
+          if (cmdSeq === playbackActionSeq && typeof fetchAndRenderQueueForCurrentTrack === 'function') {
+            fetchAndRenderQueueForCurrentTrack(null, { force: true });
+          }
+        }, 500);
+        return;
+      }
+    }
     const devQ = await getTargetDeviceQuery();
     if (cmdSeq !== playbackActionSeq) return;
     const nextRes = await spotifyFetch(`/me/player/next${devQ}`, { method: 'POST' });
@@ -2277,13 +2308,16 @@ async function restartCurrentTrackToZero() {
       npScrubberFill.classList.remove('scrubber-resetting');
     }, 360);
   }
-  if (bridge && bridge.notifyTrackSeeked) {
-    bridge.notifyTrackSeeked(0);
+  if (typeof notifyNativeTrackSeeked === 'function') {
+    notifyNativeTrackSeeked(0);
   }
   if (typeof exitLyricsManualScroll === 'function') {
     exitLyricsManualScroll({ skipSnapBack: true });
   }
   updateScrubberAndLyricsUI(true);
+  if (typeof sendNativeEngineCommand === 'function' && sendNativeEngineCommand('SEEK|0')) {
+    return;
+  }
   if (isLocalWebPlayerActive() && typeof webPlayer.seek === 'function') {
     try {
       await webPlayer.seek(0);
@@ -2415,6 +2449,14 @@ async function skipPrevTrack() {
         return;
       } catch (e) { }
     }
+    if (typeof sendNativeEngineCommand === 'function' && sendNativeEngineCommand('PREV')) {
+      setTimeout(() => {
+        if (cmdSeq === playbackActionSeq && typeof fetchAndRenderQueueForCurrentTrack === 'function') {
+          fetchAndRenderQueueForCurrentTrack(null, { force: true });
+        }
+      }, 500);
+      return;
+    }
     const devQ = await getTargetDeviceQuery();
     if (cmdSeq !== playbackActionSeq) return;
     await spotifyFetch(`/me/player/previous${devQ}`, { method: 'POST' });
@@ -2504,6 +2546,14 @@ if (npShuffleBtn) {
         state.queueLoading = true;
         renderQueuePanelUI();
       }
+      if (typeof sendNativeEngineCommand === 'function' && sendNativeEngineCommand(`SHUFFLE|${nextShuffle ? 'true' : 'false'}`)) {
+        setTimeout(() => {
+          if (typeof fetchAndRenderQueueForCurrentTrack === 'function') {
+            fetchAndRenderQueueForCurrentTrack(null, { force: true });
+          }
+        }, 450);
+        return;
+      }
       const devQ = await getTargetDeviceQuery();
       const sep = devQ ? '&' : '?';
       const res = await spotifyFetch(`/me/player/shuffle${devQ}${sep}state=${nextShuffle ? 'true' : 'false'}`, { method: 'PUT' });
@@ -2545,6 +2595,16 @@ if (npRepeatBtn) {
     if (typeof triggerControlPop === 'function') triggerControlPop(npRepeatBtn);
     if (typeof updateRepeatButtonUI === 'function') updateRepeatButtonUI();
     if (spotifyAuth.accessToken) {
+      if (typeof sendNativeEngineCommand === 'function' && sendNativeEngineCommand(`REPEAT|${nextState}`)) {
+        if (state.nowPlayingMode === 'queue') {
+          setTimeout(() => {
+            if (typeof fetchAndRenderQueueForCurrentTrack === 'function') {
+              fetchAndRenderQueueForCurrentTrack(null, { force: true });
+            }
+          }, 450);
+        }
+        return;
+      }
       const devQ = await getTargetDeviceQuery();
       const sep = devQ ? '&' : '?';
       const res = await spotifyFetch(`/me/player/repeat${devQ}${sep}state=${nextState}`, { method: 'PUT' });
@@ -2646,17 +2706,21 @@ if (npScrubberTrack) {
       targetSeekSec: clampedSec,
       targetIsPlaying: state.isPlaying
     });
-    if (bridge && bridge.notifyTrackSeeked) {
-      bridge.notifyTrackSeeked(seekMs);
+    if (typeof notifyNativeTrackSeeked === 'function') {
+      notifyNativeTrackSeeked(seekMs);
     }
     if (typeof exitLyricsManualScroll === 'function') {
       exitLyricsManualScroll({ skipSnapBack: true });
     }
     updateScrubberAndLyricsUI(true);
-    if (isLocalWebPlayerActive() && typeof webPlayer.seek === 'function') {
+    if (typeof sendNativeEngineCommand === 'function' && sendNativeEngineCommand(`SEEK|${seekMs}`)) {
+      // Handled locally in <15ms via librespot stdin IPC
+    } else if (isLocalWebPlayerActive() && typeof webPlayer.seek === 'function') {
       try { webPlayer.seek(seekMs); } catch (err) { }
     } else if (spotifyAuth.accessToken) {
-      spotifyFetch(`/me/player/seek?position_ms=${seekMs}`, { method: 'PUT' });
+      const seekDevId = spotifyAuth.activeDeviceId || spotifyAuth.engineDeviceId || '';
+      const seekDevParam = seekDevId ? `&device_id=${encodeURIComponent(seekDevId)}` : '';
+      spotifyFetch(`/me/player/seek?position_ms=${seekMs}${seekDevParam}`, { method: 'PUT' });
     }
     if (typeof NativeMediaSession !== 'undefined' && typeof NativeMediaSession.syncPositionState === 'function') {
       NativeMediaSession.syncPositionState(true);

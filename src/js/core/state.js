@@ -12,6 +12,95 @@
 const bridge = window.AndroidBridge || null;
 const DEFAULT_CLIENT_ID = 'a5170a7428304034b906e71c4995e2a4';
 
+function hasMobileNativeAudioEngine() {
+  try {
+    return Boolean(
+      typeof window !== 'undefined' &&
+      window.SpotiEchoNative &&
+      typeof window.SpotiEchoNative.startAudioEngine === 'function' &&
+      typeof window.SpotiEchoNative.getAudioEngineDeviceName === 'function' &&
+      String(window.SpotiEchoNative.getAudioEngineDeviceName() || '').trim().length > 0
+    );
+  } catch (_) {
+    return false;
+  }
+}
+
+function getNativeAudioClockJson() {
+  try {
+    if (bridge && typeof bridge.getPlaybackClockJson === 'function') {
+      return bridge.getPlaybackClockJson();
+    }
+    if (
+      hasMobileNativeAudioEngine() &&
+      window.SpotiEchoNative &&
+      typeof window.SpotiEchoNative.getPlaybackClockJson === 'function'
+    ) {
+      return window.SpotiEchoNative.getPlaybackClockJson();
+    }
+  } catch (_) { }
+  return null;
+}
+
+function hasActiveHardwareClock() {
+  if (bridge && typeof bridge.getPlaybackClockJson === 'function') return true;
+  if (hasMobileNativeAudioEngine()) {
+    return !spotifyAuth.activeDeviceId ||
+      !spotifyAuth.engineDeviceId ||
+      spotifyAuth.activeDeviceId === spotifyAuth.engineDeviceId;
+  }
+  return false;
+}
+
+function notifyNativeTrackLoading(trackId = '') {
+  try {
+    if (bridge && typeof bridge.notifyTrackLoading === 'function') {
+      bridge.notifyTrackLoading(trackId);
+    } else if (hasMobileNativeAudioEngine() && typeof window.SpotiEchoNative.notifyTrackLoading === 'function') {
+      window.SpotiEchoNative.notifyTrackLoading(trackId);
+    }
+  } catch (_) { }
+}
+
+function notifyNativeTrackSeeked(posMs = 0) {
+  try {
+    const safeMs = Math.max(0, Math.round(Number(posMs) || 0));
+    if (bridge && typeof bridge.notifyTrackSeeked === 'function') {
+      bridge.notifyTrackSeeked(safeMs);
+    } else if (hasMobileNativeAudioEngine() && typeof window.SpotiEchoNative.notifyTrackSeeked === 'function') {
+      window.SpotiEchoNative.notifyTrackSeeked(safeMs);
+    }
+  } catch (_) { }
+}
+
+function isLocalNativeEngineDirectReady() {
+  try {
+    if (!hasMobileNativeAudioEngine()) return false;
+    if (!window.SpotiEchoNative || typeof window.SpotiEchoNative.isAudioEngineReady !== 'function') return false;
+    if (!window.SpotiEchoNative.isAudioEngineReady()) return false;
+    if (
+      spotifyAuth.activeDeviceId &&
+      spotifyAuth.engineDeviceId &&
+      spotifyAuth.activeDeviceId !== spotifyAuth.engineDeviceId
+    ) {
+      return false;
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function sendNativeEngineCommand(cmdLine) {
+  try {
+    if (!isLocalNativeEngineDirectReady()) return false;
+    if (typeof window.SpotiEchoNative.sendAudioEngineCommand !== 'function') return false;
+    return Boolean(window.SpotiEchoNative.sendAudioEngineCommand(String(cmdLine || '')));
+  } catch (_) {
+    return false;
+  }
+}
+
 // Safe storage polyfill for environments that restrict or disable localStorage (e.g. Alexa WebView, iframes)
 const memStore = {};
 const safeStorage = {
@@ -53,12 +142,15 @@ const NetworkPolicy = (() => {
         if (raw && typeof raw === 'string') {
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed === 'object') {
+            const downstreamKbps = Number(parsed.downstreamKbps) || 0;
+            const isSlow = Boolean(downstreamKbps > 0 && downstreamKbps < 2500);
             return {
               type: String(parsed.type || 'unknown').toLowerCase(),
               isMetered: Boolean(parsed.isMetered),
               online: parsed.type !== 'none' && parsed.online !== false,
               saveData: Boolean(parsed.saveData),
-              downstreamKbps: Number(parsed.downstreamKbps) || 0,
+              downstreamKbps,
+              isSlow,
               source: 'native'
             };
           }
@@ -83,12 +175,19 @@ const NetworkPolicy = (() => {
     const downstreamKbps = (conn && typeof conn.downlink === 'number' && conn.downlink > 0)
       ? Math.round(conn.downlink * 1000)
       : 0;
+    const rttMs = (conn && typeof conn.rtt === 'number' && conn.rtt > 0) ? conn.rtt : 0;
+    const isSlow = Boolean(
+      /^(slow-)?2g$|^3g$/i.test(effType) ||
+      (downstreamKbps > 0 && downstreamKbps < 2500) ||
+      rttMs > 350
+    );
     return {
       type,
       isMetered,
       online,
       saveData,
       downstreamKbps,
+      isSlow,
       source: 'web'
     };
   }
@@ -105,7 +204,8 @@ const NetworkPolicy = (() => {
       prev.type !== next.type ||
       prev.isMetered !== next.isMetered ||
       prev.online !== next.online ||
-      prev.saveData !== next.saveData;
+      prev.saveData !== next.saveData ||
+      Boolean(prev.isSlow) !== Boolean(next.isSlow);
     current = next;
     if (!changed) return false;
     listeners.forEach(fn => {
@@ -116,12 +216,14 @@ const NetworkPolicy = (() => {
 
   function applyNativeUpdate(info) {
     if (!info || typeof info !== 'object') return;
+    const downstreamKbps = Number(info.downstreamKbps) || 0;
     nativeOverride = {
       type: String(info.type || 'unknown').toLowerCase(),
       isMetered: Boolean(info.isMetered),
       online: info.type !== 'none' && info.online !== false,
       saveData: Boolean(info.saveData),
-      downstreamKbps: Number(info.downstreamKbps) || 0,
+      downstreamKbps,
+      isSlow: Boolean(downstreamKbps > 0 && downstreamKbps < 2500),
       source: 'native'
     };
     notifyIfChanged(nativeOverride);
@@ -164,10 +266,11 @@ const NetworkPolicy = (() => {
     },
     isMetered() { return Boolean(current.isMetered || current.saveData); },
     isSaveData() { return Boolean(current.saveData); },
+    isSlow() { return Boolean(current.isSlow); },
     isOffline() { return !current.online || current.type === 'none'; },
     isWifi() { return current.online && !current.isMetered && (current.type === 'wifi' || current.type === 'ethernet' || current.type === 'unknown'); },
     subscribe(fn) {
-      if (typeof fn !== 'function') return () => {};
+      if (typeof fn !== 'function') return () => { };
       listeners.add(fn);
       return () => listeners.delete(fn);
     }
@@ -205,7 +308,9 @@ const spotifyAuth = {
   clientId: (bridge && bridge.getClientId) ? bridge.getClientId() : (safeStorage.getItem('sp_client_id') || DEFAULT_CLIENT_ID),
   accessToken: safeStorage.getItem('sp_access_token') || '',
   refreshToken: (bridge && bridge.getRefreshToken) ? bridge.getRefreshToken() : (safeStorage.getItem('sp_refresh_token') || ''),
-  engineDeviceName: bridge ? bridge.getEngineDeviceName() : null,
+  engineDeviceName: bridge
+    ? bridge.getEngineDeviceName()
+    : (hasMobileNativeAudioEngine() ? String(window.SpotiEchoNative.getAudioEngineDeviceName() || '').trim() : null),
   engineDeviceId: null,
   activeDeviceId: null,
   activeDeviceName: null,
@@ -425,7 +530,7 @@ function decodeImageInBackground(url) {
     if (img.complete && img.naturalWidth > 0) {
       done(true);
     } else if (typeof img.decode === 'function') {
-      img.decode().then(() => done(true)).catch(() => {});
+      img.decode().then(() => done(true)).catch(() => { });
     }
   });
   inFlightDecodes.set(url, p);

@@ -11,8 +11,10 @@
 
 const MotionArtwork = (() => {
   const WORKER_URL = 'https://spotiecho-artwork.medinajhonatan02.workers.dev';
-  const STORAGE_KEY = 'sp_motion_artwork_cache_v13';
-  const ARTIST_STORAGE_KEY = 'sp_artist_enrich_cache_v6';
+  const STORAGE_KEY = 'sp_motion_artwork_cache_v15';
+  const ARTIST_STORAGE_KEY = 'sp_artist_enrich_cache_v7';
+  const ECO_VIDEO_CACHE_NAME = 'spotiecho-motion-eco-v2';
+  const MAX_PERSISTENT_ECO_VIDEOS = 36;
   const HIT_TTL_MS = 7 * 24 * 60 * 60 * 1000;    // 7 days for rich hits (motion, note, bio, logo, colors)
   const MISS_TTL_MS = 6 * 60 * 60 * 1000;        // 6 hours for found albums without motion/note
   const NOT_FOUND_TTL_MS = 2 * 60 * 1000;        // 2 min for not-found misses (recovers fast after transient errors)
@@ -468,7 +470,7 @@ const MotionArtwork = (() => {
   }
 
   // --------------------------------------------------------------------------
-  // PLAYBACK & VIDEO BINDING (Auto: HD on Wi-Fi / Eco ~850kbps on Cellular | Wi-Fi Only | Off)
+  // PLAYBACK & VIDEO BINDING (Smart Auto: HD on fast Wi-Fi / Ultra-Eco ~250kbps on Cellular or Slow Wi-Fi)
   // --------------------------------------------------------------------------
   function getMode() {
     if (typeof state === 'undefined') return 'auto';
@@ -501,8 +503,33 @@ const MotionArtwork = (() => {
     }
   }
 
+  function isSlowNetwork() {
+    if (typeof NetworkPolicy !== 'undefined' && typeof NetworkPolicy.isSlow === 'function') {
+      return NetworkPolicy.isSlow();
+    }
+    try {
+      const conn = (typeof navigator !== 'undefined') ? (navigator.connection || navigator.mozConnection || navigator.webkitConnection) : null;
+      if (!conn) return false;
+      const eff = String(conn.effectiveType || '').toLowerCase();
+      if (/^(slow-)?2g$|^3g$/i.test(eff)) return true;
+      if (typeof conn.downlink === 'number' && conn.downlink > 0 && conn.downlink < 2.5) return true;
+      if (typeof conn.rtt === 'number' && conn.rtt > 350) return true;
+    } catch (_) { }
+    return false;
+  }
+
   function shouldUseEcoQuality() {
-    return getMode() === 'auto' && isMeteredNetwork();
+    // On mobile data (cellular/metered): ALWAYS Ultra-Eco (~250 kbps)
+    if (isMeteredNetwork()) return true;
+    // On Wi-Fi: intelligently switch to Ultra-Eco on slow/congested Wi-Fi or low-tier hardware
+    if (isSlowNetwork()) return true;
+    if (typeof isLowHwTier !== 'undefined' && isLowHwTier) return true;
+    return false;
+  }
+
+  function shouldAllowHeroMotion() {
+    // On mobile data, animate ONLY Now Playing so browsing albums/artists costs 0 KB of video data
+    return isEnabled() && !isMeteredNetwork();
   }
 
   function isEnabled() {
@@ -572,22 +599,36 @@ const MotionArtwork = (() => {
     }
   }
 
-  // In-memory LRU map of native-disk-cached MP4 Blob URLs (max 4, auto-revoked)
+  // In-memory LRU map of cached MP4 Blob URLs (max 4, auto-revoked) + persistent Cache API for Ultra-Eco loops
   // Eliminates Range 206 loop re-downloads & Android WebView CCodec flush storms (0 KB on repeat!)
   const MAX_BLOB_CACHE = 4;
   const videoBlobCache = new Map();
   const videoBlobInFlight = new Map();
 
-  function canUseNativeBlobCache(url) {
-    return Boolean(
+  function canUseBlobCache(url, isEco = false) {
+    const isAppleMp4 = Boolean(
       url &&
-      typeof window !== 'undefined' &&
-      window.SpotiEchoNative &&
       typeof fetch === 'function' &&
       typeof URL !== 'undefined' &&
       typeof URL.createObjectURL === 'function' &&
       /mvod\.itunes\.apple\.com\/.+\.mp4/i.test(url)
     );
+    if (!isAppleMp4) return false;
+    return Boolean(
+      (typeof window !== 'undefined' && window.SpotiEchoNative) ||
+      (isEco && typeof caches !== 'undefined')
+    );
+  }
+
+  async function prunePersistentEcoCache(cache) {
+    try {
+      const keys = await cache.keys();
+      if (keys.length <= MAX_PERSISTENT_ECO_VIDEOS) return;
+      const excess = keys.length - MAX_PERSISTENT_ECO_VIDEOS;
+      for (let i = 0; i < excess; i++) {
+        await cache.delete(keys[i]);
+      }
+    } catch (_) { }
   }
 
   function touchBlobCache(url, blobUrl) {
@@ -608,7 +649,7 @@ const MotionArtwork = (() => {
     }
   }
 
-  async function resolveNativeCachedBlobUrl(mp4Url) {
+  async function resolveCachedBlobUrl(mp4Url, persistToDisk = false) {
     if (videoBlobCache.has(mp4Url)) {
       const hit = videoBlobCache.get(mp4Url);
       touchBlobCache(mp4Url, hit);
@@ -619,8 +660,34 @@ const MotionArtwork = (() => {
     }
     const p = (async () => {
       try {
+        if (persistToDisk && typeof caches !== 'undefined') {
+          try {
+            const ecoCache = await caches.open(ECO_VIDEO_CACHE_NAME);
+            const cachedRes = await ecoCache.match(mp4Url);
+            if (cachedRes && cachedRes.ok) {
+              const cachedBlob = await cachedRes.blob();
+              if (cachedBlob && cachedBlob.size >= 4096) {
+                const blobUrl = URL.createObjectURL(cachedBlob);
+                touchBlobCache(mp4Url, blobUrl);
+                motionLog(`ecoCache DISK-HIT (0 KB) ${mp4Url.slice(-28)}`);
+                return blobUrl;
+              }
+            }
+          } catch (_) { }
+        }
+
         const res = await fetchTimed(mp4Url, 14000);
         if (!res || !res.ok) return null;
+
+        if (persistToDisk && typeof caches !== 'undefined') {
+          try {
+            const resToStore = res.clone();
+            caches.open(ECO_VIDEO_CACHE_NAME).then((ecoCache) => {
+              ecoCache.put(mp4Url, resToStore).then(() => prunePersistentEcoCache(ecoCache)).catch(() => { });
+            }).catch(() => { });
+          } catch (_) { }
+        }
+
         const blob = await res.blob();
         if (!blob || blob.size < 4096) return null;
         const blobUrl = URL.createObjectURL(blob);
@@ -719,14 +786,15 @@ const MotionArtwork = (() => {
     setStageMotionFlag(videoEl, false, '');
     videoEl.dataset.activeSrc = mp4Url;
 
-    if (canUseNativeBlobCache(mp4Url)) {
+    const isEcoActive = shouldUseEcoQuality();
+    if (canUseBlobCache(mp4Url, isEcoActive)) {
       if (videoBlobCache.has(mp4Url)) {
         const cachedBlob = videoBlobCache.get(mp4Url);
         touchBlobCache(mp4Url, cachedBlob);
         attachMediaSrcAndPlay(videoEl, mp4Url, cachedBlob, shouldPlayFn, variantKind, cacheRef);
         return;
       }
-      resolveNativeCachedBlobUrl(mp4Url).then((blobUrl) => {
+      resolveCachedBlobUrl(mp4Url, isEcoActive).then((blobUrl) => {
         if (videoEl.dataset.activeSrc !== mp4Url) return;
         attachMediaSrcAndPlay(videoEl, mp4Url, blobUrl || mp4Url, shouldPlayFn, variantKind, cacheRef);
       });
@@ -934,7 +1002,7 @@ const MotionArtwork = (() => {
   // ALBUM DETAIL SYNC + EDITORIAL NOTES
   // --------------------------------------------------------------------------
   function shouldAlbumHeroPlay() {
-    if (!isEnabled()) return false;
+    if (!shouldAllowHeroMotion()) return false;
     if (typeof document !== 'undefined' && document.hidden) return false;
     if (typeof state === 'undefined' || state.activeScreen !== 'album' || state.isNowPlayingOpen) return false;
     return true;
@@ -944,7 +1012,7 @@ const MotionArtwork = (() => {
     const videoEl = document.getElementById('albumHeroVideo');
     if (!videoEl) return;
 
-    if (!isEnabled() || typeof state === 'undefined' || state.activeScreen !== 'album') {
+    if (!shouldAllowHeroMotion() || typeof state === 'undefined' || state.activeScreen !== 'album') {
       clearVideo(videoEl);
       return;
     }
@@ -1151,7 +1219,7 @@ const MotionArtwork = (() => {
   // ARTIST DETAIL SYNC (Unified 1-request Video + Bio + Transparent PNG Logo)
   // --------------------------------------------------------------------------
   function shouldArtistVideoPlay() {
-    if (!isEnabled()) return false;
+    if (!shouldAllowHeroMotion()) return false;
     if (typeof document !== 'undefined' && document.hidden) return false;
     if (typeof state === 'undefined' || state.activeScreen !== 'artist' || state.isNowPlayingOpen) return false;
     return true;
@@ -1161,7 +1229,7 @@ const MotionArtwork = (() => {
     const videoEl = document.getElementById('artistHeroVideo');
     if (!videoEl) return;
 
-    if (!isEnabled() || typeof state === 'undefined' || state.activeScreen !== 'artist') {
+    if (!shouldAllowHeroMotion() || typeof state === 'undefined' || state.activeScreen !== 'artist') {
       clearVideo(videoEl);
       return;
     }
@@ -1491,6 +1559,9 @@ const MotionArtwork = (() => {
       if (typeof safeStorage !== 'undefined') {
         safeStorage.removeItem(STORAGE_KEY);
         safeStorage.removeItem(ARTIST_STORAGE_KEY);
+      }
+      if (typeof caches !== 'undefined') {
+        caches.delete(ECO_VIDEO_CACHE_NAME).catch(() => { });
       }
     } catch (_) { }
     motionLog('Cache cleared manually');

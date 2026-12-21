@@ -234,7 +234,7 @@ function scheduleIdleTick() {
     const dt = Math.min(1.0, Math.max(0, (now - lastTick) / 1000));
     lastTick = now;
 
-    if (bridge && bridge.getPlaybackClockJson) {
+    if (typeof hasActiveHardwareClock === 'function' && hasActiveHardwareClock()) {
       syncClockWithHardware(false);
       if (state.isPlaying && state.pcmFlowing && state.isNowPlayingOpen) {
         state.currentTimeSec += dt * (state.clockRate || 1.0);
@@ -288,7 +288,7 @@ if (typeof document !== 'undefined') {
         window.NativeMediaSession.syncKeepScreenOn();
       }
     } else {
-      if (lastBgHiddenAt > 0 && state.isPlaying && !state.isBuffering && !(bridge && bridge.getPlaybackClockJson)) {
+      if (lastBgHiddenAt > 0 && state.isPlaying && !state.isBuffering && !(typeof hasActiveHardwareClock === 'function' && hasActiveHardwareClock())) {
         const bgSec = Math.max(0, (performance.now() - lastBgHiddenAt) / 1000);
         if (bgSec > 0 && bgSec < 3600) {
           state.currentTimeSec = Math.min(state.durationSec || Infinity, state.currentTimeSec + bgSec * (state.clockRate || 1.0));
@@ -329,7 +329,7 @@ function tick(now) {
     }
   }
 
-  if (bridge && bridge.getPlaybackClockJson) {
+  if (typeof hasActiveHardwareClock === 'function' && hasActiveHardwareClock()) {
     const pollInterval = state.isNowPlayingOpen ? 320 : 800;
     if (now - lastHwPoll >= pollInterval) {
       lastHwPoll = now;
@@ -592,12 +592,102 @@ function setMotionArtworkMode(nextMode, silent = false) {
   safeStorage.setItem('sp_motion_artwork_mode', valid);
   safeStorage.setItem('sp_motion_artwork', state.motionArtworkEnabled ? 'true' : 'false');
   syncMotionArtworkUI();
+
+// --------------------------------------------------------------------------
+// MOBILE NATIVE AUDIO ENGINE SETTINGS (Bitrate & Local Audio Cache)
+// --------------------------------------------------------------------------
+function formatCacheBytesLabel(bytes) {
+  const n = Math.max(0, Number(bytes) || 0);
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function syncMobileAudioSettingsUI(statusOverride = null) {
+  const section = document.getElementById('nativeAudioSettingsSection');
+  if (!section) return;
+  const available = (typeof hasMobileNativeAudioEngine === 'function' && hasMobileNativeAudioEngine());
+  section.hidden = !available;
+  if (!available) return;
+
+  const mode = (typeof getMobileAudioQualityMode === 'function') ? getMobileAudioQualityMode() : 'auto';
+  const seg = document.getElementById('mobileAudioQualitySegmented');
+  if (seg) {
+    seg.querySelectorAll('[data-audio-quality]').forEach((btn) => {
+      const isAct = btn.getAttribute('data-audio-quality') === mode;
+      btn.classList.toggle('active', isAct);
+      btn.setAttribute('aria-checked', isAct ? 'true' : 'false');
+    });
+    if (typeof LiquidGlass !== 'undefined' && typeof LiquidGlass.syncSlidingPills === 'function') {
+      LiquidGlass.syncSlidingPills(seg.parentElement || seg);
+    }
+  }
+
+  let st = statusOverride;
+  if (!st && window.SpotiEchoNative && typeof window.SpotiEchoNative.getAudioEngineStatus === 'function') {
+    try {
+      st = JSON.parse(window.SpotiEchoNative.getAudioEngineStatus());
+    } catch (_) { }
+  }
+
+  const cacheLabel = document.getElementById('mobileAudioCacheSizeLabel');
+  if (cacheLabel && st && typeof st.cacheBytes === 'number') {
+    cacheLabel.textContent = formatCacheBytesLabel(st.cacheBytes);
+  }
+
+  const desc = document.getElementById('mobileAudioQualityDesc');
+  if (desc) {
+    const activeKbps = (st && st.bitrate) || ((typeof resolveDesiredMobileBitrate === 'function') ? resolveDesiredMobileBitrate(mode) : 96);
+    const metered = (typeof NetworkPolicy !== 'undefined' && typeof NetworkPolicy.isMetered === 'function') ? NetworkPolicy.isMetered() : false;
+    const netHint = metered ? 'datos móviles' : 'Wi-Fi';
+    const pendingHint = (st && st.pendingBitrate && st.pendingBitrate !== activeKbps)
+      ? ` · cambiará a ${st.pendingBitrate} kbps al pausar`
+      : '';
+    desc.textContent = `Motor nativo activo: ${activeKbps} kbps (${netHint})${pendingHint}. Las canciones ya escuchadas se reproducen desde caché local (0 MB).`;
+  }
+}
+
+window.onNativeAudioEngineStatus = (statusObj) => {
+  syncMobileAudioSettingsUI(statusObj);
+};
+
+const mobileAudioSeg = document.getElementById('mobileAudioQualitySegmented');
+if (mobileAudioSeg) {
+  mobileAudioSeg.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest('[data-audio-quality]') : null;
+    if (!btn) return;
+    e.stopPropagation();
+    const val = btn.getAttribute('data-audio-quality');
+    const kbps = (typeof setMobileAudioQualityMode === 'function') ? setMobileAudioQualityMode(val, true) : 96;
+    if (typeof showToast === 'function') {
+      const label = val === 'auto' ? `Calidad automática (${kbps} kbps ahora)` : `Calidad de audio: ${kbps} kbps`;
+      showToast(label);
+    }
+  });
+}
+
+const clearAudioCacheBtn = document.getElementById('clearAudioCacheBtn');
+if (clearAudioCacheBtn) {
+  clearAudioCacheBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (window.SpotiEchoNative && typeof window.SpotiEchoNative.clearAudioEngineCache === 'function') {
+      try {
+        const freed = window.SpotiEchoNative.clearAudioEngineCache();
+        syncMobileAudioSettingsUI();
+        if (typeof showToast === 'function') {
+          showToast(`Caché de audio limpiada (${formatCacheBytesLabel(freed)} liberados)`);
+        }
+      } catch (_) { }
+    }
+  });
+}
+
+syncMobileAudioSettingsUI();
   if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.refreshAll === 'function') {
     MotionArtwork.refreshAll();
   }
   if (!silent && typeof showToast === 'function') {
     const msg = valid === 'auto'
-      ? 'Portadas animadas: Automático (Eco en datos)'
+      ? 'Portadas animadas: Automático (Ultra-Eco en datos)'
       : (valid === 'wifi' ? 'Portadas animadas: Solo Wi-Fi' : 'Portadas animadas desactivadas');
     showToast(msg);
   }
@@ -620,6 +710,96 @@ if (motionSeg) {
 }
 
 syncMotionArtworkUI();
+
+// --------------------------------------------------------------------------
+// MOBILE NATIVE AUDIO ENGINE SETTINGS (Bitrate & Local Audio Cache)
+// --------------------------------------------------------------------------
+function formatCacheBytesLabel(bytes) {
+  const n = Math.max(0, Number(bytes) || 0);
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function syncMobileAudioSettingsUI(statusOverride = null) {
+  const section = document.getElementById('nativeAudioSettingsSection');
+  if (!section) return;
+  const available = (typeof hasMobileNativeAudioEngine === 'function' && hasMobileNativeAudioEngine());
+  section.hidden = !available;
+  if (!available) return;
+
+  const mode = (typeof getMobileAudioQualityMode === 'function') ? getMobileAudioQualityMode() : 'auto';
+  const seg = document.getElementById('mobileAudioQualitySegmented');
+  if (seg) {
+    seg.querySelectorAll('[data-audio-quality]').forEach((btn) => {
+      const isAct = btn.getAttribute('data-audio-quality') === mode;
+      btn.classList.toggle('active', isAct);
+      btn.setAttribute('aria-checked', isAct ? 'true' : 'false');
+    });
+    if (typeof LiquidGlass !== 'undefined' && typeof LiquidGlass.syncSlidingPills === 'function') {
+      LiquidGlass.syncSlidingPills(seg.parentElement || seg);
+    }
+  }
+
+  let st = statusOverride;
+  if (!st && window.SpotiEchoNative && typeof window.SpotiEchoNative.getAudioEngineStatus === 'function') {
+    try {
+      st = JSON.parse(window.SpotiEchoNative.getAudioEngineStatus());
+    } catch (_) { }
+  }
+
+  const cacheLabel = document.getElementById('mobileAudioCacheSizeLabel');
+  if (cacheLabel && st && typeof st.cacheBytes === 'number') {
+    cacheLabel.textContent = formatCacheBytesLabel(st.cacheBytes);
+  }
+
+  const desc = document.getElementById('mobileAudioQualityDesc');
+  if (desc) {
+    const activeKbps = (st && st.bitrate) || ((typeof resolveDesiredMobileBitrate === 'function') ? resolveDesiredMobileBitrate(mode) : 96);
+    const metered = (typeof NetworkPolicy !== 'undefined' && typeof NetworkPolicy.isMetered === 'function') ? NetworkPolicy.isMetered() : false;
+    const netHint = metered ? 'datos móviles' : 'Wi-Fi';
+    const pendingHint = (st && st.pendingBitrate && st.pendingBitrate !== activeKbps)
+      ? ` · cambiará a ${st.pendingBitrate} kbps al pausar`
+      : '';
+    desc.textContent = `Motor nativo activo: ${activeKbps} kbps (${netHint})${pendingHint}. Las canciones ya escuchadas se reproducen desde caché local (0 MB).`;
+  }
+}
+
+window.onNativeAudioEngineStatus = (statusObj) => {
+  syncMobileAudioSettingsUI(statusObj);
+};
+
+const mobileAudioSeg = document.getElementById('mobileAudioQualitySegmented');
+if (mobileAudioSeg) {
+  mobileAudioSeg.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest('[data-audio-quality]') : null;
+    if (!btn) return;
+    e.stopPropagation();
+    const val = btn.getAttribute('data-audio-quality');
+    const kbps = (typeof setMobileAudioQualityMode === 'function') ? setMobileAudioQualityMode(val, true) : 96;
+    if (typeof showToast === 'function') {
+      const label = val === 'auto' ? `Calidad automática (${kbps} kbps ahora)` : `Calidad de audio: ${kbps} kbps`;
+      showToast(label);
+    }
+  });
+}
+
+const clearAudioCacheBtn = document.getElementById('clearAudioCacheBtn');
+if (clearAudioCacheBtn) {
+  clearAudioCacheBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (window.SpotiEchoNative && typeof window.SpotiEchoNative.clearAudioEngineCache === 'function') {
+      try {
+        const freed = window.SpotiEchoNative.clearAudioEngineCache();
+        syncMobileAudioSettingsUI();
+        if (typeof showToast === 'function') {
+          showToast(`Caché de audio limpiada (${formatCacheBytesLabel(freed)} liberados)`);
+        }
+      } catch (_) { }
+    }
+  });
+}
+
+syncMobileAudioSettingsUI();
 
 // --------------------------------------------------------------------------
 // HAPTIC FEEDBACK CONTROLLER (Calibrated Android PWA Linear Motor Pulses)

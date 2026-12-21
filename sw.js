@@ -1,4 +1,5 @@
-const STATIC_CACHE = 'spotiecho-static-v23';
+const STATIC_CACHE = 'spotiecho-static-v29';
+const MOTION_ECO_CACHE = 'spotiecho-motion-eco-v2';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -13,7 +14,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((k) => k !== STATIC_CACHE)
+          .filter((k) => k !== STATIC_CACHE && k !== MOTION_ECO_CACHE)
           .map((k) => caches.delete(k))
       )
     ).then(() => self.clients.claim())

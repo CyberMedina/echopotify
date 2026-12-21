@@ -172,7 +172,41 @@ function getLocalWebPlayerName() {
 }
 
 function hasNativeAudioEngine() {
-  return Boolean(typeof bridge !== 'undefined' && bridge && spotifyAuth.engineDeviceName);
+  return Boolean(
+    spotifyAuth.engineDeviceName &&
+    ((typeof bridge !== 'undefined' && bridge) || (typeof hasMobileNativeAudioEngine === 'function' && hasMobileNativeAudioEngine()))
+  );
+}
+
+function getMobileAudioQualityMode() {
+  const saved = safeStorage.getItem('sp_mobile_audio_quality');
+  if (saved === '96' || saved === '160' || saved === '320' || saved === 'auto') return saved;
+  return 'auto';
+}
+
+function resolveDesiredMobileBitrate(mode = getMobileAudioQualityMode()) {
+  if (mode === '96') return 96;
+  if (mode === '160') return 160;
+  if (mode === '320') return 320;
+  const metered = (typeof NetworkPolicy !== 'undefined' && typeof NetworkPolicy.isMetered === 'function')
+    ? NetworkPolicy.isMetered()
+    : false;
+  return metered ? 96 : 320;
+}
+
+function setMobileAudioQualityMode(nextMode, immediate = true) {
+  const valid = (nextMode === '96' || nextMode === '160' || nextMode === '320') ? nextMode : 'auto';
+  safeStorage.setItem('sp_mobile_audio_quality', valid);
+  const targetKbps = resolveDesiredMobileBitrate(valid);
+  if (typeof hasMobileNativeAudioEngine === 'function' && hasMobileNativeAudioEngine()) {
+    try {
+      window.SpotiEchoNative.setAudioEngineBitrate(targetKbps, Boolean(immediate));
+    } catch (_) { }
+  }
+  if (typeof syncMobileAudioSettingsUI === 'function') {
+    syncMobileAudioSettingsUI();
+  }
+  return targetKbps;
 }
 
 // Eliminado el banner flotante de validación (#debugWebPlayerPill)
@@ -1352,16 +1386,43 @@ async function transferPlaybackToDevice(deviceId, play = true, options = {}) {
   }
 }
 
-// Start the native librespot engine with a fresh token (only used on first login;
-// afterwards librespot reuses its own cached credentials)
+// Start the native librespot engine with a fresh token (Echo Show or Mobile APK)
 function startNativeEngine() {
-  if (bridge && bridge.startEngine && spotifyAuth.accessToken) {
+  if (!spotifyAuth.accessToken) return;
+  if (bridge && bridge.startEngine) {
     bridge.startEngine(spotifyAuth.accessToken);
-    // Device takes a few seconds to register with Spotify
     setTimeout(findEngineDeviceId, 1500);
     setTimeout(findEngineDeviceId, 4000);
     setTimeout(findEngineDeviceId, 10000);
+    return;
   }
+  if (typeof hasMobileNativeAudioEngine === 'function' && hasMobileNativeAudioEngine()) {
+    const bitrate = resolveDesiredMobileBitrate();
+    try {
+      window.SpotiEchoNative.startAudioEngine(spotifyAuth.accessToken, bitrate);
+    } catch (e) {
+      console.warn('[NativeAudio] Failed to start mobile librespot:', e);
+    }
+    setTimeout(findEngineDeviceId, 1200);
+    setTimeout(findEngineDeviceId, 3200);
+    setTimeout(findEngineDeviceId, 7500);
+  }
+}
+
+if (typeof NetworkPolicy !== 'undefined' && typeof NetworkPolicy.subscribe === 'function') {
+  NetworkPolicy.subscribe(() => {
+    if (typeof hasMobileNativeAudioEngine === 'function' && hasMobileNativeAudioEngine()) {
+      if (getMobileAudioQualityMode() === 'auto') {
+        const nextBitrate = resolveDesiredMobileBitrate('auto');
+        try {
+          window.SpotiEchoNative.setAudioEngineBitrate(nextBitrate, !state.isPlaying);
+        } catch (_) { }
+      }
+      if (typeof syncMobileAudioSettingsUI === 'function') {
+        syncMobileAudioSettingsUI();
+      }
+    }
+  });
 }
 
 const trackAlbumUriCache = new Map();
@@ -1438,6 +1499,51 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
   if (typeof setPlaybackBuffering === 'function') {
     setPlaybackBuffering(true);
   }
+
+  // Ultra-fast <20ms local IPC path for Android native librespot (zero api.spotify.com round-trip!)
+  if (typeof isLocalNativeEngineDirectReady === 'function' && isLocalNativeEngineDirectReady()) {
+    const posMs = (playBody && typeof playBody.position_ms === 'number') ? Math.max(0, Math.floor(playBody.position_ms)) : 0;
+    const shufStr = (typeof opts.setShuffle === 'boolean') ? (opts.setShuffle ? 'true' : 'false') : '';
+    let sent = false;
+    if (playBody && playBody.context_uri) {
+      let offsetToken = '';
+      if (playBody.offset && typeof playBody.offset === 'object') {
+        if (playBody.offset.uri) offsetToken = String(playBody.offset.uri);
+        else if (typeof playBody.offset.position === 'number') offsetToken = String(Math.max(0, Math.floor(playBody.offset.position)));
+      }
+      sent = sendNativeEngineCommand(`LOAD_CONTEXT|${playBody.context_uri}|${offsetToken}|${posMs}|${shufStr}`);
+    } else if (playBody && Array.isArray(playBody.uris) && playBody.uris.length > 0) {
+      let cleanList = playBody.uris.filter(u => typeof u === 'string' && u.startsWith('spotify:track:')).slice(0, 80);
+      // If starting a single track on native librespot while UI already holds a live queue, pass the queue along
+      // so librespot never hits "no more tracks left in queue" on Next / end-of-track!
+      if (cleanList.length === 1 && Array.isArray(state.liveQueueTracks) && state.liveQueueTracks.length > 0) {
+        const seen = new Set(cleanList);
+        for (const qt of state.liveQueueTracks) {
+          const u = qt && qt.uri ? qt.uri : '';
+          if (u && u.startsWith('spotify:track:') && !seen.has(u)) {
+            seen.add(u);
+            cleanList.push(u);
+            if (cleanList.length >= 50) break;
+          }
+        }
+      }
+      if (cleanList.length > 0) {
+        sent = sendNativeEngineCommand(`LOAD_TRACKS|${cleanList.join(',')}|${posMs}`);
+      }
+    } else {
+      sent = sendNativeEngineCommand('PLAY');
+    }
+    if (sent) {
+      if (typeof opts.setShuffle === 'boolean') {
+        spotifyAuth.shuffleState = opts.setShuffle;
+      }
+      if (typeof logAppEvent === 'function') {
+        logAppEvent('NATIVE', `IPC play <5ms: ${playPayloadSummary}`);
+      }
+      return { _ok: true, _status: 204, _deviceId: spotifyAuth.engineDeviceId || 'native', _ipc: true };
+    }
+  }
+
   let targetDeviceId = await resolvePlaybackDeviceId();
   if (cmdSeq !== playbackActionSeq) {
     if (typeof logAppEvent === 'function') {
@@ -1738,8 +1844,8 @@ async function playSpotifyContext(contextUri, offsetPosition = 0, upcomingSlice 
   state.singleTrackPlayback = false;
   state.sdkNextTracks = [];
   state.contextUpcomingTracks = Array.isArray(upcomingSlice) ? upcomingSlice : [];
-  if (bridge && bridge.notifyTrackLoading) {
-    bridge.notifyTrackLoading('');
+  if (hasNativeAudioEngine()) {
+    notifyNativeTrackLoading('');
     state.pcmFlowing = false;
     state.currentTimeSec = 0;
   }
@@ -1788,8 +1894,8 @@ async function playSpotifyUris(urisArray, upcomingSlice = [], opts = {}) {
   }
   state.sdkNextTracks = [];
   state.contextUpcomingTracks = Array.isArray(upcomingSlice) ? upcomingSlice : [];
-  if (bridge && bridge.notifyTrackLoading) {
-    bridge.notifyTrackLoading('');
+  if (hasNativeAudioEngine()) {
+    notifyNativeTrackLoading('');
     state.pcmFlowing = false;
     state.currentTimeSec = 0;
   }
@@ -1965,6 +2071,38 @@ async function playSingleTrackWithAutoplay(seedTrack) {
     duration: seedTrack.duration || 210
   });
 
+  // Android native librespot IPC: load official Spotify Song Radio context (spotify:station:track:<id>)!
+  if (typeof isLocalNativeEngineDirectReady === 'function' && isLocalNativeEngineDirectReady()) {
+    state.singleTrackPlayback = false;
+    state.isLocalContextQueue = false;
+    state.isAutoplayQueue = false;
+    state.autoplayLoading = false;
+    state.autoplaySeedTrackId = '';
+    state.autoplaySessionTracks = [];
+    state.autoplaySessionIndex = -1;
+    state.contextUpcomingTracks = [];
+    state.liveQueueTracks = [];
+    state.sdkNextTracks = [];
+    state.discoveryTracks = [];
+    state.queueLoading = true;
+    notifyNativeTrackLoading(cleanId || '');
+    state.pcmFlowing = false;
+    state.currentTimeSec = 0;
+
+    const ipcCmd = cleanId
+      ? `LOAD_RADIO|spotify:track:${cleanId}`
+      : `LOAD_TRACKS|${seedTrack.uri}|0`;
+
+    if (sendNativeEngineCommand(ipcCmd)) {
+      if (typeof fetchAndRenderQueueForCurrentTrack === 'function') {
+        setTimeout(() => fetchAndRenderQueueForCurrentTrack(null, { force: true }), 900);
+        setTimeout(() => fetchAndRenderQueueForCurrentTrack(null, { force: true }), 2400);
+      }
+      setTimeout(pollSpotifyCurrentPlayback, 1200);
+      return { _ok: true, _status: 204, _deviceId: spotifyAuth.engineDeviceId || 'native', _ipc: true };
+    }
+  }
+
   state.singleTrackPlayback = false;
   state.isLocalContextQueue = false;
   state.activeContextType = '';
@@ -1986,8 +2124,8 @@ async function playSingleTrackWithAutoplay(seedTrack) {
   }
   recordAutoplayHistory(cleanId || seedTrack.uri);
 
-  if (bridge && bridge.notifyTrackLoading) {
-    bridge.notifyTrackLoading('');
+  if (hasNativeAudioEngine()) {
+    notifyNativeTrackLoading('');
     state.pcmFlowing = false;
     state.currentTimeSec = 0;
   }

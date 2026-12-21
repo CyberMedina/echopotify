@@ -1,10 +1,10 @@
 {
-  "version": "2.0.8",
-  "build": "2026.12.19-170",
-  "title": "Menú ••• pulido",
+  "version": "2.2.2",
+  "build": "2026.12.20-175",
+  "title": "Cola y reconexión blindadas",
   "notes": [
-    "Menú más limpio con solo las 4 opciones esenciales",
-    "Deslizamiento táctil con vibración HD sobre cada opción",
-    "Icono Connect por defecto al reproducir en tu teléfono"
+    "La cola ya no recarga ni repite búsquedas al volver a abrirla tras una canción suelta",
+    "Auto-replay de comandos si se pierde la red durante una llamada (WhatsApp/teléfono)",
+    "Cola de librespot siempre sincronizada con la cola visible al dar Siguiente"
   ]
 }

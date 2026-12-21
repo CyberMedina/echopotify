@@ -6,8 +6,8 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-version" content="2.0.8" />
-  <meta name="app-build" content="2026.12.19-170" />
+  <meta name="app-version" content="2.2.2" />
+  <meta name="app-build" content="2026.12.20-175" />
   <meta name="theme-color" content="#121212" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -1046,6 +1046,56 @@
                 vibración al tocar.</p>
             </div>
 
+            <!-- Group 3B: Motor de Audio Nativo (Solo App Móvil APK) -->
+            <div class="settings-section" id="nativeAudioSettingsSection" hidden>
+              <div class="settings-section-heading">Audio nativo y datos</div>
+              <div class="settings-group">
+                <div class="settings-row settings-row-block" id="mobileAudioQualityRow">
+                  <div class="settings-row-leading" style="margin-bottom: 10px;">
+                    <span class="settings-icon-badge badge-green">
+                      <svg width="16" height="16" aria-hidden="true">
+                        <use href="#sf-bolt"></use>
+                      </svg>
+                    </span>
+                    <span class="settings-row-label">Calidad de audio</span>
+                  </div>
+                  <div class="theme-segmented-control settings-seg-full" id="mobileAudioQualitySegmented" role="radiogroup"
+                    aria-label="Calidad de audio">
+                    <button type="button" class="theme-seg-btn active" data-audio-quality="auto">
+                      <span>Auto</span>
+                    </button>
+                    <button type="button" class="theme-seg-btn" data-audio-quality="96">
+                      <span>96k</span>
+                    </button>
+                    <button type="button" class="theme-seg-btn" data-audio-quality="160">
+                      <span>160k</span>
+                    </button>
+                    <button type="button" class="theme-seg-btn" data-audio-quality="320">
+                      <span>320k</span>
+                    </button>
+                  </div>
+                </div>
+
+                <button type="button" class="settings-row settings-row-btn" id="clearAudioCacheBtn">
+                  <span class="settings-row-leading">
+                    <span class="settings-icon-badge badge-slate">
+                      <svg width="16" height="16" aria-hidden="true">
+                        <use href="#sf-refresh"></use>
+                      </svg>
+                    </span>
+                    <span class="settings-row-label">Limpiar caché de audio</span>
+                  </span>
+                  <span class="settings-row-trailing">
+                    <span class="settings-row-value" id="mobileAudioCacheSizeLabel">0 KB</span>
+                    <svg class="settings-row-chevron" width="16" height="16" aria-hidden="true">
+                      <use href="#sf-chevron-right"></use>
+                    </svg>
+                  </span>
+                </button>
+              </div>
+              <p class="settings-section-footer" id="mobileAudioQualityDesc">Automático usa 96 kbps en datos móviles y 320 kbps en Wi-Fi con caché local.</p>
+            </div>
+
             <!-- Group 4: Sistema -->
             <div class="settings-section">
               <div class="settings-section-heading">Sistema</div>
@@ -1586,7 +1636,7 @@
   </div>
 
   <!-- Core Architecture -->
-  <script src="src/js/core/state.js?v=10.2"></script>
+  <script src="src/js/core/state.js?v=10.5"></script>
   <script src="src/js/core/dom.js?v=7.9"></script>
   <script src="src/js/core/viewport.js?v=1.4"></script>
   <script src="src/js/core/haptics.js?v=1.6"></script>
@@ -1596,22 +1646,22 @@
 
   <!-- External Services (OAuth 2.0 PKCE, Spotify API & Web Playback SDK, EchoRadio, HomeFeed, LRCLIB) -->
   <script src="src/js/services/auth.js?v=7.1"></script>
-  <script src="src/js/services/spotify.js?v=11.1"></script>
+  <script src="src/js/services/spotify.js?v=11.7"></script>
   <script src="src/js/services/radio.js?v=8.3"></script>
   <script src="src/js/services/homeFeed.js?v=1.7"></script>
   <script src="src/js/services/lyrics.js?v=8.5"></script>
-  <script src="src/js/services/motionArtwork.js?v=5.3"></script>
+  <script src="src/js/services/motionArtwork.js?v=5.5"></script>
   <script src="src/js/services/mediaSession.js?v=1.8"></script>
 
   <!-- UI Views & Renderers -->
   <script src="src/js/views/catalog.js?v=9.2"></script>
   <script src="src/js/views/details.js?v=9.1"></script>
-  <script src="src/js/views/player.js?v=15.1"></script>
+  <script src="src/js/views/player.js?v=15.5"></script>
 
   <!-- Controllers & Bootstrap -->
   <script src="src/js/controllers/navigation.js?v=10.2"></script>
-  <script src="src/js/controllers/events.js?v=15.2"></script>
-  <script src="src/js/main.js?v=11.4"></script>
+  <script src="src/js/controllers/events.js?v=15.6"></script>
+  <script src="src/js/main.js?v=11.6"></script>
 </body>
 
 </html>
