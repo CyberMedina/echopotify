@@ -1,10 +1,10 @@
 {
-  "version": "2.2.2",
-  "build": "2026.12.20-175",
-  "title": "Cola y reconexión blindadas",
+  "version": "2.2.3",
+  "build": "2026.12.20-176",
+  "title": "Play instantáneo sin delay",
   "notes": [
-    "La cola ya no recarga ni repite búsquedas al volver a abrirla tras una canción suelta",
-    "Auto-replay de comandos si se pierde la red durante una llamada (WhatsApp/teléfono)",
-    "Cola de librespot siempre sincronizada con la cola visible al dar Siguiente"
+    "Reanudar tras Pausa en Android ahora va directo por IPC local (< 10 ms) sin consultar la nube",
+    "Radio oficial de Spotify (50 pistas) al tocar canciones sueltas",
+    "Cola instantánea sin recargas"
   ]
 }

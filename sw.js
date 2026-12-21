@@ -1,4 +1,4 @@
-const STATIC_CACHE = 'spotiecho-static-v29';
+const STATIC_CACHE = 'spotiecho-static-v30';
 const MOTION_ECO_CACHE = 'spotiecho-motion-eco-v2';
 
 self.addEventListener('install', (event) => {

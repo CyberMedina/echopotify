@@ -1783,6 +1783,20 @@ async function togglePlayPause() {
 
   if (spotifyAuth.accessToken) {
     if (state.isPlaying) {
+      // Instant <10ms local IPC resume when Android native librespot already has this track loaded & paused
+      if (typeof isLocalNativeEngineDirectReady === 'function' && isLocalNativeEngineDirectReady()) {
+        let engineHasCurrentTrack = false;
+        try {
+          const rawClk = typeof getNativeAudioClockJson === 'function' ? getNativeAudioClockJson() : null;
+          const hw = rawClk ? JSON.parse(rawClk) : null;
+          const curCid = cleanTrackId(state.playingTrackId || state.playingTrackUri);
+          engineHasCurrentTrack = Boolean(hw && hw.trackId && (!curCid || cleanTrackId(hw.trackId) === curCid));
+        } catch (_) { }
+        if (engineHasCurrentTrack && sendNativeEngineCommand('PLAY')) {
+          if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(false);
+          return;
+        }
+      }
       if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(true);
       const cloudPbPromise = spotifyFetch('/me/player').catch(() => null);
       const devId = await resolvePlaybackDeviceId();
