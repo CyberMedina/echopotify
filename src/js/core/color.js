@@ -460,3 +460,28 @@ function prewarmTrackPalette(imgUrl, altUrls = []) {
   img.src = imgUrl;
 }
 
+function extractDynamicPaletteFromVideo(videoEl, cacheKey = '') {
+  if (!videoEl || videoEl.readyState < 2 || !videoEl.videoWidth || !videoEl.videoHeight) return false;
+  if (cacheKey && paletteCache.has(cacheKey)) {
+    const cached = paletteCache.get(cacheKey);
+    if (typeof uiLog === 'function') uiLog('TINT', `Canvas Video Cache HIT 0ms`);
+    applyExtractedPaletteData(cached, false);
+    return true;
+  }
+  try {
+    const paletteData = computePaletteFromImageElement(videoEl);
+    if (!paletteData) return false;
+    // Skip pure-black fade-in frames (let a slightly later frame extract real colors)
+    if (paletteData.avgLum < 12 && videoEl.currentTime < 0.35) {
+      return false;
+    }
+    if (cacheKey) paletteCache.set(cacheKey, paletteData);
+    if (typeof uiLog === 'function') uiLog('TINT', `Canvas Video Palette lum=${Math.round(paletteData.avgLum)}`);
+    applyExtractedPaletteData(paletteData, false);
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+window.extractDynamicPaletteFromVideo = extractDynamicPaletteFromVideo;
+

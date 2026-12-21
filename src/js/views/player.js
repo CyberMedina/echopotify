@@ -594,7 +594,7 @@ function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = '
       || (knownAlbumEntity && knownAlbumEntity.upc)
       || null;
     // Fallback to track title if album name is not yet present (e.g. direct tap from Search/Liked before API poll)
-    MotionArtwork.syncNowPlaying([primaryArtistName], albumName || nextTitle, albumUpc);
+    MotionArtwork.syncNowPlaying([primaryArtistName], albumName || nextTitle, albumUpc, nextId);
   }
   state.isCachedPlaceholderTrack = (source === 'cache');
   if (source === 'cache' && trackObj) {
@@ -3952,8 +3952,18 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
     return;
   }
 
+  if (kind === 'canvas') {
+    if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.registerSpotifyCanvas === 'function') {
+      MotionArtwork.registerSpotifyCanvas(evt.trackId || '', evt.canvasUrl || '');
+    }
+    return;
+  }
+
   if (kind === 'track_changed') {
     const trkId = String(evt.trackId || '').trim();
+    if (trkId && evt.canvasUrl && typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.registerSpotifyCanvas === 'function') {
+      MotionArtwork.registerSpotifyCanvas(trkId, evt.canvasUrl);
+    }
     const durSec = Math.max(0, Math.round((Number(evt.durationMs) || 0) / 1000));
     state.pcmFlowing = true;
     if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(false);

@@ -435,6 +435,11 @@ body.np-fully-open .now-playing-overlay {
   transform: scale(1) translateZ(0);
 }
 
+/* Spotify Canvas fallback (9:16 vertical video framed like Apple Music cover, never full-screen overlay) */
+.np-cover-video.is-spotify-canvas {
+  object-position: center 22%;
+}
+
 /* Apple Music Paused State: symmetrical centered recession + tight resting shadow */
 .np-cover-stage.is-paused {
   transform: scale(0.84) translateZ(0);

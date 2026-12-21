@@ -13,6 +13,7 @@ const MotionArtwork = (() => {
   const WORKER_URL = 'https://spotiecho-artwork.medinajhonatan02.workers.dev';
   const STORAGE_KEY = 'sp_motion_artwork_cache_v15';
   const ARTIST_STORAGE_KEY = 'sp_artist_enrich_cache_v7';
+  const CANVAS_STORAGE_KEY = 'sp_spotify_canvas_cache_v1';
   const ECO_VIDEO_CACHE_NAME = 'spotiecho-motion-eco-v2';
   const MAX_PERSISTENT_ECO_VIDEOS = 36;
   const HIT_TTL_MS = 7 * 24 * 60 * 60 * 1000;    // 7 days for rich hits (motion, note, bio, logo, colors)
@@ -25,12 +26,16 @@ const MotionArtwork = (() => {
 
   let cacheMap = loadCache(STORAGE_KEY);
   let artistCacheMap = loadCache(ARTIST_STORAGE_KEY);
+  let canvasCacheMap = loadCache(CANVAS_STORAGE_KEY);
   const albumInFlight = new Map();
   const artistInFlight = new Map();
+  const canvasRequestedIds = new Set();
 
   let npRequestSeq = 0;
   let npCurrentKey = '';
   let npCurrentData = null;
+  let npCurrentTrackId = '';
+  let npPreviewCanvasUrl = '';
 
   let albumRequestSeq = 0;
   let albumCurrentKey = '';
@@ -162,6 +167,79 @@ const MotionArtwork = (() => {
     return entry;
   }
 
+  function normalizeSpotifyTrackId(raw) {
+    if (!raw) return '';
+    const str = String(raw).trim();
+    const parts = str.split(':');
+    const id = parts[parts.length - 1];
+    return /^[0-9A-Za-z]{22}$/.test(id) ? id : '';
+  }
+
+  function getCachedCanvas(trackId) {
+    const id = normalizeSpotifyTrackId(trackId);
+    if (!id || !canvasCacheMap[id]) return null;
+    const entry = canvasCacheMap[id];
+    const ttl = entry.canvasUrl ? HIT_TTL_MS : MISS_TTL_MS;
+    if (Date.now() - (entry.ts || 0) > ttl) {
+      delete canvasCacheMap[id];
+      return null;
+    }
+    return entry;
+  }
+
+  function registerSpotifyCanvas(trackId, canvasUrl) {
+    const id = normalizeSpotifyTrackId(trackId);
+    if (!id) return false;
+    const cleanUrl = (typeof canvasUrl === 'string' && /^https?:\/\/.+/i.test(canvasUrl.trim()))
+      ? canvasUrl.trim()
+      : null;
+    canvasCacheMap[id] = {
+      ts: Date.now(),
+      canvasUrl: cleanUrl
+    };
+    saveCache(canvasCacheMap, CANVAS_STORAGE_KEY);
+    motionLog(`canvas register id=${id} hit=${Boolean(cleanUrl)}`);
+    if (id === npCurrentTrackId && cleanUrl && (!npCurrentData || !npCurrentData.hasMotion)) {
+      syncNowPlayingPlayback();
+    }
+    return Boolean(cleanUrl);
+  }
+
+  function requestNativeSpotifyCanvas(trackId) {
+    const id = normalizeSpotifyTrackId(trackId);
+    if (!id) return;
+    const cached = getCachedCanvas(id);
+    if (cached) return;
+    if (canvasRequestedIds.has(id)) return;
+    canvasRequestedIds.add(id);
+    if (canvasRequestedIds.size > 100) canvasRequestedIds.clear();
+
+    try {
+      if (typeof window !== 'undefined' && window.SpotiEchoNative && typeof window.SpotiEchoNative.getTrackCanvas === 'function') {
+        const res = window.SpotiEchoNative.getTrackCanvas(id);
+        if (typeof res === 'string' && /^https?:\/\/.+/i.test(res.trim())) {
+          registerSpotifyCanvas(id, res.trim());
+        }
+        return;
+      }
+      if (typeof isLocalNativeEngineDirectReady === 'function' && isLocalNativeEngineDirectReady() && typeof sendNativeEngineCommand === 'function') {
+        sendNativeEngineCommand(`GET_CANVAS|spotify:track:${id}`);
+      }
+    } catch (e) {
+      motionLog(`canvas request err: ${(e && e.message) || e}`);
+    }
+  }
+
+  function previewSpotifyCanvas(canvasUrl) {
+    const cleanUrl = (typeof canvasUrl === 'string' && /^https?:\/\/.+/i.test(canvasUrl.trim()))
+      ? canvasUrl.trim()
+      : '';
+    npPreviewCanvasUrl = cleanUrl;
+    motionLog(cleanUrl ? `canvas preview ON: ${cleanUrl.slice(-34)}` : 'canvas preview OFF');
+    syncNowPlayingPlayback();
+    return Boolean(cleanUrl);
+  }
+
   function invalidateBrokenMotion(scope, key) {
     if (!key) return;
     if (scope === 'album' && cacheMap[key] && cacheMap[key].hasMotion) {
@@ -190,6 +268,12 @@ const MotionArtwork = (() => {
         wideUrlEco: null
       };
       saveCache(artistCacheMap, ARTIST_STORAGE_KEY);
+    } else if (scope === 'canvas' && canvasCacheMap[key] && canvasCacheMap[key].canvasUrl) {
+      canvasCacheMap[key] = {
+        ts: Date.now() - MISS_TTL_MS + 60000,
+        canvasUrl: null
+      };
+      saveCache(canvasCacheMap, CANVAS_STORAGE_KEY);
     }
   }
 
@@ -606,14 +690,14 @@ const MotionArtwork = (() => {
   const videoBlobInFlight = new Map();
 
   function canUseBlobCache(url, isEco = false) {
-    const isAppleMp4 = Boolean(
+    const isCacheableMp4 = Boolean(
       url &&
       typeof fetch === 'function' &&
       typeof URL !== 'undefined' &&
       typeof URL.createObjectURL === 'function' &&
-      /mvod\.itunes\.apple\.com\/.+\.mp4/i.test(url)
+      (/(?:mvod\.itunes\.apple\.com|canvaz\.scdn\.co)\/.+\.mp4/i.test(url))
     );
-    if (!isAppleMp4) return false;
+    if (!isCacheableMp4) return false;
     return Boolean(
       (typeof window !== 'undefined' && window.SpotiEchoNative) ||
       (isEco && typeof caches !== 'undefined')
@@ -722,6 +806,20 @@ const MotionArtwork = (() => {
       setStageMotionFlag(videoEl, true, videoEl.dataset.variantKind || '');
       if (!wasReady) {
         motionLog(`${videoEl.id} READY via ${(ev && ev.type) || 'event'} rs=${videoEl.readyState}`);
+        if (
+          videoEl.id === 'npCoverVideo' &&
+          videoEl.classList.contains('is-spotify-canvas') &&
+          typeof extractDynamicPaletteFromVideo === 'function'
+        ) {
+          const okTint = extractDynamicPaletteFromVideo(videoEl, canonicalUrl);
+          if (!okTint) {
+            setTimeout(() => {
+              if (videoEl.dataset.activeSrc === canonicalUrl && videoEl.classList.contains('is-spotify-canvas')) {
+                extractDynamicPaletteFromVideo(videoEl, canonicalUrl);
+              }
+            }, 450);
+          }
+        }
       }
       const playNow = typeof shouldPlayFn === 'function' ? Boolean(shouldPlayFn()) : Boolean(shouldPlayFn);
       if (playNow) {
@@ -935,21 +1033,44 @@ const MotionArtwork = (() => {
       return;
     }
 
+    if (npPreviewCanvasUrl) {
+      const mode = isMobilePortrait ? 'tall' : 'square';
+      videoEl.classList.add('is-spotify-canvas');
+      bindVideoSource(videoEl, npPreviewCanvasUrl, shouldNowPlayingPlay, mode, { scope: 'canvas', key: npCurrentTrackId || 'preview' });
+      return;
+    }
+
     if (npCurrentData && npCurrentData.hasMotion) {
+      videoEl.classList.remove('is-spotify-canvas');
       const isCenteredLandscape = !isMobilePortrait && typeof state !== 'undefined' && state.nowPlayingMode === 'centered';
       const useWideCinema = Boolean(isCenteredLandscape && npCurrentData.wideUrl);
       const mode = isMobilePortrait ? 'tall' : (useWideCinema ? 'wide' : 'square');
       const url = pickVariantUrl(npCurrentData, mode);
       motionLog(`npPlayback mode=${mode} mobile=${isMobilePortrait} open=${Boolean(state && state.isNowPlayingOpen)} playing=${Boolean(state && state.isPlaying)} npMode=${state && state.nowPlayingMode}`);
       bindVideoSource(videoEl, url, shouldNowPlayingPlay, useWideCinema ? 'wide' : mode, { scope: 'album', key: npCurrentKey });
-    } else if (videoEl.dataset.activeSrc) {
-      clearVideo(videoEl);
+    } else {
+      const canvasEntry = npCurrentTrackId ? getCachedCanvas(npCurrentTrackId) : null;
+      if (canvasEntry && canvasEntry.canvasUrl) {
+        const mode = isMobilePortrait ? 'tall' : 'square';
+        videoEl.classList.add('is-spotify-canvas');
+        motionLog(`npPlayback fallback=spotify-canvas mode=${mode} id=${npCurrentTrackId}`);
+        bindVideoSource(videoEl, canvasEntry.canvasUrl, shouldNowPlayingPlay, mode, { scope: 'canvas', key: npCurrentTrackId });
+      } else if (videoEl.dataset.activeSrc) {
+        videoEl.classList.remove('is-spotify-canvas');
+        clearVideo(videoEl);
+      }
     }
   }
 
-  async function syncNowPlaying(artistInput, album, upc = null) {
+  async function syncNowPlaying(artistInput, album, upc = null, trackId = null) {
     const videoEl = document.getElementById('npCoverVideo');
     if (!videoEl) return;
+
+    const nextTrackId = normalizeSpotifyTrackId(trackId);
+    if (nextTrackId !== npCurrentTrackId) {
+      npCurrentTrackId = nextTrackId;
+      npPreviewCanvasUrl = '';
+    }
 
     if (!isEnabled() || !album) {
       motionLog(`syncNP skip: enabled=${isEnabled()} (${getDisabledReason()}) album="${album || ''}"`);
@@ -970,6 +1091,9 @@ const MotionArtwork = (() => {
     }
 
     if (key === npCurrentKey && npCurrentData && (npCurrentData.hasMotion || !upc || npCurrentData.usedUpc)) {
+      if (!npCurrentData.hasMotion && npCurrentTrackId) {
+        requestNativeSpotifyCanvas(npCurrentTrackId);
+      }
       syncNowPlayingPlayback();
       return;
     }
@@ -980,6 +1104,9 @@ const MotionArtwork = (() => {
       motionLog(`syncNP cache-hit key="${key}" motion=${cached.hasMotion}`);
       npCurrentKey = key;
       npCurrentData = cached;
+      if (!cached.hasMotion && npCurrentTrackId) {
+        requestNativeSpotifyCanvas(npCurrentTrackId);
+      }
       syncNowPlayingPlayback();
       return;
     }
@@ -995,6 +1122,9 @@ const MotionArtwork = (() => {
     if (seq !== npRequestSeq || key !== npCurrentKey) return;
 
     npCurrentData = data;
+    if ((!data || !data.hasMotion) && npCurrentTrackId) {
+      requestNativeSpotifyCanvas(npCurrentTrackId);
+    }
     syncNowPlayingPlayback();
   }
 
@@ -1549,8 +1679,11 @@ const MotionArtwork = (() => {
   function clearCache() {
     cacheMap = {};
     artistCacheMap = {};
+    canvasCacheMap = {};
+    canvasRequestedIds.clear();
     npCurrentKey = '';
     npCurrentData = null;
+    npPreviewCanvasUrl = '';
     albumCurrentKey = '';
     albumCurrentData = null;
     artistVideoCurrentKey = '';
@@ -1559,6 +1692,7 @@ const MotionArtwork = (() => {
       if (typeof safeStorage !== 'undefined') {
         safeStorage.removeItem(STORAGE_KEY);
         safeStorage.removeItem(ARTIST_STORAGE_KEY);
+        safeStorage.removeItem(CANVAS_STORAGE_KEY);
       }
       if (typeof caches !== 'undefined') {
         caches.delete(ECO_VIDEO_CACHE_NAME).catch(() => { });
@@ -1607,6 +1741,8 @@ const MotionArtwork = (() => {
     refreshAll,
     clearCache,
     prewarmNextAlbum,
+    registerSpotifyCanvas,
+    previewSpotifyCanvas,
     getNowPlayingData: () => npCurrentData
   };
 })();
