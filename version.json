@@ -1,10 +1,10 @@
 {
-  "version": "2.2.3",
-  "build": "2026.12.20-176",
-  "title": "Play instantáneo sin delay",
+  "version": "2.2.4",
+  "build": "2026.12.21-177",
+  "title": "Reportes de diagnóstico por enlace privado (24h)",
   "notes": [
-    "Reanudar tras Pausa en Android ahora va directo por IPC local (< 10 ms) sin consultar la nube",
-    "Radio oficial de Spotify (50 pistas) al tocar canciones sueltas",
-    "Cola instantánea sin recargas"
+    "Nuevo botón en Ajustes → Sistema para subir el reporte Web + Nativo y copiar un enlace privado con expiración automática de 24 h",
+    "Sanitización automática de tokens y correos antes de subir",
+    "Diagnóstico unificado Web + Nativo y comprobador de APK"
   ]
 }
