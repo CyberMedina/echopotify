@@ -189,10 +189,17 @@ function syncSystemBarsColor(forceRepaint = false) {
     document.body.style.backgroundColor = bottomColor;
   }
 
-  // En APK nativo (Capacitor): modo standalone edge-to-edge en TODAS las pantallas con íconos adaptables al tema
+  // En APK nativo (Capacitor): modo inmersivo (sin hora ni barras) en Echo Show/horizontal y en Now Playing abierto
   if (typeof window !== 'undefined' && window.SpotiEchoNative && typeof window.SpotiEchoNative.setImmersive === 'function') {
+    const isNowPlayingOpen = Boolean(typeof state !== 'undefined' && state.isNowPlayingOpen);
+    const isEchoShowOrLandscape = Boolean(
+      (document.body && !document.body.classList.contains('layout-mobile')) ||
+      (window.innerWidth > window.innerHeight && window.innerWidth >= 600)
+    );
+    const shouldBeImmersive = isEchoShowOrLandscape || isNowPlayingOpen;
+
     let lightIcons = !isDark;
-    if (typeof state !== 'undefined' && state.isNowPlayingOpen) {
+    if (isNowPlayingOpen) {
       lightIcons = false;
     } else if (typeof state !== 'undefined' && state.activeScreen === 'album') {
       lightIcons = Boolean(document.body && document.body.classList.contains('album-light-active'));
@@ -200,7 +207,7 @@ function syncSystemBarsColor(forceRepaint = false) {
       lightIcons = false;
     }
     try {
-      window.SpotiEchoNative.setImmersive(false, lightIcons);
+      window.SpotiEchoNative.setImmersive(shouldBeImmersive, lightIcons);
     } catch (_) { }
   }
 }

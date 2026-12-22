@@ -1,10 +1,10 @@
 {
-  "version": "2.3.3",
-  "build": "2026.12.21-187",
-  "title": "Ajustes pulidos (Calidad de audio en 1 fila + badges)",
+  "version": "2.3.4",
+  "build": "2026.12.21-188",
+  "title": "Pantalla completa inmersiva en Echo Show y Now Playing",
   "notes": [
-    "Selector Calidad de audio (Auto | 96k | 160k | 320k) alineado en una sola fila limpia en móvil",
-    "Restaurado el badge verde del icono de Calidad de audio",
-    "Etiqueta Exportar reporte sin recortes en pantallas de 384px"
+    "Oculta la hora, iconos de estado y barra inferior en Modo Echo Show (horizontal) y al abrir Now Playing (requiere APK v1.3.3+)",
+    "Desliza desde el borde para mostrar las barras temporalmente cuando las necesites",
+    "Mantiene la barra de estado visible en Home, Biblioteca y Ajustes en vertical"
   ]
 }
