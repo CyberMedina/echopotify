@@ -2241,7 +2241,7 @@ syncLitePerfUI();
     }
     if (enabled) {
       renderTelemetry();
-      pollTimer = setInterval(renderTelemetry, 15000);
+      pollTimer = setInterval(renderTelemetry, 5000);
     }
   }
 
