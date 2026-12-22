@@ -586,16 +586,22 @@ body.layout-mobile.ios-status-bar-enabled {
   --safe-top: var(--ios-sb-height, 36px);
 }
 
+/* [hidden] does not apply to SVG elements -> force it so Wi-Fi hides when LTE/5G is shown */
+.ios-status-bar [hidden] {
+  display: none !important;
+}
+
 .ios-sb-left {
   display: flex;
   align-items: center;
-  min-width: 54px;
+  justify-content: center;
+  min-width: 64px;
 }
 
 .ios-sb-time {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -603,7 +609,7 @@ body.layout-mobile.ios-status-bar-enabled {
 .ios-sb-right {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
 }
 
 .ios-sb-signal rect.dim,
@@ -627,9 +633,9 @@ body.layout-mobile.ios-status-bar-enabled {
 
 .ios-sb-battery-body {
   position: relative;
-  width: 25px;
-  height: 12.5px;
-  border-radius: 3.8px;
+  width: 27px;
+  height: 13px;
+  border-radius: 4.2px;
   background: rgba(255, 255, 255, 0.34);
   overflow: hidden;
   display: flex;
@@ -647,12 +653,12 @@ body.layout-mobile.ios-status-bar-enabled[data-ios-bar-tone="light"] .ios-sb-bat
   bottom: 0;
   left: 0;
   background: currentColor;
-  border-radius: 3px 0 0 3px;
+  border-radius: 4.2px 0 0 4.2px;
   transition: width 0.35s ease, background-color 0.25s ease;
 }
 
 .ios-sb-battery.is-full .ios-sb-battery-fill {
-  border-radius: 3px;
+  border-radius: 4.2px;
 }
 
 .ios-sb-battery.is-charging .ios-sb-battery-fill {
@@ -670,7 +676,7 @@ body.layout-mobile.ios-status-bar-enabled[data-ios-bar-tone="light"] .ios-sb-bat
 .ios-sb-battery-pct {
   position: relative;
   z-index: 2;
-  font-size: 9.2px;
+  font-size: 10.5px;
   font-weight: 700;
   letter-spacing: -0.04em;
   line-height: 1;
@@ -699,9 +705,9 @@ body.layout-mobile.ios-status-bar-enabled[data-ios-bar-tone="light"] .ios-sb-bat
 }
 
 .ios-sb-battery-nub {
-  width: 1.5px;
-  height: 4.5px;
-  border-radius: 0 1.5px 1.5px 0;
+  width: 1.6px;
+  height: 4.6px;
+  border-radius: 0 1.6px 1.6px 0;
   background: currentColor;
   opacity: 0.45;
 }

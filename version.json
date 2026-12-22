@@ -1,10 +1,9 @@
 {
-  "version": "2.4.1",
-  "build": "2026.12.21-190",
-  "title": "Actualizador unificado dentro de la app",
+  "version": "2.4.2",
+  "build": "2026.12.21-191",
+  "title": "Barra de estado más fiel a iOS 27",
   "notes": [
-    "Un solo botón de actualización en Ajustes → Sistema para actualizar tanto la interfaz web (OTA) como la app nativa (APK)",
-    "Descarga e instalación del APK directamente desde SpotiEcho con barra de progreso en vivo, sin salir a GitHub",
-    "Firma de lanzamiento permanente para actualizar encima sin desinstalar"
+    "Wi-Fi y LTE/5G ya no aparecen juntos: se muestra solo el que está activo",
+    "Hora más grande y centrada, señal y Wi-Fi con proporciones de iOS, batería más redonda con porcentaje más legible"
   ]
 }
