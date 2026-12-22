@@ -61,7 +61,8 @@ function syncClockWithHardware(allowSnap = false) {
 
       if (hw.loading) {
         state.clockRate = 1.0;
-        if (allowSnap) state.currentTimeSec = 0;
+        const sameTrackResume = Boolean(expectedTid && hwTid && hwTid === expectedTid && (state.currentTimeSec || 0) > 0.5);
+        if (allowSnap && !sameTrackResume) state.currentTimeSec = 0;
       } else if (hw.flowing) {
         // Guard against spurious 0s: If track is actively playing past 10s and hwSec drops near 0 without allowSnap, ignore!
         if (!allowSnap && state.currentTimeSec > 10 && hwSec < 2) {
@@ -4094,8 +4095,16 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
       MotionArtwork.registerSpotifyCanvas(trkId, evt.canvasUrl);
     }
     const durSec = Math.max(0, Math.round((Number(evt.durationMs) || 0) / 1000));
+    const curTid = cleanTrackId(state.playingTrackId || state.playingTrackUri);
+    const isSameTrack = Boolean(trkId && curTid && trkId === curTid);
+    const evtPosSec = Math.max(0, (Number(evt.positionMs) || 0) / 1000);
+    // When resuming the SAME track after a session reset / LOAD_TRACKS(position_ms > 0),
+    // librespot emits track_changed with posMs=0 before seeking to position_ms -> preserve currentTimeSec!
+    const preservedPosSec = (isSameTrack && evtPosSec < 0.5 && (state.currentTimeSec || 0) > 0.5)
+      ? state.currentTimeSec
+      : evtPosSec;
     state.pcmFlowing = false;
-    state.currentTimeSec = 0;
+    state.currentTimeSec = preservedPosSec;
     if (typeof setPlaybackUIState === 'function') setPlaybackUIState('loading', 'librespot_track_changed');
 
     if (trkId && evt.name) {
@@ -4111,7 +4120,7 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
         thumb: evt.cover || '',
         duration: durSec || 210
       };
-      reconcileIncomingPlaybackState(nativeItem, 0, true, 'librespot');
+      reconcileIncomingPlaybackState(nativeItem, preservedPosSec, true, 'librespot');
     } else if (trkId && trkId !== cleanTrackId(state.playingTrackId)) {
       if (typeof pollSpotifyCurrentPlayback === 'function') {
         pollSpotifyCurrentPlayback();
@@ -4159,7 +4168,7 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
     if (typeof setPlaybackUIState === 'function') {
       setPlaybackUIState(hwFlowingNow ? 'playing' : 'loading', hwFlowingNow ? 'librespot_playing' : 'librespot_playing_wait_pcm');
     }
-    if (hwFlowingNow && Math.abs(posSec - (state.currentTimeSec || 0)) > 0.45) {
+    if (Math.abs(posSec - (state.currentTimeSec || 0)) > 0.45 && (hwFlowingNow || posSec > 0.5)) {
       state.currentTimeSec = posSec;
     }
     if (state.lyricsManualScrolling && typeof exitLyricsManualScroll === 'function') {

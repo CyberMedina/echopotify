@@ -245,7 +245,8 @@ body.layout-mobile .np-main-grid.centered-layout .np-cover-video {
 }
 
 /* Keep mini-header static in Lyrics/Queue mode on mobile portrait */
-body.layout-mobile .np-main-grid:not(.centered-layout) .np-cover-video {
+body.layout-mobile .np-main-grid:not(.centered-layout) .np-cover-video,
+body.layout-mobile .np-main-grid:not(.centered-layout) .np-cover-video-ghost {
   display: none;
 }
 

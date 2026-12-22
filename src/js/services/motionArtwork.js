@@ -787,6 +787,97 @@ const MotionArtwork = (() => {
     return p;
   }
 
+  let npVideoGhostHoldTimer = null;
+  let npVideoGhostCleanupTimer = null;
+
+  function releaseNpVideoGhost(immediate = false) {
+    if (npVideoGhostHoldTimer) {
+      clearTimeout(npVideoGhostHoldTimer);
+      npVideoGhostHoldTimer = null;
+    }
+    const ghost = document.getElementById('npCoverVideoGhost');
+    if (!ghost) return;
+    if (immediate) {
+      if (npVideoGhostCleanupTimer) {
+        clearTimeout(npVideoGhostCleanupTimer);
+        npVideoGhostCleanupTimer = null;
+      }
+      ghost.classList.remove('is-visible', 'is-fading');
+      return;
+    }
+    if (!ghost.classList.contains('is-visible')) return;
+    // Trigger smooth Apple Music cross-dissolve out on next paint
+    requestAnimationFrame(() => {
+      ghost.classList.remove('is-visible');
+      ghost.classList.add('is-fading');
+      if (npVideoGhostCleanupTimer) clearTimeout(npVideoGhostCleanupTimer);
+      npVideoGhostCleanupTimer = setTimeout(() => {
+        npVideoGhostCleanupTimer = null;
+        ghost.classList.remove('is-fading');
+      }, 640);
+    });
+  }
+
+  function captureNpVideoGhost(videoEl, holdForIncoming = false) {
+    if (!videoEl || videoEl.id !== 'npCoverVideo') return false;
+    if (!videoEl.classList.contains('is-ready') || videoEl.readyState < 2 || !videoEl.videoWidth || !videoEl.videoHeight) {
+      return false;
+    }
+    if (typeof document !== 'undefined' && document.hidden) return false;
+    if (typeof state !== 'undefined' && !state.isNowPlayingOpen) return false;
+    const ghost = document.getElementById('npCoverVideoGhost');
+    if (!ghost) return false;
+    try {
+      const maxDim = 540;
+      const scale = Math.min(1, maxDim / Math.max(videoEl.videoWidth, videoEl.videoHeight));
+      const w = Math.max(2, Math.round(videoEl.videoWidth * scale));
+      const h = Math.max(2, Math.round(videoEl.videoHeight * scale));
+      if (ghost.width !== w) ghost.width = w;
+      if (ghost.height !== h) ghost.height = h;
+      const ctx = ghost.getContext('2d');
+      if (!ctx) return false;
+      ctx.drawImage(videoEl, 0, 0, w, h);
+      if (npVideoGhostHoldTimer) {
+        clearTimeout(npVideoGhostHoldTimer);
+        npVideoGhostHoldTimer = null;
+      }
+      if (npVideoGhostCleanupTimer) {
+        clearTimeout(npVideoGhostCleanupTimer);
+        npVideoGhostCleanupTimer = null;
+      }
+      ghost.style.objectPosition = videoEl.classList.contains('is-spotify-canvas') ? 'center 22%' : '';
+      ghost.classList.remove('is-fading');
+      ghost.classList.add('is-visible');
+      // Force layout flush so the subsequent fade-out transition always animates cleanly
+      void ghost.offsetWidth;
+      if (holdForIncoming) {
+        npVideoGhostHoldTimer = setTimeout(() => {
+          npVideoGhostHoldTimer = null;
+          releaseNpVideoGhost(false);
+        }, 550);
+      } else {
+        releaseNpVideoGhost(false);
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function detachVideoMedia(videoEl) {
+    if (!videoEl) return;
+    videoEl.onloadeddata = null;
+    videoEl.oncanplay = null;
+    videoEl.onplaying = null;
+    videoEl.onerror = null;
+    try { videoEl.pause(); } catch (_) { }
+    delete videoEl.dataset.loadedSrc;
+    if (videoEl.getAttribute('src')) {
+      videoEl.removeAttribute('src');
+      try { videoEl.load(); } catch (_) { }
+    }
+  }
+
   function attachMediaSrcAndPlay(videoEl, canonicalUrl, mediaSrc, shouldPlayFn, variantKind, cacheRef) {
     if (!videoEl || videoEl.dataset.activeSrc !== canonicalUrl) return;
     const wantPlay = typeof shouldPlayFn === 'function' ? Boolean(shouldPlayFn()) : Boolean(shouldPlayFn);
@@ -797,13 +888,17 @@ const MotionArtwork = (() => {
     videoEl.preload = wantPlay ? 'auto' : 'metadata';
     videoEl.setAttribute('muted', '');
     videoEl.setAttribute('playsinline', '');
+    videoEl.dataset.loadedSrc = canonicalUrl;
     videoEl.src = mediaSrc;
 
     const onReady = (ev) => {
-      if (videoEl.dataset.activeSrc !== canonicalUrl) return;
+      if (videoEl.dataset.activeSrc !== canonicalUrl || videoEl.dataset.loadedSrc !== canonicalUrl) return;
       const wasReady = videoEl.classList.contains('is-ready');
       videoEl.classList.add('is-ready');
       setStageMotionFlag(videoEl, true, videoEl.dataset.variantKind || '');
+      if (videoEl.id === 'npCoverVideo') {
+        releaseNpVideoGhost(false);
+      }
       if (!wasReady) {
         motionLog(`${videoEl.id} READY via ${(ev && ev.type) || 'event'} rs=${videoEl.readyState}`);
         if (
@@ -864,6 +959,11 @@ const MotionArtwork = (() => {
     videoEl.dataset.variantKind = variantKind || '';
 
     if (videoEl.dataset.activeSrc === mp4Url) {
+      // Only treat as ready/playable if this exact URL has actually been attached to videoEl.src!
+      // Prevents showing the previous track's still-loaded video while the new MP4 blob is fetching.
+      if (videoEl.dataset.loadedSrc !== mp4Url) {
+        return;
+      }
       if (videoEl.readyState >= 2 || (!videoEl.paused && videoEl.currentTime > 0)) {
         videoEl.classList.add('is-ready');
         setStageMotionFlag(videoEl, true, variantKind);
@@ -880,13 +980,23 @@ const MotionArtwork = (() => {
     }
 
     motionLog(`${videoEl.id} bind (${variantKind}) wantPlay=${wantPlay} url=${mp4Url.slice(-34)}`);
+    const isEcoActive = shouldUseEcoQuality();
+    const useBlob = canUseBlobCache(mp4Url, isEcoActive);
+    const hasInstantBlob = useBlob && videoBlobCache.has(mp4Url);
+
+    // Capture outgoing frame for smooth Apple Music video -> video cross-dissolve,
+    // and immediately detach the old video so its frames can never bleed onto the new track.
+    const capturedGhost = captureNpVideoGhost(videoEl, hasInstantBlob);
+    detachVideoMedia(videoEl);
     videoEl.classList.remove('is-ready');
-    setStageMotionFlag(videoEl, false, '');
+    // Keep full-bleed motion stage stable during instant cached video -> video cross-dissolve
+    if (!(capturedGhost && hasInstantBlob)) {
+      setStageMotionFlag(videoEl, false, '');
+    }
     videoEl.dataset.activeSrc = mp4Url;
 
-    const isEcoActive = shouldUseEcoQuality();
-    if (canUseBlobCache(mp4Url, isEcoActive)) {
-      if (videoBlobCache.has(mp4Url)) {
+    if (useBlob) {
+      if (hasInstantBlob) {
         const cachedBlob = videoBlobCache.get(mp4Url);
         touchBlobCache(mp4Url, cachedBlob);
         attachMediaSrcAndPlay(videoEl, mp4Url, cachedBlob, shouldPlayFn, variantKind, cacheRef);
@@ -904,18 +1014,21 @@ const MotionArtwork = (() => {
 
   function clearVideo(videoEl) {
     if (!videoEl) return;
+    if (videoEl.id === 'npCoverVideo') {
+      const canCrossfade = Boolean(
+        typeof state !== 'undefined' && state.isNowPlayingOpen &&
+        typeof document !== 'undefined' && !document.hidden
+      );
+      if (canCrossfade) {
+        captureNpVideoGhost(videoEl, false);
+      } else {
+        releaseNpVideoGhost(true);
+      }
+    }
     videoEl.classList.remove('is-ready');
     setStageMotionFlag(videoEl, false);
-    videoEl.onloadeddata = null;
-    videoEl.oncanplay = null;
-    videoEl.onplaying = null;
-    videoEl.onerror = null;
-    try { videoEl.pause(); } catch (_) { }
-    if (videoEl.dataset.activeSrc) {
-      delete videoEl.dataset.activeSrc;
-      videoEl.removeAttribute('src');
-      try { videoEl.load(); } catch (_) { }
-    }
+    delete videoEl.dataset.activeSrc;
+    detachVideoMedia(videoEl);
   }
 
   // --------------------------------------------------------------------------

@@ -408,7 +408,7 @@ body.np-fully-open .now-playing-overlay {
   border-radius: inherit;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
   pointer-events: none;
-  z-index: 4;
+  z-index: 5;
 }
 
 /* Apple Music Motion Artwork Video Layer (cinematic cross-dissolve + gentle settle over static cover) */
@@ -425,14 +425,43 @@ body.np-fully-open .now-playing-overlay {
   pointer-events: none;
   will-change: opacity, transform;
   transition:
-    opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 1.05s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.85s cubic-bezier(0.22, 1, 0.36, 1),
     filter 0.38s ease;
 }
 
 .np-cover-video.is-ready {
   opacity: 1;
   transform: scale(1) translateZ(0);
+}
+
+/* Frozen outgoing video frame for seamless Apple Music video -> video & video -> cover cross-dissolve */
+.np-cover-video-ghost {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  z-index: 4;
+  opacity: 0;
+  transform: scale(1) translateZ(0);
+  pointer-events: none;
+  will-change: opacity, transform;
+  transition:
+    opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.np-cover-video-ghost.is-visible {
+  opacity: 1;
+  transform: scale(1) translateZ(0);
+  transition: none;
+}
+
+.np-cover-video-ghost.is-fading {
+  opacity: 0;
+  transform: scale(1.03) translateZ(0);
 }
 
 /* Spotify Canvas fallback (9:16 vertical video framed like Apple Music cover, never full-screen overlay) */

@@ -1,10 +1,10 @@
 {
-  "version": "2.4.8",
-  "build": "2026.12.21-197",
-  "title": "Barra de estado iOS 27 + tinte estilo Apple Music",
+  "version": "2.4.9",
+  "build": "2026.12.22-198",
+  "title": "Transiciones de video Apple Music y fix de progreso",
   "notes": [
-    "Íconos reconstruidos con la geometría exacta de iOS 27: barras de señal más redondeadas, Wi-Fi estilo SF Symbols con puntas redondas y batería sólida con pin en arco",
-    "Tinte blanco/negro limpio por pantalla y paleta (sin errores al cargar video en Artista)",
-    "Degradado sutil en encabezados de Artista/Álbum y velo progresivo al hacer scroll"
+    "Al cambiar de canción ya no vuelve a aparecer el video anterior mientras descarga el nuevo",
+    "Nueva transición cross-dissolve estilo Apple Music entre videos y entre video y portada",
+    "Al reanudar una canción tras reconexión/loading, el tiempo ya no salta a 0:00 antes de volver a su posición real"
   ]
 }
