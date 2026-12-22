@@ -2733,6 +2733,21 @@ body.theme-dark .search-type-badge.is-lyric-match {
   text-overflow: ellipsis;
 }
 
+@keyframes lyricCardReveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.search-top-result-card.is-lyric-reveal {
+  animation: lyricCardReveal 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .search-top-play-btn {
   position: absolute;
   right: 18px;

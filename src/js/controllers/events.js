@@ -3222,26 +3222,35 @@ function normalizeSearchRankText(str) {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\bwanna\b/g, 'want to')
+    .replace(/\bgonna\b/g, 'going to')
+    .replace(/\bgotta\b/g, 'got to')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 const SEARCH_NOISE_RE = /\b(karaoke|tribute|instrumental|sped up|slowed|reverb|8d|ringtone|lullaby|piano version|cover)\b/i;
+const MIN_TOP_RESULT_SCORE = 64;
 
 function computeSearchDirectMatchStrength(query, tracks, artists, albums) {
   const qNorm = normalizeSearchRankText(query);
   if (!qNorm) return { bestKind: 'none', bestScore: -1, topTrack: null, topArtist: null, topAlbum: null, bestTrackScore: -1, bestArtistScore: -1, bestAlbumScore: -1 };
   const qTokens = qNorm.split(' ').filter((w) => w.length >= 2);
   const queryWantsNoise = SEARCH_NOISE_RE.test(query);
+  const likedSet = (typeof likedTrackIds !== 'undefined' && likedTrackIds instanceof Set) ? likedTrackIds : null;
 
-  const scoreTrackCandidate = (t) => {
+  const scoreTrackCandidate = (t, idx) => {
     if (!t) return -1;
     const tNorm = normalizeSearchRankText(t.name);
     const artistNames = Array.isArray(t.artists) ? t.artists.map((a) => a && a.name).filter(Boolean).join(' ') : '';
     const aNorm = normalizeSearchRankText(artistNames);
     const combo = `${tNorm} ${aNorm}`.trim();
     const revCombo = `${aNorm} ${tNorm}`.trim();
-    let score = (Number(t.popularity) || 0) * 0.78;
+    const pop = Number(t.popularity) || 0;
+    // Slight relevance bonus for Spotify's top-ranked hits (index 0/1) & user's Liked Songs
+    const posBonus = idx === 0 ? 10 : (idx === 1 ? 5 : 0);
+    const likedBonus = (likedSet && t.id && likedSet.has(t.id)) ? 12 : 0;
+    let score = pop * 0.82 + posBonus + likedBonus;
     if (tNorm === qNorm || combo === qNorm || revCombo === qNorm) {
       score += 56;
     } else if (qNorm.length >= 3 && (tNorm.startsWith(qNorm) || combo.startsWith(qNorm))) {
@@ -3254,7 +3263,7 @@ function computeSearchDirectMatchStrength(query, tracks, artists, albums) {
       else if (matched >= Math.ceil(qTokens.length * 0.7)) score += 12;
     }
     if (!queryWantsNoise && SEARCH_NOISE_RE.test(`${t.name || ''} ${artistNames}`)) {
-      score -= 38;
+      score -= 40;
     }
     return score;
   };
@@ -3262,7 +3271,7 @@ function computeSearchDirectMatchStrength(query, tracks, artists, albums) {
   let topTrack = null;
   let bestTrackScore = -1;
   for (let i = 0; i < Math.min(tracks.length, 10); i++) {
-    const s = scoreTrackCandidate(tracks[i]);
+    const s = scoreTrackCandidate(tracks[i], i);
     if (s > bestTrackScore) {
       bestTrackScore = s;
       topTrack = tracks[i];
@@ -3342,7 +3351,7 @@ function buildTopResultCardHTML(query, tracks, artists, albums, playlists, lyric
       ? `<div class="search-top-lyric-quote">«${escapeHtml(snippetText)}»</div>`
       : '';
     return `
-      <div class="search-top-result-card"
+      <div class="search-top-result-card${isLyric ? ' is-lyric-reveal' : ''}"
            data-play-direct-uri="${trk.uri}"
            data-search-save="1"
            data-search-type="track"
@@ -3371,6 +3380,11 @@ function buildTopResultCardHTML(query, tracks, artists, albums, playlists, lyric
 
   if (lyricMatch && lyricMatch.track) {
     return renderTrackTopCard(lyricMatch.track, lyricMatch.snippet || query);
+  }
+
+  // Only show "Mejor resultado" when there is a genuinely strong match — never force a weak guess!
+  if (ranked.bestScore < MIN_TOP_RESULT_SCORE) {
+    return '';
   }
 
   if (ranked.bestKind === 'artist' && topArtist) {
@@ -3490,7 +3504,7 @@ function renderSearchResults(payload, filter = 'all') {
     if (topCardHtml || songsHtml) {
       html += `
         <div class="search-top-grid">
-          ${topCardHtml ? `<div><h3 class="search-sub-heading">Mejor resultado</h3>${topCardHtml}</div>` : ''}
+          ${topCardHtml ? `<div id="searchTopResultSlot"><h3 class="search-sub-heading">Mejor resultado</h3>${topCardHtml}</div>` : ''}
           ${songsHtml ? `<div><h3 class="search-sub-heading">Canciones</h3><div class="search-tracks-list">${songsHtml}</div></div>` : ''}
         </div>
       `;
@@ -3707,78 +3721,97 @@ function abortInFlightLyricsSearch() {
   }
 }
 
-async function enhanceSearchWithLyricsMatch(q, reqSeq, payload) {
+async function resolveLyricCandidateOnSpotify(top, reqSeq) {
+  if (!top || !top.title || !top.artist || reqSeq !== searchReqSeq) return null;
+  const spQuery = `track:${top.title} artist:${top.artist}`;
+  let spRes = await spotifyFetch(`/search?q=${encodeURIComponent(spQuery)}&type=track&limit=3`).catch(() => null);
+  if (reqSeq !== searchReqSeq) return null;
+  let items = (spRes && spRes.tracks && Array.isArray(spRes.tracks.items))
+    ? spRes.tracks.items.filter((t) => t && t.uri && !t.uri.startsWith('spotify:local:'))
+    : [];
+  if (items.length === 0) {
+    spRes = await spotifyFetch(`/search?q=${encodeURIComponent(`${top.title} ${top.artist}`)}&type=track&limit=3`).catch(() => null);
+    if (reqSeq !== searchReqSeq) return null;
+    items = (spRes && spRes.tracks && Array.isArray(spRes.tracks.items))
+      ? spRes.tracks.items.filter((t) => t && t.uri && !t.uri.startsWith('spotify:local:'))
+      : [];
+  }
+  if (items.length === 0 || reqSeq !== searchReqSeq) return null;
+  const best = items
+    .slice()
+    .sort((a, b) => {
+      const aNoise = SEARCH_NOISE_RE.test(a.name || '') ? -40 : 0;
+      const bNoise = SEARCH_NOISE_RE.test(b.name || '') ? -40 : 0;
+      return ((Number(b.popularity) || 0) + bNoise) - ((Number(a.popularity) || 0) + aNoise);
+    })[0];
+  return best ? { track: best, snippet: top.snippet || '' } : null;
+}
+
+function startParallelLyricsLookup(q, reqSeq) {
   const words = q.split(/\s+/).filter(Boolean);
-  if (q.length < 10 || words.length < 3) return;
+  if (q.length < 10 || words.length < 3) return null;
 
-  // Skip Worker call completely when Spotify already found a strong direct title/artist/album match
-  const strength = computeSearchDirectMatchStrength(q, payload.tracks, payload.artists, payload.albums);
-  if (strength.bestScore >= 90) return;
-
-  abortInFlightLyricsSearch();
   const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
   lyricsSearchAbortCtrl = ctrl;
   const timeoutId = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (_) { } }, 3200) : null;
 
-  try {
-    const res = await fetch(`${LYRICS_SEARCH_WORKER_URL}?q=${encodeURIComponent(q)}`, {
-      method: 'GET',
-      signal: ctrl ? ctrl.signal : undefined
-    });
-    if (timeoutId) clearTimeout(timeoutId);
-    if (!res || !res.ok || reqSeq !== searchReqSeq) return;
-    const data = await res.json().catch(() => null);
-    const matches = (data && Array.isArray(data.matches)) ? data.matches : [];
-    if (matches.length === 0 || reqSeq !== searchReqSeq) return;
-
-    const top = matches[0];
-    if (!top || !top.title || !top.artist) return;
-
-    const spQuery = `track:${top.title} artist:${top.artist}`;
-    let spRes = await spotifyFetch(`/search?q=${encodeURIComponent(spQuery)}&type=track&limit=3`).catch(() => null);
-    if (reqSeq !== searchReqSeq) return;
-    let items = (spRes && spRes.tracks && Array.isArray(spRes.tracks.items))
-      ? spRes.tracks.items.filter((t) => t && t.uri && !t.uri.startsWith('spotify:local:'))
-      : [];
-    if (items.length === 0) {
-      spRes = await spotifyFetch(`/search?q=${encodeURIComponent(`${top.title} ${top.artist}`)}&type=track&limit=3`).catch(() => null);
-      if (reqSeq !== searchReqSeq) return;
-      items = (spRes && spRes.tracks && Array.isArray(spRes.tracks.items))
-        ? spRes.tracks.items.filter((t) => t && t.uri && !t.uri.startsWith('spotify:local:'))
-        : [];
+  return (async () => {
+    try {
+      const res = await fetch(`${LYRICS_SEARCH_WORKER_URL}?q=${encodeURIComponent(q)}`, {
+        method: 'GET',
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      if (timeoutId) clearTimeout(timeoutId);
+      if (!res || !res.ok || reqSeq !== searchReqSeq) return null;
+      const data = await res.json().catch(() => null);
+      const matches = (data && Array.isArray(data.matches)) ? data.matches : [];
+      if (matches.length === 0 || reqSeq !== searchReqSeq) return null;
+      return await resolveLyricCandidateOnSpotify(matches[0], reqSeq);
+    } catch (_) {
+      if (timeoutId) clearTimeout(timeoutId);
+      return null;
+    } finally {
+      if (lyricsSearchAbortCtrl === ctrl) lyricsSearchAbortCtrl = null;
     }
-    if (items.length === 0 || reqSeq !== searchReqSeq) return;
+  })();
+}
 
-    // Pick the highest-popularity official match (avoid karaoke/covers)
-    const best = items
-      .slice()
-      .sort((a, b) => {
-        const aNoise = SEARCH_NOISE_RE.test(a.name || '') ? -40 : 0;
-        const bNoise = SEARCH_NOISE_RE.test(b.name || '') ? -40 : 0;
-        return ((Number(b.popularity) || 0) + bNoise) - ((Number(a.popularity) || 0) + aNoise);
-      })[0];
-    if (!best || !lastSearchPayload || lastSearchPayload.query !== q || reqSeq !== searchReqSeq) return;
-
-    lastSearchPayload.lyricMatch = {
-      track: best,
-      snippet: top.snippet || q
-    };
-    if (!lastSearchPayload.tracks.some((t) => t && t.id === best.id)) {
-      lastSearchPayload.tracks = [best, ...lastSearchPayload.tracks];
-    }
-    renderSearchResults(lastSearchPayload, activeSearchFilter);
-  } catch (_) {
-    if (timeoutId) clearTimeout(timeoutId);
-  } finally {
-    if (lyricsSearchAbortCtrl === ctrl) lyricsSearchAbortCtrl = null;
+function applyLateLyricMatchToDom(q, reqSeq, lyricMatch) {
+  if (!lyricMatch || !lyricMatch.track || reqSeq !== searchReqSeq) return;
+  if (!lastSearchPayload || lastSearchPayload.query !== q) return;
+  lastSearchPayload.lyricMatch = {
+    track: lyricMatch.track,
+    snippet: lyricMatch.snippet || q
+  };
+  if (!lastSearchPayload.tracks.some((t) => t && t.id === lyricMatch.track.id)) {
+    lastSearchPayload.tracks = [lyricMatch.track, ...lastSearchPayload.tracks];
   }
+  const existingSlot = document.getElementById('searchTopResultSlot');
+  if (activeSearchFilter === 'all' && existingSlot) {
+    const newCardHtml = buildTopResultCardHTML(
+      lastSearchPayload.query,
+      lastSearchPayload.tracks,
+      lastSearchPayload.artists,
+      lastSearchPayload.albums,
+      lastSearchPayload.playlists,
+      lastSearchPayload.lyricMatch
+    );
+    if (newCardHtml) {
+      existingSlot.innerHTML = `<h3 class="search-sub-heading">Mejor resultado</h3>${newCardHtml}`;
+      hydrateImages(existingSlot);
+      return;
+    }
+  }
+  renderSearchResults(lastSearchPayload, activeSearchFilter);
 }
 
 function executeSpotifySearch(q, reqSeq) {
   inFlightSearchQuery = q;
   abortInFlightLyricsSearch();
+  const lyricsPromise = startParallelLyricsLookup(q, reqSeq);
+
   return spotifyFetch(`/search?q=${encodeURIComponent(q)}&type=track,album,artist,playlist&limit=10`)
-    .then((res) => {
+    .then(async (res) => {
       if (reqSeq !== searchReqSeq) return;
       inFlightSearchQuery = '';
       if (!res) return;
@@ -3794,7 +3827,7 @@ function executeSpotifySearch(q, reqSeq) {
         dedupTracks.push(t);
       }
 
-      lastSearchPayload = {
+      const payload = {
         query: q,
         tracks: dedupTracks,
         artists: (res.artists && Array.isArray(res.artists.items)) ? res.artists.items.filter(Boolean) : [],
@@ -3802,10 +3835,36 @@ function executeSpotifySearch(q, reqSeq) {
         playlists: (res.playlists && Array.isArray(res.playlists.items)) ? res.playlists.items.filter(Boolean) : [],
         lyricMatch: null
       };
+
+      const strength = computeSearchDirectMatchStrength(q, payload.tracks, payload.artists, payload.albums);
+      if (strength.bestScore >= 92) {
+        // Spotify already found a strong direct title/artist/album match -> cancel Worker and render immediately!
+        abortInFlightLyricsSearch();
+      } else if (lyricsPromise) {
+        // Hold the existing skeleton briefly (max 1.1s) so lyric match + results paint in ONE clean frame (zero pop-in!)
+        const raced = await Promise.race([
+          lyricsPromise.then((m) => ({ done: true, match: m })),
+          new Promise((resolve) => setTimeout(() => resolve({ done: false, match: null }), 1100))
+        ]);
+        if (reqSeq !== searchReqSeq) return;
+        if (raced && raced.done && raced.match && raced.match.track) {
+          payload.lyricMatch = {
+            track: raced.match.track,
+            snippet: raced.match.snippet || q
+          };
+          if (!payload.tracks.some((t) => t && t.id === raced.match.track.id)) {
+            payload.tracks = [raced.match.track, ...payload.tracks];
+          }
+        } else if (raced && !raced.done) {
+          // If still resolving on slow cellular, paint Spotify now and smoothly crossfade only the Top Result slot if it arrives
+          lyricsPromise.then((lateMatch) => applyLateLyricMatchToDom(q, reqSeq, lateMatch));
+        }
+      }
+
+      lastSearchPayload = payload;
       const resultsContainer = document.getElementById('searchResultsContainer');
       if (resultsContainer) delete resultsContainer.dataset.showingSkeleton;
       renderSearchResults(lastSearchPayload, activeSearchFilter);
-      enhanceSearchWithLyricsMatch(q, reqSeq, lastSearchPayload);
     })
     .catch(() => {
       if (reqSeq === searchReqSeq) inFlightSearchQuery = '';
