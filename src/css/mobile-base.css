@@ -542,3 +542,167 @@ body.layout-mobile .debug-log-panel {
   bottom: calc(var(--mobile-bottom-offset) + 8px);
   max-height: 55dvh;
 }
+
+/* ==========================================================================
+   iPHONE STATUS BAR OVERLAY (iOS 18/26 faithful, real Android telemetry)
+   ========================================================================== */
+.ios-status-bar {
+  display: none;
+}
+
+body.layout-mobile.ios-status-bar-enabled .ios-status-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--ios-sb-height, 36px);
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #ffffff;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Inter', sans-serif;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  z-index: 9500;
+  transition: opacity 0.22s ease, color 0.22s ease;
+}
+
+/* Hide iPhone status bar in full immersive Now Playing or landscape Echo Show */
+body.layout-mobile.ios-status-bar-enabled.np-fully-open .ios-status-bar,
+body.layout-mobile.ios-status-bar-enabled[data-ios-bar-hidden="true"] .ios-status-bar {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* Adaptive dark/light tone matching iOS status bar ink */
+body.layout-mobile.ios-status-bar-enabled[data-ios-bar-tone="light"] .ios-status-bar {
+  color: #0b0c0e;
+}
+
+/* Preserve safe top clearance when Android status bar is hidden so headers don't collide with camera cutout */
+body.layout-mobile.ios-status-bar-enabled {
+  --safe-top: var(--ios-sb-height, 36px);
+}
+
+.ios-sb-left {
+  display: flex;
+  align-items: center;
+  min-width: 54px;
+}
+
+.ios-sb-time {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.ios-sb-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ios-sb-signal rect.dim,
+.ios-sb-wifi path.dim,
+.ios-sb-wifi circle.dim {
+  opacity: 0.28;
+}
+
+.ios-sb-net-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.ios-sb-battery {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5px;
+}
+
+.ios-sb-battery-body {
+  position: relative;
+  width: 25px;
+  height: 12.5px;
+  border-radius: 3.8px;
+  background: rgba(255, 255, 255, 0.34);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+body.layout-mobile.ios-status-bar-enabled[data-ios-bar-tone="light"] .ios-sb-battery-body {
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.ios-sb-battery-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: currentColor;
+  border-radius: 3px 0 0 3px;
+  transition: width 0.35s ease, background-color 0.25s ease;
+}
+
+.ios-sb-battery.is-full .ios-sb-battery-fill {
+  border-radius: 3px;
+}
+
+.ios-sb-battery.is-charging .ios-sb-battery-fill {
+  background: #34c759;
+}
+
+.ios-sb-battery.is-powersave .ios-sb-battery-fill {
+  background: #ffcc00;
+}
+
+.ios-sb-battery.is-low .ios-sb-battery-fill {
+  background: #ff3b30;
+}
+
+.ios-sb-battery-pct {
+  position: relative;
+  z-index: 2;
+  font-size: 9.2px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: #0b0c0e;
+}
+
+body.layout-mobile.ios-status-bar-enabled[data-ios-bar-tone="light"] .ios-sb-battery-pct {
+  color: #ffffff;
+}
+
+.ios-sb-battery.is-charging .ios-sb-battery-pct,
+.ios-sb-battery.is-low .ios-sb-battery-pct {
+  color: #ffffff;
+}
+
+.ios-sb-battery.is-powersave .ios-sb-battery-pct {
+  color: #0b0c0e;
+}
+
+.ios-sb-battery-bolt {
+  position: relative;
+  z-index: 2;
+  margin-left: 0.5px;
+  color: #ffffff;
+}
+
+.ios-sb-battery-nub {
+  width: 1.5px;
+  height: 4.5px;
+  border-radius: 0 1.5px 1.5px 0;
+  background: currentColor;
+  opacity: 0.45;
+}
+

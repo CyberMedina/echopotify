@@ -1966,3 +1966,137 @@ syncLitePerfUI();
     });
   }
 })();
+
+// iPhone-style Status Bar (Android APK portrait mode; real battery, signal, Wi-Fi/5G & cutout height)
+(function initIosStatusBar() {
+  const STORAGE_KEY = 'sp_ios_status_bar_v1';
+  const rowEl = document.getElementById('iosStatusBarSettingRow');
+  const switchEl = document.getElementById('iosStatusBarSwitch');
+  const timeEl = document.getElementById('iosSbTime');
+  const signalEl = document.getElementById('iosSbSignal');
+  const wifiEl = document.getElementById('iosSbWifi');
+  const netLabelEl = document.getElementById('iosSbNetLabel');
+  const batteryEl = document.getElementById('iosSbBattery');
+  const batteryFillEl = document.getElementById('iosSbBatteryFill');
+  const batteryPctEl = document.getElementById('iosSbBatteryPct');
+  const batteryBoltEl = document.getElementById('iosSbBatteryBolt');
+
+  const nativeSupported = Boolean(
+    typeof window !== 'undefined' &&
+    window.SpotiEchoNative &&
+    typeof window.SpotiEchoNative.setIosStatusBarMode === 'function'
+  );
+  if (!nativeSupported) return;
+  if (rowEl) rowEl.hidden = false;
+
+  let enabled = safeStorage.getItem(STORAGE_KEY) !== '0';
+  let pollTimer = null;
+
+  function formatIosTime() {
+    const now = new Date();
+    let h = now.getHours() % 12;
+    if (h === 0) h = 12;
+    const m = String(now.getMinutes()).padStart(2, '0');
+    return `${h}:${m}`;
+  }
+
+  function renderTelemetry() {
+    if (!enabled) return;
+    if (timeEl) timeEl.textContent = formatIosTime();
+    if (typeof window.SpotiEchoNative.getSystemStatusJson !== 'function') return;
+    try {
+      const raw = window.SpotiEchoNative.getSystemStatusJson();
+      const st = raw ? JSON.parse(raw) : null;
+      if (!st) return;
+
+      if (typeof st.cutoutDp === 'number' && st.cutoutDp >= 24 && document.documentElement) {
+        document.documentElement.style.setProperty('--ios-sb-height', `${Math.round(st.cutoutDp)}px`);
+      }
+
+      if (signalEl) {
+        const lvl = Math.max(0, Math.min(4, Number(st.signalLevel) || 0));
+        signalEl.querySelectorAll('rect[data-bar]').forEach((rect) => {
+          const idx = Number(rect.getAttribute('data-bar')) || 0;
+          rect.classList.toggle('dim', idx > lvl);
+        });
+      }
+
+      const netType = String(st.netType || 'wifi');
+      if (netType === 'wifi') {
+        if (wifiEl) {
+          wifiEl.hidden = false;
+          const wLvl = Math.max(0, Math.min(3, Number(st.wifiLevel) || 0));
+          wifiEl.querySelectorAll('[data-arc]').forEach((el) => {
+            const idx = Number(el.getAttribute('data-arc')) || 0;
+            el.classList.toggle('dim', idx > wLvl);
+          });
+        }
+        if (netLabelEl) netLabelEl.hidden = true;
+      } else if (netType === '5G' || netType === 'LTE' || netType === '4G' || netType === '3G') {
+        if (wifiEl) wifiEl.hidden = true;
+        if (netLabelEl) {
+          netLabelEl.textContent = netType;
+          netLabelEl.hidden = false;
+        }
+      } else {
+        if (wifiEl) wifiEl.hidden = true;
+        if (netLabelEl) netLabelEl.hidden = true;
+      }
+
+      const pct = Math.max(0, Math.min(100, Math.round(Number(st.batteryPct) || 0)));
+      const charging = Boolean(st.isCharging);
+      const powerSave = Boolean(st.isPowerSave);
+      if (batteryFillEl) batteryFillEl.style.width = `${pct}%`;
+      if (batteryPctEl) batteryPctEl.textContent = String(pct);
+      if (batteryBoltEl) batteryBoltEl.hidden = !charging;
+      if (batteryEl) {
+        batteryEl.classList.toggle('is-full', pct >= 98);
+        batteryEl.classList.toggle('is-charging', charging);
+        batteryEl.classList.toggle('is-powersave', !charging && powerSave);
+        batteryEl.classList.toggle('is-low', !charging && !powerSave && pct <= 20);
+      }
+    } catch (_) { }
+  }
+
+  function applyEnabled(next) {
+    enabled = Boolean(next);
+    safeStorage.setItem(STORAGE_KEY, enabled ? '1' : '0');
+    if (document.body) {
+      document.body.classList.toggle('ios-status-bar-enabled', enabled);
+    }
+    if (switchEl) {
+      switchEl.setAttribute('aria-checked', enabled ? 'true' : 'false');
+      switchEl.classList.toggle('active', enabled);
+    }
+    try {
+      window.SpotiEchoNative.setIosStatusBarMode(enabled);
+    } catch (_) { }
+    if (typeof updateStatusBarThemeColor === 'function') {
+      updateStatusBarThemeColor();
+    }
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+    if (enabled) {
+      renderTelemetry();
+      pollTimer = setInterval(renderTelemetry, 15000);
+    }
+  }
+
+  if (switchEl) {
+    switchEl.addEventListener('click', () => {
+      if (typeof Haptics !== 'undefined' && Haptics.selection) Haptics.selection();
+      applyEnabled(!enabled);
+    });
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && enabled) renderTelemetry();
+  });
+  window.addEventListener('online', () => { if (enabled) renderTelemetry(); });
+  window.addEventListener('offline', () => { if (enabled) renderTelemetry(); });
+
+  applyEnabled(enabled);
+})();
+

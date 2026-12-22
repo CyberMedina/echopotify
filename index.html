@@ -6,8 +6,8 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-version" content="2.3.4" />
-  <meta name="app-build" content="2026.12.21-188" />
+  <meta name="app-version" content="2.4.0" />
+  <meta name="app-build" content="2026.12.21-189" />
   <meta name="theme-color" content="#121212" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -75,7 +75,7 @@
   <link rel="stylesheet" href="src/css/views.css?v=10.16" />
   <link rel="stylesheet" href="src/css/now-playing.css?v=13.0" />
   <link rel="stylesheet" href="src/css/theme-modals.css?v=10.9" />
-  <link rel="stylesheet" href="src/css/mobile-base.css?v=2.4" />
+  <link rel="stylesheet" href="src/css/mobile-base.css?v=2.5" />
   <link rel="stylesheet" href="src/css/mobile-views.css?v=4.5" />
   <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=4.6" />
   <link rel="stylesheet" href="src/css/liquid-glass.css?v=4.1" />
@@ -159,6 +159,38 @@
       } catch (e) { }
     })();
   </script>
+
+  <!-- iPhone-style Status Bar (Android APK portrait mode; driven by real BatteryManager/Telephony/Connectivity) -->
+  <div id="iosStatusBar" class="ios-status-bar" aria-hidden="true">
+    <div class="ios-sb-left">
+      <span class="ios-sb-time" id="iosSbTime">9:41</span>
+    </div>
+    <div class="ios-sb-right">
+      <svg class="ios-sb-signal" id="iosSbSignal" width="17" height="11" viewBox="0 0 17 11" aria-hidden="true">
+        <rect data-bar="1" x="0.5" y="6.8" width="2.8" height="3.7" rx="1" fill="currentColor" />
+        <rect data-bar="2" x="4.6" y="4.9" width="2.8" height="5.6" rx="1" fill="currentColor" />
+        <rect data-bar="3" x="8.7" y="2.7" width="2.8" height="7.8" rx="1" fill="currentColor" />
+        <rect data-bar="4" x="12.8" y="0.5" width="2.8" height="10" rx="1" fill="currentColor" />
+      </svg>
+      <svg class="ios-sb-wifi" id="iosSbWifi" width="16" height="11" viewBox="0 0 16 11" aria-hidden="true">
+        <path data-arc="3" d="M1.1 3.7a9.7 9.7 0 0 1 13.8 0" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" />
+        <path data-arc="2" d="M3.6 6.2a6.2 6.2 0 0 1 8.8 0" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" />
+        <path data-arc="1" d="M6.2 8.7a2.6 2.6 0 0 1 3.6 0" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" />
+        <circle data-arc="1" cx="8" cy="10.1" r="1.05" fill="currentColor" />
+      </svg>
+      <span class="ios-sb-net-label" id="iosSbNetLabel" hidden>5G</span>
+      <div class="ios-sb-battery" id="iosSbBattery">
+        <div class="ios-sb-battery-body">
+          <div class="ios-sb-battery-fill" id="iosSbBatteryFill" style="width: 100%;"></div>
+          <span class="ios-sb-battery-pct" id="iosSbBatteryPct">100</span>
+          <svg class="ios-sb-battery-bolt" id="iosSbBatteryBolt" width="8" height="10" viewBox="0 0 8 10" aria-hidden="true" hidden>
+            <path d="M4.8 0.3L0.8 5.4h2.6L2.8 9.7l4.4-5.4H4.5L4.8 0.3z" fill="currentColor" />
+          </svg>
+        </div>
+        <div class="ios-sb-battery-nub"></div>
+      </div>
+    </div>
+  </div>
 
   <!-- ====================================================================
        1024 x 640 LOGICAL CANVAS (1.25x @ 200 DPI FOR ECHO SHOW 8 3RD GEN)
@@ -1041,6 +1073,21 @@
                     <span class="apple-switch-thumb"></span>
                   </button>
                 </div>
+
+                <div class="settings-row modal-setting-row" id="iosStatusBarSettingRow" hidden>
+                  <span class="settings-row-leading">
+                    <span class="settings-icon-badge badge-blue">
+                      <svg width="16" height="16" aria-hidden="true">
+                        <use href="#sf-phone"></use>
+                      </svg>
+                    </span>
+                    <span class="settings-row-label">Barra de estado iPhone</span>
+                  </span>
+                  <button type="button" class="apple-switch" id="iosStatusBarSwitch" role="switch" aria-checked="true"
+                    aria-label="Barra de estado iPhone">
+                    <span class="apple-switch-thumb"></span>
+                  </button>
+                </div>
               </div>
               <p class="settings-section-footer" id="hapticsSettingDesc">Controla la animación de letras, portadas y
                 vibración al tocar.</p>
@@ -1689,7 +1736,7 @@
 
   <!-- Core Architecture -->
   <script src="src/js/core/state.js?v=11.1"></script>
-  <script src="src/js/core/dom.js?v=8.0"></script>
+  <script src="src/js/core/dom.js?v=8.1"></script>
   <script src="src/js/core/viewport.js?v=1.4"></script>
   <script src="src/js/core/haptics.js?v=1.6"></script>
   <script src="src/js/core/liquidGlass.js?v=2.6"></script>
@@ -1713,7 +1760,7 @@
   <!-- Controllers & Bootstrap -->
   <script src="src/js/controllers/navigation.js?v=10.2"></script>
   <script src="src/js/controllers/events.js?v=16.0"></script>
-  <script src="src/js/main.js?v=12.0"></script>
+  <script src="src/js/main.js?v=12.1"></script>
 </body>
 
 </html>

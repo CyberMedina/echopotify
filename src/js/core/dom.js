@@ -206,6 +206,10 @@ function syncSystemBarsColor(forceRepaint = false) {
     } else if (typeof state !== 'undefined' && state.activeScreen === 'artist') {
       lightIcons = false;
     }
+    if (document.body) {
+      document.body.setAttribute('data-ios-bar-tone', lightIcons ? 'light' : 'dark');
+      document.body.setAttribute('data-ios-bar-hidden', shouldBeImmersive ? 'true' : 'false');
+    }
     try {
       window.SpotiEchoNative.setImmersive(shouldBeImmersive, lightIcons);
     } catch (_) { }
