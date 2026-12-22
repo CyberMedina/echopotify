@@ -1908,3 +1908,31 @@ syncLitePerfUI();
     getState: () => ({ currentVersion, latestVersion, downloadUrl, hasUpdate: hasNewerApk() })
   };
 })();
+
+// Wire "Compartir reporte de fallos" button in Settings -> Sistema (Web + Native logs)
+(function initShareDiagnosticButton() {
+  const btn = document.getElementById('shareDiagReportBtn');
+  const statusEl = document.getElementById('shareDiagReportStatus');
+  if (!btn) return;
+  btn.addEventListener('click', async () => {
+    if (typeof AppLogs === 'undefined' || typeof AppLogs.shareOrExport !== 'function') return;
+    if (statusEl) statusEl.textContent = 'Exportando…';
+    try {
+      const mode = await AppLogs.shareOrExport(false);
+      if (statusEl) {
+        statusEl.textContent = mode === 'shared' ? 'Compartido' : (mode === 'copied' ? 'Copiado' : 'Descargado');
+      }
+      if (typeof showToast === 'function') {
+        const msg = mode === 'shared'
+          ? 'Reporte Web + Nativo listo para compartir'
+          : (mode === 'copied' ? 'Reporte copiado al portapapeles' : 'Reporte descargado (.txt)');
+        showToast(msg, false);
+      }
+    } catch (_) {
+      if (statusEl) statusEl.textContent = 'Error';
+    }
+    setTimeout(() => {
+      if (statusEl) statusEl.textContent = (typeof window !== 'undefined' && window.SpotiEchoNative) ? 'Web + Nativo' : 'Copiar .txt';
+    }, 2500);
+  });
+})();

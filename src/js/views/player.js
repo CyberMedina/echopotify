@@ -3952,6 +3952,13 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
     return;
   }
 
+  if (kind === 'native_error') {
+    if (typeof logAppEvent === 'function') {
+      logAppEvent('NATIVE_ERR', `${evt.code || 'error'}: ${evt.message || ''}`, { trackId: evt.trackId || '' }, { persist: true });
+    }
+    return;
+  }
+
   if (kind === 'canvas') {
     if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.registerSpotifyCanvas === 'function') {
       MotionArtwork.registerSpotifyCanvas(evt.trackId || '', evt.canvasUrl || '');

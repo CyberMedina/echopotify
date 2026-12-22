@@ -1009,7 +1009,16 @@ const AppLogs = {
       `----------------------------------`
     ];
     const rows = list.map(e => `${e.iso || e.time || '--'} [${e.build || '-'}] [${e.tag}] ${e.msg}`);
-    return header.concat(rows).join('\n');
+    let out = header.concat(rows).join('\n');
+    try {
+      if (typeof window !== 'undefined' && window.SpotiEchoNative && typeof window.SpotiEchoNative.getNativeLogsText === 'function') {
+        const nativeTxt = window.SpotiEchoNative.getNativeLogsText();
+        if (nativeTxt) {
+          out += '\n\n' + nativeTxt;
+        }
+      }
+    } catch (_) { }
+    return out;
   },
   async copy(onlyErrors = false) {
     const txt = this.exportText(onlyErrors);
@@ -1053,7 +1062,24 @@ const AppLogs = {
   clear() {
     uiLogEntries.length = 0;
     try { safeStorage.removeItem(DIAG_LOGS_STORAGE_KEY); } catch (_) { }
+    try {
+      if (typeof window !== 'undefined' && window.SpotiEchoNative && typeof window.SpotiEchoNative.clearNativeLogs === 'function') {
+        window.SpotiEchoNative.clearNativeLogs();
+      }
+    } catch (_) { }
     renderDebugLogEntries();
+  },
+  async shareOrExport(onlyErrors = false) {
+    const txt = this.exportText(onlyErrors);
+    try {
+      if (typeof window !== 'undefined' && window.SpotiEchoNative && typeof window.SpotiEchoNative.shareDiagnosticReport === 'function') {
+        if (window.SpotiEchoNative.shareDiagnosticReport(txt)) return 'shared';
+      }
+    } catch (_) { }
+    const copied = await this.copy(onlyErrors);
+    if (copied) return 'copied';
+    this.download(onlyErrors);
+    return 'downloaded';
   }
 };
 window.AppLogs = AppLogs;
