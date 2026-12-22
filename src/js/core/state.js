@@ -121,7 +121,7 @@ async function waitForLocalNativeEngineReady(maxWaitMs = 7000, isCancelledFn = n
     while (Date.now() < deadline) {
       if (typeof isCancelledFn === 'function' && isCancelledFn()) return false;
       if (isLocalNativeEngineDirectReady()) return true;
-      await new Promise((r) => setTimeout(r, 200));
+      await new Promise((r) => setTimeout(r, 100));
     }
     return isLocalNativeEngineDirectReady();
   } catch (_) {

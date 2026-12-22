@@ -4098,9 +4098,9 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
     const curTid = cleanTrackId(state.playingTrackId || state.playingTrackUri);
     const isSameTrack = Boolean(trkId && curTid && trkId === curTid);
     const evtPosSec = Math.max(0, (Number(evt.positionMs) || 0) / 1000);
-    // When resuming the SAME track after a session reset / LOAD_TRACKS(position_ms > 0),
+    // When resuming the SAME track while actively playing (session reset / LOAD_TRACKS(position_ms > 0)),
     // librespot emits track_changed with posMs=0 before seeking to position_ms -> preserve currentTimeSec!
-    const preservedPosSec = (isSameTrack && evtPosSec < 0.5 && (state.currentTimeSec || 0) > 0.5)
+    const preservedPosSec = (isSameTrack && state.isPlaying && evtPosSec < 0.5 && (state.currentTimeSec || 0) > 0.5)
       ? state.currentTimeSec
       : evtPosSec;
     state.pcmFlowing = false;
@@ -4182,9 +4182,12 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
 
   if (kind === 'paused' || kind === 'stopped') {
     const posSec = Math.max(0, (Number(evt.positionMs) || 0) / 1000);
+    const wasFlowing = Boolean(state.pcmFlowing);
     state.isPlaying = false;
     state.pcmFlowing = false;
-    if (posSec > 0) state.currentTimeSec = posSec;
+    if (posSec > 0 || (posSec === 0 && !wasFlowing && kind === 'paused')) {
+      state.currentTimeSec = posSec;
+    }
     if (typeof updatePlayPauseIcons === 'function') updatePlayPauseIcons();
     if (typeof updateScrubberAndLyricsUI === 'function') updateScrubberAndLyricsUI(false);
     return;

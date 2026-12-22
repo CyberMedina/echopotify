@@ -1,10 +1,10 @@
 {
-  "version": "2.4.15",
-  "build": "2026.12.22-204",
-  "title": "Actualización de software al primer toque",
+  "version": "2.4.16",
+  "build": "2026.12.22-205",
+  "title": "Inicio de reproducción más rápido en frío",
   "notes": [
-    "Buscar actualización ahora espera la respuesta real del motor nativo y abre el aviso al primer toque",
-    "Nuevos estados estilo iOS 27 en Ajustes: spinner en vivo, confirmación «Al día ✓» y badge rojo de actualización",
-    "Modal de novedades más claro con el salto exacto de versión y chequeo silencioso al abrir Ajustes"
+    "Deduplicación de peticiones de dispositivos al abrir la app para liberar red al motor de audio",
+    "Espera directa más precisa al reconectar librespot en frío sin desvío innecesario a la nube",
+    "La barra de progreso ahora se reinicia correctamente a 0:00 al pasar a una canción nueva en pausa"
   ]
 }

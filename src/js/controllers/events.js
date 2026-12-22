@@ -1801,7 +1801,7 @@ async function togglePlayPause() {
         if (typeof logAppEvent === 'function') {
           logAppEvent('NATIVE', 'togglePlayPause: librespot reconectando -> esperando listo', { seq: cmdSeq });
         }
-        const becameReady = await waitForLocalNativeEngineReady(7000, () => cmdSeq !== playbackActionSeq);
+        const becameReady = await waitForLocalNativeEngineReady(9500, () => cmdSeq !== playbackActionSeq);
         if (cmdSeq !== playbackActionSeq) return;
         if (becameReady) {
           window.__nativeEngineSessionReset = true;

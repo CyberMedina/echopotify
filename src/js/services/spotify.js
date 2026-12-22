@@ -1290,67 +1290,83 @@ async function getTargetDeviceQuery() {
   return devId ? `?device_id=${devId}` : '';
 }
 
-async function fetchAvailableDevices() {
+let fetchDevicesInFlight = null;
+let fetchDevicesCacheAt = 0;
+
+async function fetchAvailableDevices(force = false) {
   if (!spotifyAuth.accessToken) return [];
-  try {
-    const res = await spotifyFetch('/me/player/devices');
-    if (res && Array.isArray(res.devices)) {
-      spotifyAuth.availableDevices = res.devices;
-      const active = res.devices.find(d => d.is_active);
-      const shouldAdoptActive = Boolean(
-        active && (
-          (webPlayerDeviceId && active.id === webPlayerDeviceId) ||
-          (spotifyAuth.engineDeviceId && active.id === spotifyAuth.engineDeviceId) ||
-          (state.userSelectedDeviceId && active.id === state.userSelectedDeviceId) ||
-          (state.isPlaying && state.lastConfirmedApiDeviceId === active.id)
-        )
-      );
-      if (shouldAdoptActive) {
-        spotifyAuth.activeDeviceId = active.id;
-        spotifyAuth.activeDeviceName = (active.id === webPlayerDeviceId) ? getLocalWebPlayerName() : active.name;
-        spotifyAuth.activeDeviceType = active.type;
-        if (typeof updateActiveDeviceBadgeUI === 'function') {
-          updateActiveDeviceBadgeUI({
-            ...active,
-            name: spotifyAuth.activeDeviceName
-          });
-        }
-      } else if (!spotifyAuth.activeDeviceId && hasNativeAudioEngine()) {
-        const targetName = spotifyAuth.engineDeviceName.toLowerCase();
-        const echo = res.devices.find(d =>
-          (spotifyAuth.engineDeviceId && d.id === spotifyAuth.engineDeviceId) ||
-          (d && d.name && d.name.toLowerCase() === targetName)
+  const now = Date.now();
+  if (!force && Array.isArray(spotifyAuth.availableDevices) && spotifyAuth.availableDevices.length > 0 && (now - fetchDevicesCacheAt) < 2500) {
+    return spotifyAuth.availableDevices;
+  }
+  if (fetchDevicesInFlight) {
+    return fetchDevicesInFlight;
+  }
+  fetchDevicesInFlight = (async () => {
+    try {
+      const res = await spotifyFetch('/me/player/devices');
+      if (res && Array.isArray(res.devices)) {
+        fetchDevicesCacheAt = Date.now();
+        spotifyAuth.availableDevices = res.devices;
+        const active = res.devices.find(d => d.is_active);
+        const shouldAdoptActive = Boolean(
+          active && (
+            (webPlayerDeviceId && active.id === webPlayerDeviceId) ||
+            (spotifyAuth.engineDeviceId && active.id === spotifyAuth.engineDeviceId) ||
+            (state.userSelectedDeviceId && active.id === state.userSelectedDeviceId) ||
+            (state.isPlaying && state.lastConfirmedApiDeviceId === active.id)
+          )
         );
-        if (echo && echo.id) {
-          spotifyAuth.engineDeviceId = echo.id;
-          spotifyAuth.activeDeviceId = echo.id;
-          spotifyAuth.activeDeviceName = echo.name;
-          spotifyAuth.activeDeviceType = echo.type || 'Speaker';
-          if (typeof updateActiveDeviceBadgeUI === 'function') {
-            updateActiveDeviceBadgeUI(echo);
-          }
-        }
-      } else if (!spotifyAuth.activeDeviceId && webPlayerDeviceId) {
-        const localWebDev = res.devices.find(d => d.id === webPlayerDeviceId);
-        if (localWebDev) {
-          const localPlayerName = getLocalWebPlayerName();
-          spotifyAuth.activeDeviceId = localWebDev.id;
-          spotifyAuth.activeDeviceName = localPlayerName;
-          spotifyAuth.activeDeviceType = localWebDev.type;
+        if (shouldAdoptActive) {
+          spotifyAuth.activeDeviceId = active.id;
+          spotifyAuth.activeDeviceName = (active.id === webPlayerDeviceId) ? getLocalWebPlayerName() : active.name;
+          spotifyAuth.activeDeviceType = active.type;
           if (typeof updateActiveDeviceBadgeUI === 'function') {
             updateActiveDeviceBadgeUI({
-              ...localWebDev,
-              name: localPlayerName
+              ...active,
+              name: spotifyAuth.activeDeviceName
             });
           }
+        } else if (!spotifyAuth.activeDeviceId && hasNativeAudioEngine()) {
+          const targetName = spotifyAuth.engineDeviceName.toLowerCase();
+          const echo = res.devices.find(d =>
+            (spotifyAuth.engineDeviceId && d.id === spotifyAuth.engineDeviceId) ||
+            (d && d.name && d.name.toLowerCase() === targetName)
+          );
+          if (echo && echo.id) {
+            spotifyAuth.engineDeviceId = echo.id;
+            spotifyAuth.activeDeviceId = echo.id;
+            spotifyAuth.activeDeviceName = echo.name;
+            spotifyAuth.activeDeviceType = echo.type || 'Speaker';
+            if (typeof updateActiveDeviceBadgeUI === 'function') {
+              updateActiveDeviceBadgeUI(echo);
+            }
+          }
+        } else if (!spotifyAuth.activeDeviceId && webPlayerDeviceId) {
+          const localWebDev = res.devices.find(d => d.id === webPlayerDeviceId);
+          if (localWebDev) {
+            const localPlayerName = getLocalWebPlayerName();
+            spotifyAuth.activeDeviceId = localWebDev.id;
+            spotifyAuth.activeDeviceName = localPlayerName;
+            spotifyAuth.activeDeviceType = localWebDev.type;
+            if (typeof updateActiveDeviceBadgeUI === 'function') {
+              updateActiveDeviceBadgeUI({
+                ...localWebDev,
+                name: localPlayerName
+              });
+            }
+          }
         }
+        return res.devices;
       }
-      return res.devices;
+    } catch (err) {
+      console.warn('[Spotify Devices] Error fetching devices:', err);
+    } finally {
+      fetchDevicesInFlight = null;
     }
-  } catch (err) {
-    console.warn('[Spotify Devices] Error fetching devices:', err);
-  }
-  return spotifyAuth.availableDevices || [];
+    return spotifyAuth.availableDevices || [];
+  })();
+  return fetchDevicesInFlight;
 }
 
 async function transferPlaybackToDevice(deviceId, play = true, options = {}) {
