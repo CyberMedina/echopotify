@@ -1339,7 +1339,7 @@ syncLitePerfUI();
     }
   }
 
-  function showUpdatingOverlay(targetLabel) {
+  function showUpdatingOverlay(targetLabel, opts = {}) {
     let overlay = document.getElementById('appUpdatingOverlay');
     if (!overlay) {
       overlay = document.createElement('div');
@@ -1356,23 +1356,42 @@ syncLitePerfUI();
     const titleEl = overlay.querySelector('#otaUpdatingTitle');
     const barEl = overlay.querySelector('#otaProgressBar');
     if (titleEl) {
-      titleEl.textContent = targetLabel ? `Actualizando a ${targetLabel}…` : 'Actualizando SpotiEcho…';
+      if (opts && typeof opts.customTitle === 'string' && opts.customTitle) {
+        titleEl.textContent = opts.customTitle;
+      } else {
+        titleEl.textContent = targetLabel ? `Actualizando a ${targetLabel}…` : 'Actualizando SpotiEcho…';
+      }
     }
-    if (barEl) barEl.style.width = '22%';
+    const manualPct = opts && typeof opts.pct === 'number' ? Math.max(4, Math.min(100, opts.pct)) : null;
+    if (barEl) {
+      barEl.style.width = manualPct !== null ? `${manualPct}%` : '22%';
+    }
     requestAnimationFrame(() => {
       overlay.classList.add('is-open');
-      if (barEl) setTimeout(() => { barEl.style.width = '68%'; }, 90);
-      if (barEl) setTimeout(() => { barEl.style.width = '92%'; }, 320);
+      if (barEl && manualPct === null) {
+        setTimeout(() => { barEl.style.width = '68%'; }, 90);
+        setTimeout(() => { barEl.style.width = '92%'; }, 320);
+      }
     });
   }
+
+  function hideUpdatingOverlay() {
+    const overlay = document.getElementById('appUpdatingOverlay');
+    if (overlay) overlay.classList.remove('is-open');
+  }
+
+  let pendingSheetConfirm = null;
 
   function closeUpdateSheet() {
     const sheet = document.getElementById('appUpdateSheet');
     if (sheet) sheet.classList.remove('is-open');
   }
 
-  function openUpdateSheet(info) {
-    const verLabel = displayVersion(info && info.version, (info && info.build) || availableBuild);
+  function openUpdateSheet(info, mode = 'web') {
+    const isApk = mode === 'apk';
+    const verLabel = isApk
+      ? (info && info.version ? `v${info.version}` : '')
+      : displayVersion(info && info.version, (info && info.build) || availableBuild);
     let sheet = document.getElementById('appUpdateSheet');
     if (!sheet) {
       sheet = document.createElement('div');
@@ -1399,18 +1418,37 @@ syncLitePerfUI();
       sheet.querySelector('#otaSheetDismissBtn').addEventListener('click', closeUpdateSheet);
       sheet.querySelector('#otaSheetConfirmBtn').addEventListener('click', () => {
         closeUpdateSheet();
-        forceHardReloadApp(availableBuild || String(Date.now()), verLabel);
+        if (typeof pendingSheetConfirm === 'function') {
+          pendingSheetConfirm();
+        }
       });
     }
 
-    sheet.querySelector('#otaSheetEyebrow').textContent = verLabel ? `SpotiEcho ${verLabel}` : 'Nueva versión';
-    sheet.querySelector('#otaSheetTitle').textContent = (info && info.title) || 'Hay una nueva versión';
-    sheet.querySelector('#otaSheetSubtitle').textContent = 'Tu música seguirá donde la dejaste al terminar.';
+    pendingSheetConfirm = isApk
+      ? () => {
+        if (window.NativeApkUpdater && typeof window.NativeApkUpdater.download === 'function') {
+          window.NativeApkUpdater.download();
+        }
+      }
+      : () => {
+        forceHardReloadApp(availableBuild || String(Date.now()), verLabel);
+      };
+
+    const canInAppApk = Boolean(window.SpotiEchoNative && typeof window.SpotiEchoNative.downloadAndInstallApk === 'function');
+    sheet.querySelector('#otaSheetEyebrow').textContent = isApk
+      ? (verLabel ? `SpotiEcho ${verLabel} · App nativa` : 'Nueva versión nativa')
+      : (verLabel ? `SpotiEcho ${verLabel}` : 'Nueva versión');
+    sheet.querySelector('#otaSheetTitle').textContent = (info && info.title) || (isApk ? 'Nueva actualización de la app' : 'Hay una nueva versión');
+    sheet.querySelector('#otaSheetSubtitle').textContent = isApk
+      ? (canInAppApk
+        ? 'Se descargará e instalará directamente desde SpotiEcho sin salir de la app.'
+        : 'Se abrirá la descarga de la nueva versión de SpotiEcho.')
+      : 'Tu música seguirá donde la dejaste al terminar.';
     const notesEl = sheet.querySelector('#otaSheetNotes');
     notesEl.innerHTML = '';
     const notes = (info && Array.isArray(info.notes) && info.notes.length > 0)
       ? info.notes
-      : ['Mejoras de rendimiento y estabilidad'];
+      : [isApk ? 'Incluye mejoras del motor nativo y la última interfaz' : 'Mejoras de rendimiento y estabilidad'];
     notes.forEach((line) => {
       const li = document.createElement('li');
       li.textContent = line;
@@ -1419,8 +1457,23 @@ syncLitePerfUI();
     requestAnimationFrame(() => sheet.classList.add('is-open'));
   }
 
+  function getNativeApkStateSafe() {
+    try {
+      if (window.NativeApkUpdater && typeof window.NativeApkUpdater.getState === 'function') {
+        return window.NativeApkUpdater.getState();
+      }
+    } catch (_) { }
+    return null;
+  }
+
   function renderUpdateUI() {
-    const hasUpdate = Boolean(availableBuild && availableBuild !== currentBuild);
+    const apk = getNativeApkStateSafe();
+    const hasApkUpdate = Boolean(apk && apk.hasUpdate);
+    const isApkDownloading = Boolean(apk && (apk.installState === 'downloading' || apk.installState === 'installing'));
+    const isApkChecking = Boolean(apk && apk.checking);
+    const hasWebUpdate = Boolean(availableBuild && availableBuild !== currentBuild);
+    const hasUpdate = hasApkUpdate || hasWebUpdate;
+
     if (document.body) {
       document.body.classList.toggle('has-app-update', hasUpdate);
     }
@@ -1429,22 +1482,39 @@ syncLitePerfUI();
     }
 
     if (forceUpdateBtn) {
-      forceUpdateBtn.classList.toggle('has-update', hasUpdate);
-      forceUpdateBtn.classList.toggle('is-checking', status === 'checking' && !hasUpdate);
+      forceUpdateBtn.classList.toggle('has-update', hasUpdate && !isApkDownloading);
+      forceUpdateBtn.classList.toggle('is-checking', isApkDownloading || ((status === 'checking' || isApkChecking) && !hasUpdate));
     }
 
     if (btnLabel) {
-      btnLabel.textContent = hasUpdate ? 'Actualización disponible' : 'Versión de la app';
+      if (isApkDownloading) {
+        btnLabel.textContent = apk.installState === 'installing' ? 'Instalando actualización…' : 'Descargando actualización…';
+      } else if (hasUpdate) {
+        btnLabel.textContent = 'Actualización disponible';
+      } else {
+        btnLabel.textContent = 'Versión de la app';
+      }
     }
 
     if (buildLabel) {
-      if (hasUpdate) {
+      if (isApkDownloading) {
+        buildLabel.textContent = apk.installState === 'installing'
+          ? 'Abriendo…'
+          : (apk.installPct > 0 ? `${apk.installPct}%` : 'Conectando…');
+      } else if (hasApkUpdate) {
+        buildLabel.textContent = `v${apk.latestVersion}`;
+      } else if (hasWebUpdate) {
         const nextVer = (availableInfo && availableInfo.version) ? `v${availableInfo.version}` : formatShortBuild(availableBuild);
         buildLabel.textContent = nextVer;
-      } else if (status === 'checking') {
+      } else if (status === 'checking' || isApkChecking) {
         buildLabel.textContent = 'Buscando…';
       } else {
-        buildLabel.textContent = displayVersion(currentVersion, currentBuild);
+        const webVer = displayVersion(currentVersion, currentBuild);
+        if (apk && apk.currentVersion) {
+          buildLabel.textContent = `${webVer} · APK v${apk.currentVersion}`;
+        } else {
+          buildLabel.textContent = webVer;
+        }
       }
     }
   }
@@ -1531,24 +1601,47 @@ syncLitePerfUI();
   if (forceUpdateBtn) {
     forceUpdateBtn.addEventListener('click', async (e) => {
       e.stopPropagation();
+      const apk = getNativeApkStateSafe();
+      if (apk && (apk.installState === 'downloading' || apk.installState === 'installing')) {
+        if (typeof showToast === 'function') {
+          showToast(apk.installState === 'installing' ? 'Abriendo instalador…' : `Descargando actualización (${apk.installPct || 0}%)…`, true);
+        }
+        return;
+      }
+      if (apk && apk.hasUpdate) {
+        openUpdateSheet(apk.releaseInfo || { version: apk.latestVersion }, 'apk');
+        return;
+      }
       const hasUpdate = Boolean(availableBuild && availableBuild !== currentBuild);
       if (hasUpdate) {
         if (!availableInfo) {
           availableInfo = await fetchReleaseNotes();
           renderUpdateUI();
         }
-        openUpdateSheet(availableInfo);
+        openUpdateSheet(availableInfo, 'web');
         return;
       }
-      const res = await checkForRemoteAppUpdate({ force: true, allowAutoReload: false });
+      const checks = [checkForRemoteAppUpdate({ force: true, allowAutoReload: false })];
+      if (window.NativeApkUpdater && typeof window.NativeApkUpdater.checkNow === 'function') {
+        checks.push(window.NativeApkUpdater.checkNow(true));
+      }
+      const [res] = await Promise.all(checks);
+      const apkAfter = getNativeApkStateSafe();
+      if (apkAfter && apkAfter.hasUpdate) {
+        openUpdateSheet(apkAfter.releaseInfo || { version: apkAfter.latestVersion }, 'apk');
+        return;
+      }
       if (res && res.availableBuild && res.availableBuild !== currentBuild) {
         if (!availableInfo) {
           availableInfo = await fetchReleaseNotes();
           renderUpdateUI();
         }
-        openUpdateSheet(availableInfo);
+        openUpdateSheet(availableInfo, 'web');
       } else if (typeof showToast === 'function') {
-        showToast(`Ya tienes la última versión (${displayVersion(currentVersion, currentBuild)})`, true);
+        const curLbl = apkAfter && apkAfter.currentVersion
+          ? `${displayVersion(currentVersion, currentBuild)} · APK v${apkAfter.currentVersion}`
+          : displayVersion(currentVersion, currentBuild);
+        showToast(`Ya tienes la última versión (${curLbl})`, true);
       }
     });
   }
@@ -1740,11 +1833,19 @@ syncLitePerfUI();
     }
   };
 
-  // Expose API so Settings modal can trigger an instant check on open
+  // Expose API so Settings modal and NativeApkUpdater share one unified flow
   window.AppUpdater = {
-    checkNow: (opts) => checkForRemoteAppUpdate(opts),
+    checkNow: (opts) => {
+      if (window.NativeApkUpdater && typeof window.NativeApkUpdater.checkNow === 'function') {
+        window.NativeApkUpdater.checkNow(false);
+      }
+      return checkForRemoteAppUpdate(opts);
+    },
     getStatus: () => ({ status, currentBuild, availableBuild }),
-    forceUpdate: () => forceHardReloadApp(availableBuild || String(Date.now()))
+    forceUpdate: () => forceHardReloadApp(availableBuild || String(Date.now())),
+    syncUnifiedUI: () => renderUpdateUI(),
+    showProgressOverlay: (title, pct) => showUpdatingOverlay('', { customTitle: title, pct }),
+    hideProgressOverlay: () => hideUpdatingOverlay()
   };
 
   // 1. Initial boot check (non-blocking, idle)
@@ -1772,14 +1873,13 @@ syncLitePerfUI();
 })();
 
 // --------------------------------------------------------------------------
-// NATIVE ANDROID APK UPDATE CHECKER (GitHub Releases: CyberMedina/echopotify-android)
+// NATIVE ANDROID APK UPDATE CHECKER (Unified into Settings -> Versión de la app)
 // --------------------------------------------------------------------------
 (function initNativeApkUpdater() {
   if (typeof window === 'undefined' || !window.SpotiEchoNative) return;
-  const btn = document.getElementById('nativeApkUpdateBtn');
-  const labelEl = document.getElementById('nativeApkUpdateLabel');
-  const verEl = document.getElementById('nativeApkVersionLabel');
-  if (!btn) return;
+  // Keep legacy second row hidden so Web OTA + Native APK share ONE unified row
+  const legacyBtn = document.getElementById('nativeApkUpdateBtn');
+  if (legacyBtn) legacyBtn.style.display = 'none';
 
   const RELEASES_API = 'https://api.github.com/repos/CyberMedina/echopotify-android/releases/latest';
   const RELEASES_PAGE = 'https://github.com/CyberMedina/echopotify-android/releases/latest';
@@ -1795,9 +1895,12 @@ syncLitePerfUI();
 
   let latestVersion = '';
   let downloadUrl = '';
+  let releaseInfo = null;
   let checking = false;
   let lastCheckAt = 0;
   let toastShownTag = '';
+  let installState = 'idle'; // 'idle' | 'downloading' | 'installing' | 'permission_required' | 'error'
+  let installPct = 0;
 
   function parseSemverParts(v) {
     const clean = String(v || '').replace(/^v/i, '').split('-')[0].trim();
@@ -1818,42 +1921,83 @@ syncLitePerfUI();
     return Boolean(latestVersion && compareSemver(latestVersion, currentVersion) > 0);
   }
 
-  function renderNativeApkUI() {
-    btn.style.display = '';
-    if (checking) {
-      if (labelEl) labelEl.textContent = 'Comprobando APK…';
-      if (verEl) {
-        verEl.textContent = `v${currentVersion}`;
-        verEl.style.color = '';
-      }
-      return;
-    }
-    if (hasNewerApk()) {
-      if (labelEl) labelEl.textContent = `Descargar APK v${latestVersion}`;
-      if (verEl) {
-        verEl.textContent = `v${currentVersion} → v${latestVersion}`;
-        verEl.style.color = '#34c759';
-      }
-      btn.classList.add('has-update');
-    } else {
-      if (labelEl) labelEl.textContent = 'App nativa (APK)';
-      if (verEl) {
-        verEl.textContent = lastCheckAt > 0 ? `v${currentVersion} · Al día` : `v${currentVersion}`;
-        verEl.style.color = '';
-      }
-      btn.classList.remove('has-update');
+  function parseReleaseNotes(body) {
+    if (!body || typeof body !== 'string') return [];
+    return body
+      .split(/\r?\n/)
+      .map((l) => l.replace(/^[-*•\s]+/, '').replace(/\*\*/g, '').trim())
+      .filter((l) => l.length > 4 && !l.startsWith('#') && !l.startsWith('http'))
+      .slice(0, 4);
+  }
+
+  function syncUnifiedUI() {
+    if (window.AppUpdater && typeof window.AppUpdater.syncUnifiedUI === 'function') {
+      window.AppUpdater.syncUnifiedUI();
     }
   }
+
+  window.onNativeApkInstallProgress = (evt) => {
+    const st = String((evt && evt.status) || '').trim();
+    const pct = Number(evt && evt.pct) || 0;
+    const detail = String((evt && evt.detail) || '').trim();
+
+    if (st === 'downloading') {
+      installState = 'downloading';
+      installPct = pct;
+      const verLbl = latestVersion ? `v${latestVersion}` : '';
+      const pctText = pct > 0 ? ` (${pct}%)` : '';
+      const mbText = detail && detail.includes('MB') ? ` · ${detail}` : '';
+      if (window.AppUpdater && typeof window.AppUpdater.showProgressOverlay === 'function') {
+        window.AppUpdater.showProgressOverlay(`Descargando SpotiEcho ${verLbl}${pctText}${mbText}`, pct || 6);
+      }
+      syncUnifiedUI();
+    } else if (st === 'installing') {
+      installState = 'installing';
+      installPct = 100;
+      if (window.AppUpdater && typeof window.AppUpdater.showProgressOverlay === 'function') {
+        window.AppUpdater.showProgressOverlay('Abriendo instalador…', 100);
+      }
+      syncUnifiedUI();
+      setTimeout(() => {
+        installState = 'idle';
+        installPct = 0;
+        if (window.AppUpdater && typeof window.AppUpdater.hideProgressOverlay === 'function') {
+          window.AppUpdater.hideProgressOverlay();
+        }
+        syncUnifiedUI();
+      }, 1200);
+    } else if (st === 'permission_required') {
+      installState = 'idle';
+      installPct = 0;
+      if (window.AppUpdater && typeof window.AppUpdater.hideProgressOverlay === 'function') {
+        window.AppUpdater.hideProgressOverlay();
+      }
+      syncUnifiedUI();
+      if (typeof showToast === 'function') {
+        showToast(detail || "Activa 'Instalar apps desconocidas' y vuelve a tocar Actualizar", false);
+      }
+    } else if (st === 'error') {
+      installState = 'idle';
+      installPct = 0;
+      if (window.AppUpdater && typeof window.AppUpdater.hideProgressOverlay === 'function') {
+        window.AppUpdater.hideProgressOverlay();
+      }
+      syncUnifiedUI();
+      if (typeof showToast === 'function') {
+        showToast(`Error al actualizar: ${detail || 'intenta de nuevo'}`, false);
+      }
+    }
+  };
 
   async function checkNativeApkUpdate(force = false) {
     const now = Date.now();
     if (checking) return;
     if (!force && lastCheckAt > 0 && (now - lastCheckAt) < CHECK_COOLDOWN_MS) {
-      renderNativeApkUI();
+      syncUnifiedUI();
       return;
     }
     checking = true;
-    renderNativeApkUI();
+    syncUnifiedUI();
     try {
       const res = await fetch(RELEASES_API, {
         headers: { 'Accept': 'application/vnd.github+json' },
@@ -1868,22 +2012,38 @@ syncLitePerfUI();
         if (tag) {
           latestVersion = tag;
           downloadUrl = (apkAsset && apkAsset.browser_download_url) || (data && data.html_url) || RELEASES_PAGE;
+          releaseInfo = {
+            version: tag,
+            title: String((data && data.name) || '').trim() || `SpotiEcho v${tag}`,
+            notes: parseReleaseNotes(data && data.body)
+          };
         }
       }
     } catch (_) {
       lastCheckAt = Date.now();
     } finally {
       checking = false;
-      renderNativeApkUI();
+      syncUnifiedUI();
       if (hasNewerApk() && toastShownTag !== latestVersion && typeof showToast === 'function') {
         toastShownTag = latestVersion;
-        showToast(`Nueva versión nativa disponible (v${latestVersion})`, true);
+        showToast(`Actualización disponible (v${latestVersion})`, true);
       }
     }
   }
 
-  function openApkDownload() {
+  function startApkDownload() {
     const target = downloadUrl || RELEASES_PAGE;
+    if (
+      window.SpotiEchoNative &&
+      typeof window.SpotiEchoNative.downloadAndInstallApk === 'function' &&
+      target.toLowerCase().endsWith('.apk')
+    ) {
+      installState = 'downloading';
+      installPct = 0;
+      syncUnifiedUI();
+      window.SpotiEchoNative.downloadAndInstallApk(target, latestVersion || 'latest');
+      return;
+    }
     if (window.SpotiEchoNative && typeof window.SpotiEchoNative.openExternalUrl === 'function') {
       window.SpotiEchoNative.openExternalUrl(target);
       return;
@@ -1891,22 +2051,23 @@ syncLitePerfUI();
     window.open(target, '_blank', 'noopener');
   }
 
-  btn.addEventListener('click', () => {
-    if (hasNewerApk()) {
-      openApkDownload();
-    } else {
-      checkNativeApkUpdate(true);
-    }
-  });
-
-  renderNativeApkUI();
-  setTimeout(() => checkNativeApkUpdate(false), 6000);
-
   window.NativeApkUpdater = {
     checkNow: (force = true) => checkNativeApkUpdate(force),
-    download: openApkDownload,
-    getState: () => ({ currentVersion, latestVersion, downloadUrl, hasUpdate: hasNewerApk() })
+    download: startApkDownload,
+    getState: () => ({
+      currentVersion,
+      latestVersion,
+      downloadUrl,
+      releaseInfo,
+      checking,
+      installState,
+      installPct,
+      hasUpdate: hasNewerApk()
+    })
   };
+
+  syncUnifiedUI();
+  setTimeout(() => checkNativeApkUpdate(false), 4500);
 })();
 
 // Wire "Compartir reporte de fallos" button in Settings -> Sistema (Web + Native logs)

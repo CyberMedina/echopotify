@@ -1,10 +1,10 @@
 {
-  "version": "2.4.0",
-  "build": "2026.12.21-189",
-  "title": "Barra de estado estilo iPhone con telemetría real",
+  "version": "2.4.1",
+  "build": "2026.12.21-190",
+  "title": "Actualizador unificado dentro de la app",
   "notes": [
-    "Nueva barra de estado estilo iOS 18/26 en modo teléfono con hora, 4 barras de señal, Wi-Fi/5G/LTE y batería con porcentaje real del dispositivo (requiere APK v1.3.4+)",
-    "Switch en Ajustes → Apariencia → Barra de estado iPhone",
-    "Pantalla completa inmersiva sin barras en Modo Echo Show y Now Playing"
+    "Un solo botón de actualización en Ajustes → Sistema para actualizar tanto la interfaz web (OTA) como la app nativa (APK)",
+    "Descarga e instalación del APK directamente desde SpotiEcho con barra de progreso en vivo, sin salir a GitHub",
+    "Firma de lanzamiento permanente para actualizar encima sin desinstalar"
   ]
 }
