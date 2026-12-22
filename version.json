@@ -1,10 +1,8 @@
 {
-  "version": "2.4.3",
-  "build": "2026.12.21-192",
-  "title": "Barra de estado iPhone más nativa",
+  "version": "2.4.4",
+  "build": "2026.12.21-193",
+  "title": "Barra de estado con más aire",
   "notes": [
-    "Wi-Fi con el diseño relleno de iOS, señal y batería con proporciones reales",
-    "Porcentaje de batería perfectamente centrado y más margen lateral",
-    "La red se actualiza cada 5 s con transición suave"
+    "Barra más alta, contenido bajado y hora más grande para que no quede pegada arriba"
   ]
 }

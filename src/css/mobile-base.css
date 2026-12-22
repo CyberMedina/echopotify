@@ -555,8 +555,9 @@ body.layout-mobile.ios-status-bar-enabled .ios-status-bar {
   top: 0;
   left: 0;
   right: 0;
-  height: var(--ios-sb-height, 36px);
-  padding: 0 max(26px, env(safe-area-inset-left)) 0 max(26px, env(safe-area-inset-right));
+  height: var(--ios-sb-height, 48px);
+  padding: 8px max(28px, env(safe-area-inset-right)) 0 max(28px, env(safe-area-inset-left));
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -583,7 +584,7 @@ body.layout-mobile.ios-status-bar-enabled[data-ios-bar-tone="light"] .ios-status
 
 /* Preserve safe top clearance when Android status bar is hidden so headers don't collide with camera cutout */
 body.layout-mobile.ios-status-bar-enabled {
-  --safe-top: var(--ios-sb-height, 36px);
+  --safe-top: var(--ios-sb-height, 48px);
 }
 
 /* [hidden] does not apply to SVG elements -> force it so Wi-Fi hides when LTE/5G is shown */
@@ -599,7 +600,7 @@ body.layout-mobile.ios-status-bar-enabled {
 }
 
 .ios-sb-time {
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.025em;
   line-height: 1;

@@ -2171,7 +2171,7 @@ syncLitePerfUI();
       if (!st) return;
 
       if (typeof st.cutoutDp === 'number' && st.cutoutDp >= 24 && document.documentElement) {
-        document.documentElement.style.setProperty('--ios-sb-height', `${Math.round(st.cutoutDp)}px`);
+        document.documentElement.style.setProperty('--ios-sb-height', `${Math.max(48, Math.round(st.cutoutDp) + 12)}px`);
       }
 
       if (signalEl) {
