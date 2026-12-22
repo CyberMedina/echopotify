@@ -1,8 +1,8 @@
 {
-  "version": "2.4.12",
-  "build": "2026.12.22-201",
-  "title": "Reanudación exacta desde el segundo guardado",
+  "version": "2.4.13",
+  "build": "2026.12.22-202",
+  "title": "Status Bar iOS 27 fiel al kit oficial",
   "notes": [
-    "Al entrar a la app y darle Play a una canción que quedó a medias, ahora reanuda exactamente en su segundo guardado en lugar de reiniciar desde 0:00"
+    "Geometría exacta del kit oficial iOS 27 (altura 54pt, iconos SF Symbols rellenos de señal y Wi-Fi, reloj con dos puntos centrados ópticamente y batería con recorte knockout real)"
   ]
 }

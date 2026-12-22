@@ -2134,12 +2134,17 @@ syncLitePerfUI();
   const rowEl = document.getElementById('iosStatusBarSettingRow');
   const switchEl = document.getElementById('iosStatusBarSwitch');
   const timeEl = document.getElementById('iosSbTime');
+  const hourEl = document.getElementById('iosSbHour');
+  const minEl = document.getElementById('iosSbMin');
   const signalEl = document.getElementById('iosSbSignal');
   const wifiEl = document.getElementById('iosSbWifi');
   const netLabelEl = document.getElementById('iosSbNetLabel');
   const batteryEl = document.getElementById('iosSbBattery');
+  const batBodyGroupEl = document.getElementById('iosSbBatBodyGroup');
   const batteryFillEl = document.getElementById('iosSbBatteryFill');
-  const batteryPctEl = document.getElementById('iosSbBatteryPct');
+  const batMaskTextEl = document.getElementById('iosSbBatMaskText');
+  const batFgEl = document.getElementById('iosSbBatFg');
+  const batFgTextEl = document.getElementById('iosSbBatFgText');
   const batteryBoltEl = document.getElementById('iosSbBatteryBolt');
 
   const nativeSupported = Boolean(
@@ -2153,17 +2158,23 @@ syncLitePerfUI();
   let enabled = safeStorage.getItem(STORAGE_KEY) !== '0';
   let pollTimer = null;
 
-  function formatIosTime() {
+  function renderIosTime() {
     const now = new Date();
     let h = now.getHours() % 12;
     if (h === 0) h = 12;
-    const m = String(now.getMinutes()).padStart(2, '0');
-    return `${h}:${m}`;
+    const hStr = String(h);
+    const mStr = String(now.getMinutes()).padStart(2, '0');
+    if (hourEl && minEl) {
+      hourEl.textContent = hStr;
+      minEl.textContent = mStr;
+    } else if (timeEl) {
+      timeEl.textContent = `${hStr}:${mStr}`;
+    }
   }
 
   function renderTelemetry() {
     if (!enabled) return;
-    if (timeEl) timeEl.textContent = formatIosTime();
+    renderIosTime();
     if (typeof window.SpotiEchoNative.getSystemStatusJson !== 'function') return;
     try {
       const raw = window.SpotiEchoNative.getSystemStatusJson();
@@ -2171,7 +2182,7 @@ syncLitePerfUI();
       if (!st) return;
 
       if (typeof st.cutoutDp === 'number' && st.cutoutDp >= 24 && document.documentElement) {
-        document.documentElement.style.setProperty('--ios-sb-height', `${Math.max(48, Math.round(st.cutoutDp) + 12)}px`);
+        document.documentElement.style.setProperty('--ios-sb-height', `${Math.max(54, Math.round(st.cutoutDp) + 18)}px`);
       }
 
       if (signalEl) {
@@ -2207,17 +2218,38 @@ syncLitePerfUI();
       const pct = Math.max(0, Math.min(100, Math.round(Number(st.batteryPct) || 0)));
       const charging = Boolean(st.isCharging);
       const powerSave = Boolean(st.isPowerSave);
-      if (batteryFillEl) batteryFillEl.style.width = `${pct}%`;
-      if (batteryPctEl) batteryPctEl.textContent = String(pct);
+      const isLow = !powerSave && pct <= 20;
+      const isCharging = !powerSave && pct > 20 && charging;
+      const showBolt = charging && pct < 100;
+      const useFgLabel = powerSave || isLow || isCharging;
+      const pctText = String(pct);
+
+      if (batteryFillEl) {
+        batteryFillEl.setAttribute('width', ((25 * pct) / 100).toFixed(2));
+      }
+      if (batMaskTextEl) batMaskTextEl.textContent = pctText;
+      if (batFgTextEl) {
+        batFgTextEl.textContent = pctText;
+        batFgTextEl.setAttribute('x', showBolt ? (pct < 10 ? '10.6' : '9.7') : '12.5');
+      }
+      if (batBodyGroupEl) {
+        if (useFgLabel) {
+          batBodyGroupEl.removeAttribute('mask');
+        } else {
+          batBodyGroupEl.setAttribute('mask', 'url(#iosSbBatMask)');
+        }
+      }
+      if (batFgEl) batFgEl.hidden = !useFgLabel;
       // Real iOS hides the inline bolt at 100% so all three digits fit centered cleanly
-      if (batteryBoltEl) batteryBoltEl.hidden = !(charging && pct < 100);
+      if (batteryBoltEl) batteryBoltEl.hidden = !showBolt;
       if (batteryEl) {
         // Exact iOS fill color precedence: Low Power (yellow) > Low <=20% (red) > Charging (green) > Tint
         batteryEl.classList.toggle('is-full', pct >= 99);
         batteryEl.classList.toggle('is-100', pct >= 100);
+        batteryEl.classList.toggle('is-bolt', showBolt);
         batteryEl.classList.toggle('is-powersave', powerSave);
-        batteryEl.classList.toggle('is-low', !powerSave && pct <= 20);
-        batteryEl.classList.toggle('is-charging', !powerSave && pct > 20 && charging);
+        batteryEl.classList.toggle('is-low', isLow);
+        batteryEl.classList.toggle('is-charging', isCharging);
       }
     } catch (_) { }
   }
