@@ -2257,7 +2257,19 @@ syncLitePerfUI();
         const l = imgLuminance(el.currentSrc);
         return l; // si aún no se puede medir, no adivinar con capas de abajo
       }
-      if (el.tagName === 'VIDEO') return null;
+      if (el.tagName === 'VIDEO') {
+        try {
+          if (el.readyState < 2 || !el.videoWidth) return null;
+          const c = document.createElement('canvas');
+          c.width = 8; c.height = 8;
+          const ctx = c.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(el, 0, 0, el.videoWidth, Math.max(1, el.videoHeight * 0.25), 0, 0, 8, 8);
+          const px = ctx.getImageData(0, 0, 8, 8).data;
+          let sum = 0;
+          for (let i = 0; i < px.length; i += 4) sum += (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) / 255;
+          return sum / 64;
+        } catch (_) { return null; }
+      }
       const cs = getComputedStyle(el);
       if (cs.opacity === '0' || cs.visibility === 'hidden') continue;
       const bi = /url\(["']?([^"')]+)["']?\)/.exec(cs.backgroundImage || '');
@@ -2275,7 +2287,14 @@ syncLitePerfUI();
     const y = Math.round(h / 2);
     const w = window.innerWidth;
     const vals = [0.2, 0.5, 0.8].map((f) => sampleLuminanceAt(Math.round(w * f), y)).filter((v) => v != null);
-    if (!vals.length) { document.body.dataset.iosBarAuto = '0'; return; }
+    if (!vals.length) {
+      if (document.body.dataset.iosBarAuto !== '0') {
+        document.body.dataset.iosBarAuto = '0';
+        autoToneLight = null;
+        if (typeof updateStatusBarThemeColor === 'function') updateStatusBarThemeColor();
+      }
+      return;
+    }
     const lum = vals.reduce((a, b) => a + b, 0) / vals.length;
     // histéresis para evitar parpadeo
     const light = autoToneLight === null ? lum > 0.55 : (autoToneLight ? lum > 0.45 : lum > 0.62);
