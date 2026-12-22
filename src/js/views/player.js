@@ -2436,7 +2436,7 @@ function setPlaybackBuffering(isBuffering) {
         } catch (e) { }
       }
       setPlaybackBuffering(false);
-    }, 6500);
+    }, 12000);
   }
 }
 
@@ -3978,8 +3978,8 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
       MotionArtwork.registerSpotifyCanvas(trkId, evt.canvasUrl);
     }
     const durSec = Math.max(0, Math.round((Number(evt.durationMs) || 0) / 1000));
-    state.pcmFlowing = true;
-    if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(false);
+    state.pcmFlowing = false;
+    if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(true);
 
     if (trkId && evt.name) {
       const nativeItem = {

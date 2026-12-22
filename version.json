@@ -1,10 +1,10 @@
 {
-  "version": "2.2.6",
-  "build": "2026.12.21-180",
-  "title": "Play sin error 404 al volver de segundo plano",
+  "version": "2.2.7",
+  "build": "2026.12.21-181",
+  "title": "Animación de carga sincronizada con audio real",
   "notes": [
-    "Si tocas Play justo al volver de segundo plano mientras librespot reconecta, espera automáticamente hasta 7 s a que quede listo y reproduce por IPC sin dar error 404 Device not found",
-    "Recarga automática de pista vía LOAD_TRACKS tras reinicio de sesión nativa",
-    "Reportes de diagnóstico por enlace privado (24 h)"
+    "La animación de carga ya no se corta en 0:00 al cambiar de pista: se mantiene activa hasta que librespot emite audio real (playing)",
+    "Timeout de seguridad de carga ampliado a 12 s para conexiones móviles lentas",
+    "Play sin error 404 al volver de segundo plano"
   ]
 }
