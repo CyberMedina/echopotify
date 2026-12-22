@@ -2255,16 +2255,13 @@ syncLitePerfUI();
       if (el === document.documentElement) continue;
       if (el.tagName === 'IMG' && el.currentSrc) {
         const l = imgLuminance(el.currentSrc);
-        if (l != null) return l;
-        continue;
+        return l; // si aún no se puede medir, no adivinar con capas de abajo
       }
+      if (el.tagName === 'VIDEO') return null;
       const cs = getComputedStyle(el);
       if (cs.opacity === '0' || cs.visibility === 'hidden') continue;
       const bi = /url\(["']?([^"')]+)["']?\)/.exec(cs.backgroundImage || '');
-      if (bi) {
-        const l = imgLuminance(bi[1]);
-        if (l != null) return l;
-      }
+      if (bi) return imgLuminance(bi[1]);
       const c = parseRgb(cs.backgroundColor);
       if (c && c.a > 0.6) return (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255;
     }
