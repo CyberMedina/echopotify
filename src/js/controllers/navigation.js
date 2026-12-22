@@ -213,6 +213,9 @@ function switchScreen(screenName, opts = {}) {
       if (typeof LiquidGlass !== 'undefined' && typeof LiquidGlass.syncSlidingPills === 'function') {
         LiquidGlass.syncSlidingPills(document.getElementById('view-settings'));
       }
+      if (window.AppUpdater && typeof window.AppUpdater.checkNow === 'function') {
+        window.AppUpdater.checkNow({ force: false, allowAutoReload: false });
+      }
     });
   } else {
     document.body.classList.remove('login-view-active', 'settings-view-active');

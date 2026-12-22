@@ -1,9 +1,10 @@
 {
-  "version": "2.4.14",
-  "build": "2026.12.22-203",
-  "title": "Sincronización instantánea al volver del segundo plano",
+  "version": "2.4.15",
+  "build": "2026.12.22-204",
+  "title": "Actualización de software al primer toque",
   "notes": [
-    "Al regresar a la app desde segundo plano, el reloj y las letras se sincronizan al instante con el audio real sin esperar red",
-    "Transiciones gapless entre canciones sin parpadeo de pausa"
+    "Buscar actualización ahora espera la respuesta real del motor nativo y abre el aviso al primer toque",
+    "Nuevos estados estilo iOS 27 en Ajustes: spinner en vivo, confirmación «Al día ✓» y badge rojo de actualización",
+    "Modal de novedades más claro con el salto exacto de versión y chequeo silencioso al abrir Ajustes"
   ]
 }

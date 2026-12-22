@@ -1387,11 +1387,45 @@ syncLitePerfUI();
     if (sheet) sheet.classList.remove('is-open');
   }
 
+  const updateBadgeEl = document.getElementById('appUpdateBadge');
+  const updateSpinnerEl = document.getElementById('appUpdateSpinner');
+  let upToDateFlashTimer = null;
+  let showUpToDateFlash = false;
+  let pendingNativeOtaCheck = null;
+  let manualCheckInFlight = false;
+
+  function triggerUpToDateFlash() {
+    showUpToDateFlash = true;
+    renderUpdateUI();
+    if (upToDateFlashTimer) clearTimeout(upToDateFlashTimer);
+    upToDateFlashTimer = setTimeout(() => {
+      showUpToDateFlash = false;
+      upToDateFlashTimer = null;
+      renderUpdateUI();
+    }, 3400);
+  }
+
+  function resolvePendingNativeOtaCheck(nextStatus) {
+    if (!pendingNativeOtaCheck) return;
+    const pending = pendingNativeOtaCheck;
+    pendingNativeOtaCheck = null;
+    clearTimeout(pending.timer);
+    pending.resolve({ status: nextStatus || status, currentBuild, availableBuild });
+  }
+
   function openUpdateSheet(info, mode = 'web') {
     const isApk = mode === 'apk';
+    const apkState = getNativeApkStateSafe();
     const verLabel = isApk
       ? (info && info.version ? `v${info.version}` : '')
       : displayVersion(info && info.version, (info && info.build) || availableBuild);
+    const fromVerLabel = isApk
+      ? (apkState && apkState.currentVersion ? `v${apkState.currentVersion}` : '')
+      : displayVersion(currentVersion, currentBuild);
+    const versionJump = (fromVerLabel && verLabel && fromVerLabel !== verLabel)
+      ? `${fromVerLabel} → ${verLabel}`
+      : (verLabel || '');
+
     let sheet = document.getElementById('appUpdateSheet');
     if (!sheet) {
       sheet = document.createElement('div');
@@ -1406,8 +1440,8 @@ syncLitePerfUI();
           <p class="ota-sheet-subtitle" id="otaSheetSubtitle"></p>
           <ul class="ota-sheet-notes" id="otaSheetNotes"></ul>
           <div class="ota-sheet-actions">
-            <button type="button" class="ota-btn-primary" id="otaSheetConfirmBtn">Actualizar</button>
-            <button type="button" class="ota-btn-secondary" id="otaSheetDismissBtn">Más tarde</button>
+            <button type="button" class="ota-btn-primary" id="otaSheetConfirmBtn">Actualizar ahora</button>
+            <button type="button" class="ota-btn-secondary" id="otaSheetDismissBtn">Ahora no</button>
           </div>
         </div>
       `;
@@ -1417,6 +1451,7 @@ syncLitePerfUI();
       });
       sheet.querySelector('#otaSheetDismissBtn').addEventListener('click', closeUpdateSheet);
       sheet.querySelector('#otaSheetConfirmBtn').addEventListener('click', () => {
+        if (typeof Haptics !== 'undefined' && Haptics.medium) Haptics.medium();
         closeUpdateSheet();
         if (typeof pendingSheetConfirm === 'function') {
           pendingSheetConfirm();
@@ -1435,20 +1470,26 @@ syncLitePerfUI();
       };
 
     const canInAppApk = Boolean(window.SpotiEchoNative && typeof window.SpotiEchoNative.downloadAndInstallApk === 'function');
+    const confirmBtn = sheet.querySelector('#otaSheetConfirmBtn');
+    if (confirmBtn) {
+      confirmBtn.textContent = isApk
+        ? (canInAppApk ? 'Descargar e instalar' : 'Descargar actualización')
+        : 'Actualizar ahora';
+    }
     sheet.querySelector('#otaSheetEyebrow').textContent = isApk
-      ? (verLabel ? `SpotiEcho ${verLabel} · App nativa` : 'Nueva versión nativa')
-      : (verLabel ? `SpotiEcho ${verLabel}` : 'Nueva versión');
-    sheet.querySelector('#otaSheetTitle').textContent = (info && info.title) || (isApk ? 'Nueva actualización de la app' : 'Hay una nueva versión');
+      ? (versionJump ? `Actualización de la app · ${versionJump}` : 'Actualización de la app')
+      : (versionJump ? `Actualización rápida · ${versionJump}` : 'Actualización rápida');
+    sheet.querySelector('#otaSheetTitle').textContent = (info && info.title) || (isApk ? 'Nueva versión lista para instalar' : 'Hay una nueva versión disponible');
     sheet.querySelector('#otaSheetSubtitle').textContent = isApk
       ? (canInAppApk
-        ? 'Se descargará e instalará directamente desde SpotiEcho sin salir de la app.'
-        : 'Se abrirá la descarga de la nueva versión de SpotiEcho.')
-      : 'Tu música seguirá donde la dejaste al terminar.';
+        ? 'Se descarga e instala aquí mismo sin salir de SpotiEcho.'
+        : 'Se abrirá la descarga directa de la nueva versión.')
+      : 'Tarda unos 2 segundos y tu música seguirá exactamente donde la dejaste.';
     const notesEl = sheet.querySelector('#otaSheetNotes');
     notesEl.innerHTML = '';
     const notes = (info && Array.isArray(info.notes) && info.notes.length > 0)
       ? info.notes
-      : [isApk ? 'Incluye mejoras del motor nativo y la última interfaz' : 'Mejoras de rendimiento y estabilidad'];
+      : [isApk ? 'Incluye mejoras del motor de audio nativo y la última interfaz' : 'Mejoras de diseño, rendimiento y estabilidad'];
     notes.forEach((line) => {
       const li = document.createElement('li');
       li.textContent = line;
@@ -1473,17 +1514,28 @@ syncLitePerfUI();
     const isApkChecking = Boolean(apk && apk.checking);
     const hasWebUpdate = Boolean(availableBuild && availableBuild !== currentBuild);
     const hasUpdate = hasApkUpdate || hasWebUpdate;
+    const isActivelyChecking = !hasUpdate && !isApkDownloading && (manualCheckInFlight || status === 'checking' || isApkChecking);
 
     if (document.body) {
       document.body.classList.toggle('has-app-update', hasUpdate);
     }
     if (hasUpdate) {
+      showUpToDateFlash = false;
       ensureProfileUpdateDots();
     }
 
     if (forceUpdateBtn) {
       forceUpdateBtn.classList.toggle('has-update', hasUpdate && !isApkDownloading);
-      forceUpdateBtn.classList.toggle('is-checking', isApkDownloading || ((status === 'checking' || isApkChecking) && !hasUpdate));
+      forceUpdateBtn.classList.toggle('is-checking', isApkDownloading || isActivelyChecking);
+      forceUpdateBtn.classList.toggle('is-up-to-date', !hasUpdate && !isActivelyChecking && !isApkDownloading && showUpToDateFlash);
+    }
+
+    if (updateBadgeEl) {
+      updateBadgeEl.hidden = !(hasUpdate && !isApkDownloading);
+    }
+
+    if (updateSpinnerEl) {
+      updateSpinnerEl.hidden = !isActivelyChecking;
     }
 
     if (btnLabel) {
@@ -1491,8 +1543,12 @@ syncLitePerfUI();
         btnLabel.textContent = apk.installState === 'installing' ? 'Instalando actualización…' : 'Descargando actualización…';
       } else if (hasUpdate) {
         btnLabel.textContent = 'Actualización disponible';
+      } else if (isActivelyChecking) {
+        btnLabel.textContent = 'Buscando actualización…';
+      } else if (showUpToDateFlash) {
+        btnLabel.textContent = 'SpotiEcho está al día';
       } else {
-        btnLabel.textContent = 'Versión de la app';
+        btnLabel.textContent = 'Actualización de software';
       }
     }
 
@@ -1506,8 +1562,10 @@ syncLitePerfUI();
       } else if (hasWebUpdate) {
         const nextVer = (availableInfo && availableInfo.version) ? `v${availableInfo.version}` : formatShortBuild(availableBuild);
         buildLabel.textContent = nextVer;
-      } else if (status === 'checking' || isApkChecking) {
-        buildLabel.textContent = 'Buscando…';
+      } else if (isActivelyChecking) {
+        buildLabel.textContent = '';
+      } else if (showUpToDateFlash) {
+        buildLabel.textContent = 'Al día ✓';
       } else {
         const webVer = displayVersion(currentVersion, currentBuild);
         if (apk && apk.currentVersion) {
@@ -1601,6 +1659,8 @@ syncLitePerfUI();
   if (forceUpdateBtn) {
     forceUpdateBtn.addEventListener('click', async (e) => {
       e.stopPropagation();
+      if (manualCheckInFlight) return;
+      if (typeof Haptics !== 'undefined' && Haptics.selection) Haptics.selection();
       const apk = getNativeApkStateSafe();
       if (apk && (apk.installState === 'downloading' || apk.installState === 'installing')) {
         if (typeof showToast === 'function') {
@@ -1621,27 +1681,43 @@ syncLitePerfUI();
         openUpdateSheet(availableInfo, 'web');
         return;
       }
-      const checks = [checkForRemoteAppUpdate({ force: true, allowAutoReload: false })];
-      if (window.NativeApkUpdater && typeof window.NativeApkUpdater.checkNow === 'function') {
-        checks.push(window.NativeApkUpdater.checkNow(true));
-      }
-      const [res] = await Promise.all(checks);
-      const apkAfter = getNativeApkStateSafe();
-      if (apkAfter && apkAfter.hasUpdate) {
-        openUpdateSheet(apkAfter.releaseInfo || { version: apkAfter.latestVersion }, 'apk');
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        if (typeof showToast === 'function') {
+          showToast('Sin conexión · Conéctate para buscar actualizaciones', false);
+        }
         return;
       }
-      if (res && res.availableBuild && res.availableBuild !== currentBuild) {
-        if (!availableInfo) {
-          availableInfo = await fetchReleaseNotes();
-          renderUpdateUI();
+
+      manualCheckInFlight = true;
+      showUpToDateFlash = false;
+      renderUpdateUI();
+      try {
+        const checks = [checkForRemoteAppUpdate({ force: true, allowAutoReload: false })];
+        if (window.NativeApkUpdater && typeof window.NativeApkUpdater.checkNow === 'function') {
+          checks.push(window.NativeApkUpdater.checkNow(true));
         }
-        openUpdateSheet(availableInfo, 'web');
-      } else if (typeof showToast === 'function') {
-        const curLbl = apkAfter && apkAfter.currentVersion
-          ? `${displayVersion(currentVersion, currentBuild)} · APK v${apkAfter.currentVersion}`
-          : displayVersion(currentVersion, currentBuild);
-        showToast(`Ya tienes la última versión (${curLbl})`, true);
+        const [res] = await Promise.all(checks);
+        const apkAfter = getNativeApkStateSafe();
+        if (apkAfter && apkAfter.hasUpdate) {
+          if (typeof Haptics !== 'undefined' && Haptics.success) Haptics.success();
+          openUpdateSheet(apkAfter.releaseInfo || { version: apkAfter.latestVersion }, 'apk');
+          return;
+        }
+        const detectedBuild = (res && res.availableBuild) || availableBuild;
+        if (detectedBuild && detectedBuild !== currentBuild) {
+          if (typeof Haptics !== 'undefined' && Haptics.success) Haptics.success();
+          if (!availableInfo) {
+            availableInfo = await fetchReleaseNotes();
+            renderUpdateUI();
+          }
+          openUpdateSheet(availableInfo, 'web');
+        } else {
+          if (typeof Haptics !== 'undefined' && Haptics.light) Haptics.light();
+          triggerUpToDateFlash();
+        }
+      } finally {
+        manualCheckInFlight = false;
+        renderUpdateUI();
       }
     });
   }
@@ -1673,7 +1749,7 @@ syncLitePerfUI();
   async function checkForRemoteAppUpdate(opts = {}) {
     const force = Boolean(opts && opts.force);
     const allowAutoReload = Boolean(opts && opts.allowAutoReload);
-    if (!currentBuild || isReloading || isChecking) {
+    if (!currentBuild || isReloading) {
       return { status, currentBuild, availableBuild };
     }
     if (availableBuild && availableBuild !== currentBuild) {
@@ -1684,21 +1760,47 @@ syncLitePerfUI();
       return { status, currentBuild, availableBuild };
     }
 
-    const now = Date.now();
-    const minInterval = force ? 8000 : 45000;
-    if (now - lastCheckAt < minInterval) {
-      return { status, currentBuild, availableBuild };
-    }
-    // In Native APK with local OTA engine: delegate background OTA check directly to Kotlin/Java
+    // In Native APK with local OTA engine: await real Java completion instead of returning early!
     if (typeof window !== 'undefined' && window.SpotiEchoNative && typeof window.SpotiEchoNative.checkOtaUpdate === 'function') {
+      if (pendingNativeOtaCheck) {
+        return pendingNativeOtaCheck.promise;
+      }
+      const now = Date.now();
+      if (!force && (now - lastCheckAt) < 45000) {
+        return { status, currentBuild, availableBuild };
+      }
       lastCheckAt = now;
       if (force) {
         status = 'checking';
         renderUpdateUI();
       }
+      const promise = new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          if (pendingNativeOtaCheck && pendingNativeOtaCheck.resolve === resolve) {
+            pendingNativeOtaCheck = null;
+            if (status === 'checking') {
+              status = availableBuild ? 'available' : 'up_to_date';
+              renderUpdateUI();
+            }
+            resolve({ status, currentBuild, availableBuild });
+          }
+        }, 16000);
+        pendingNativeOtaCheck = { resolve, timer, promise: null };
+      });
+      if (pendingNativeOtaCheck) pendingNativeOtaCheck.promise = promise;
       try {
         window.SpotiEchoNative.checkOtaUpdate(Boolean(force));
-      } catch (_) { }
+      } catch (_) {
+        resolvePendingNativeOtaCheck('idle');
+      }
+      return promise;
+    }
+
+    if (isChecking) {
+      return { status, currentBuild, availableBuild };
+    }
+    const now = Date.now();
+    if (!force && (now - lastCheckAt) < 45000) {
       return { status, currentBuild, availableBuild };
     }
 
@@ -1804,18 +1906,20 @@ syncLitePerfUI();
     if (!cleanBuild || cleanBuild === currentBuild) {
       status = 'up_to_date';
       renderUpdateUI();
+      resolvePendingNativeOtaCheck('up_to_date');
       return;
     }
     availableBuild = cleanBuild;
     status = 'available';
     stopBackgroundPolling();
     renderUpdateUI();
+    resolvePendingNativeOtaCheck('available');
     fetchReleaseNotes().then((notes) => {
       if (notes) {
         availableInfo = notes;
         renderUpdateUI();
       }
-      if (toastShownForBuild !== cleanBuild && typeof showToast === 'function') {
+      if (!manualCheckInFlight && toastShownForBuild !== cleanBuild && typeof showToast === 'function') {
         toastShownForBuild = cleanBuild;
         const lbl = displayVersion(notes && notes.version, cleanBuild);
         showToast(`Actualización disponible (${lbl})`, true);
@@ -1827,6 +1931,11 @@ syncLitePerfUI();
     if (stateStr === 'up_to_date' && !availableBuild) {
       status = 'up_to_date';
       renderUpdateUI();
+      resolvePendingNativeOtaCheck('up_to_date');
+    } else if (stateStr === 'idle' && !availableBuild) {
+      status = 'idle';
+      renderUpdateUI();
+      resolvePendingNativeOtaCheck('idle');
     } else if (stateStr === 'checking' && !availableBuild) {
       status = 'checking';
       renderUpdateUI();

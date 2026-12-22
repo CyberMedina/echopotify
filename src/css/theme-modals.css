@@ -1498,33 +1498,88 @@ body.has-app-update .profile-update-dot {
   transform: scale(1);
 }
 
-/* Live Update Available Highlight on Settings Button */
+/* Live Update States on Settings Software Update Row (iOS 27 style) */
 #forceUpdateAppBtn.has-update {
-  background: rgba(48, 209, 88, 0.16);
-  border-color: rgba(48, 209, 88, 0.42);
+  background: rgba(10, 132, 255, 0.12);
+  border-color: rgba(10, 132, 255, 0.34);
 }
 
 body:not(.theme-dark) #forceUpdateAppBtn.has-update {
-  background: rgba(40, 185, 76, 0.12);
-  border-color: rgba(40, 185, 76, 0.36);
-}
-
-#forceUpdateAppBtn.has-update .modal-action-left svg {
-  color: #30d158;
+  background: rgba(0, 122, 255, 0.08);
+  border-color: rgba(0, 122, 255, 0.28);
 }
 
 #forceUpdateAppBtn.has-update #appBuildVersionLabel {
+  color: #5eb0ff;
+  opacity: 1 !important;
+  font-weight: 600;
+}
+
+body:not(.theme-dark) #forceUpdateAppBtn.has-update #appBuildVersionLabel {
+  color: #007aff;
+}
+
+#forceUpdateAppBtn.is-up-to-date #appBuildVersionLabel {
   color: #30d158;
   opacity: 1 !important;
+  font-weight: 600;
+}
+
+body:not(.theme-dark) #forceUpdateAppBtn.is-up-to-date #appBuildVersionLabel {
+  color: #248a3d;
+}
+
+.settings-update-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #ff3b30;
+  color: #ffffff;
+  font-size: 12px;
   font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 2px 6px rgba(255, 59, 48, 0.35);
+}
+
+.settings-update-badge[hidden] {
+  display: none !important;
 }
 
 @keyframes appUpdateSpin {
   to { transform: rotate(360deg); }
 }
 
+#forceUpdateAppBtn.is-checking {
+  pointer-events: none;
+  opacity: 0.88;
+}
+
+#forceUpdateAppBtn.is-checking .settings-icon-badge svg,
 #forceUpdateAppBtn.is-checking .modal-action-left svg {
   animation: appUpdateSpin 0.85s linear infinite;
+}
+
+.settings-update-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.24);
+  border-top-color: currentColor;
+  animation: appUpdateSpin 0.72s linear infinite;
+  flex-shrink: 0;
+}
+
+body:not(.theme-dark) .settings-update-spinner {
+  border-color: rgba(0, 0, 0, 0.16);
+  border-top-color: rgba(0, 0, 0, 0.65);
+}
+
+.settings-update-spinner[hidden] {
+  display: none !important;
 }
 
 body:not(.theme-dark) .modal-action-chevron {
