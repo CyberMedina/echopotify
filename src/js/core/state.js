@@ -54,6 +54,11 @@ function hasActiveHardwareClock() {
 
 function notifyNativeTrackLoading(trackId = '') {
   try {
+    const cid = String(trackId || '').replace(/^spotify:track:/, '').trim();
+    if (cid) {
+      window.__awaitingNativeTrackId = cid;
+      window.__awaitingNativeTrackSince = Date.now();
+    }
     if (bridge && typeof bridge.notifyTrackLoading === 'function') {
       bridge.notifyTrackLoading(trackId);
     } else if (hasMobileNativeAudioEngine() && typeof window.SpotiEchoNative.notifyTrackLoading === 'function') {

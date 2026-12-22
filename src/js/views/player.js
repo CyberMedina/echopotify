@@ -17,6 +17,25 @@ function syncClockWithHardware(allowSnap = false) {
   try {
     const hw = JSON.parse(rawClock);
     if (hw && (hw.loading || hw.playing || hw.flowing)) {
+      const expectedTid = typeof cleanTrackId === 'function' ? cleanTrackId(state.playingTrackId || state.playingTrackUri) : '';
+      const hwTid = (hw.trackId && typeof cleanTrackId === 'function') ? cleanTrackId(hw.trackId) : '';
+      const awaitingTid = window.__awaitingNativeTrackId || '';
+      const awaitingFresh = Boolean(awaitingTid && (Date.now() - (window.__awaitingNativeTrackSince || 0)) < 10000);
+      if (awaitingTid && !awaitingFresh) {
+        window.__awaitingNativeTrackId = '';
+      }
+      const mismatchTrack = Boolean(expectedTid && hwTid && hwTid !== expectedTid);
+      if ((awaitingFresh && (!expectedTid || awaitingTid === expectedTid)) || mismatchTrack) {
+        // Ignore stale PCM bytes draining from the previous track until librespot confirms the new track!
+        nativePcmStallSinceMs = 0;
+        state.pcmFlowing = false;
+        state.clockRate = 1.0;
+        if (state.isPlaying && state.playbackState !== 'loading' && state.playbackState !== 'connecting') {
+          setPlaybackUIState('loading', 'awaiting_target_track');
+        }
+        return true;
+      }
+
       const hwSec = (hw.posMs || 0) / 1000;
       const wasFlowing = !!state.pcmFlowing;
       state.pcmFlowing = !!hw.flowing;
@@ -4068,12 +4087,16 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
     window.__nativeEngineSessionReset = false;
     window.__lastNativePlayingAt = Date.now();
     const trkId = String(evt.trackId || '').trim();
+    if (trkId && window.__awaitingNativeTrackId && trkId === window.__awaitingNativeTrackId) {
+      window.__awaitingNativeTrackId = '';
+    }
     if (trkId && evt.canvasUrl && typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.registerSpotifyCanvas === 'function') {
       MotionArtwork.registerSpotifyCanvas(trkId, evt.canvasUrl);
     }
     const durSec = Math.max(0, Math.round((Number(evt.durationMs) || 0) / 1000));
     state.pcmFlowing = false;
-    if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(true);
+    state.currentTimeSec = 0;
+    if (typeof setPlaybackUIState === 'function') setPlaybackUIState('loading', 'librespot_track_changed');
 
     if (trkId && evt.name) {
       const nativeItem = {
@@ -4118,6 +4141,10 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
   if (kind === 'playing') {
     window.__nativeEngineSessionReset = false;
     window.__lastNativePlayingAt = Date.now();
+    const playingTid = String(evt.trackId || '').trim();
+    if (!window.__awaitingNativeTrackId || !playingTid || playingTid === window.__awaitingNativeTrackId) {
+      window.__awaitingNativeTrackId = '';
+    }
     const posSec = Math.max(0, (Number(evt.positionMs) || 0) / 1000);
     state.isPlaying = true;
     let hwFlowingNow = true;
@@ -4129,8 +4156,8 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
       } catch (_) { }
     }
     state.pcmFlowing = hwFlowingNow;
-    if (typeof setPlaybackBuffering === 'function') {
-      setPlaybackBuffering(!hwFlowingNow);
+    if (typeof setPlaybackUIState === 'function') {
+      setPlaybackUIState(hwFlowingNow ? 'playing' : 'loading', hwFlowingNow ? 'librespot_playing' : 'librespot_playing_wait_pcm');
     }
     if (hwFlowingNow && Math.abs(posSec - (state.currentTimeSec || 0)) > 0.45) {
       state.currentTimeSec = posSec;
