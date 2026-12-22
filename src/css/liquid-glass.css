@@ -2629,6 +2629,7 @@ body.theme-dark .settings-row-btn:active {
 .settings-icon-badge.badge-music { background: linear-gradient(155deg, #ff375f 0%, #fa243c 100%); }
 .settings-icon-badge.badge-indigo { background: linear-gradient(155deg, #7d7aff 0%, #5856d6 100%); }
 .settings-icon-badge.badge-teal { background: linear-gradient(155deg, #30d158 0%, #248a3d 100%); }
+.settings-icon-badge.badge-green { background: linear-gradient(155deg, #34c759 0%, #248a3d 100%); }
 .settings-icon-badge.badge-amber { background: linear-gradient(155deg, #ff9f0a 0%, #d97706 100%); }
 .settings-icon-badge.badge-slate { background: linear-gradient(155deg, #636366 0%, #48484a 100%); }
 
@@ -2652,19 +2653,22 @@ body.theme-dark .settings-row-destructive {
   font-weight: 600;
 }
 
-/* Full-width Segmented Controls inside Settings Groups */
+/* Full-width Segmented Controls inside Settings Groups (auto-fits 2, 3, or 4+ segments cleanly on 1 row) */
 .settings-seg-full {
   display: grid !important;
-  grid-template-columns: repeat(3, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   width: 100%;
   margin-top: 0 !important;
 }
 
 .settings-seg-full .theme-seg-btn {
   justify-content: center;
-  padding: 0 8px;
-  height: 40px;
+  min-width: 0;
+  padding: 0 6px;
+  height: 38px;
   font-size: 13.5px;
+  white-space: nowrap;
 }
 
 .settings-slider-block {

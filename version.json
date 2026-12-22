@@ -1,10 +1,10 @@
 {
-  "version": "2.3.2",
-  "build": "2026.12.21-186",
-  "title": "Eliminado el salto 1s -> 0s al cambiar de canción",
+  "version": "2.3.3",
+  "build": "2026.12.21-187",
+  "title": "Ajustes pulidos (Calidad de audio en 1 fila + badges)",
   "notes": [
-    "Al cambiar de pista, el reloj y la UI ignoran el audio PCM residual de la canción anterior hasta que librespot confirma la pista nueva",
-    "Transición limpia loading -> playing directo desde 0:00 sin parpadeos ni retrocesos",
-    "Telemetría [STATE], [NATIVE] y [CLOCK] siempre activa"
+    "Selector Calidad de audio (Auto | 96k | 160k | 320k) alineado en una sola fila limpia en móvil",
+    "Restaurado el badge verde del icono de Calidad de audio",
+    "Etiqueta Exportar reporte sin recortes en pantallas de 384px"
   ]
 }
