@@ -1770,3 +1770,141 @@ syncLitePerfUI();
     scheduleIdle(() => checkForRemoteAppUpdate({ allowAutoReload: false }));
   }, 240000);
 })();
+
+// --------------------------------------------------------------------------
+// NATIVE ANDROID APK UPDATE CHECKER (GitHub Releases: CyberMedina/echopotify-android)
+// --------------------------------------------------------------------------
+(function initNativeApkUpdater() {
+  if (typeof window === 'undefined' || !window.SpotiEchoNative) return;
+  const btn = document.getElementById('nativeApkUpdateBtn');
+  const labelEl = document.getElementById('nativeApkUpdateLabel');
+  const verEl = document.getElementById('nativeApkVersionLabel');
+  if (!btn) return;
+
+  const RELEASES_API = 'https://api.github.com/repos/CyberMedina/echopotify-android/releases/latest';
+  const RELEASES_PAGE = 'https://github.com/CyberMedina/echopotify-android/releases/latest';
+  const CHECK_COOLDOWN_MS = 30 * 60 * 1000;
+
+  let currentVersion = '1.2';
+  try {
+    if (typeof window.SpotiEchoNative.getNativeAppVersionJson === 'function') {
+      const info = JSON.parse(window.SpotiEchoNative.getNativeAppVersionJson() || '{}');
+      if (info && info.versionName) currentVersion = String(info.versionName).replace(/^v/i, '').trim();
+    }
+  } catch (_) { }
+
+  let latestVersion = '';
+  let downloadUrl = '';
+  let checking = false;
+  let lastCheckAt = 0;
+  let toastShownTag = '';
+
+  function parseSemverParts(v) {
+    const clean = String(v || '').replace(/^v/i, '').split('-')[0].trim();
+    const parts = clean.split('.').map((n) => parseInt(n, 10));
+    return [parts[0] || 0, parts[1] || 0, parts[2] || 0];
+  }
+
+  function compareSemver(a, b) {
+    const pa = parseSemverParts(a);
+    const pb = parseSemverParts(b);
+    for (let i = 0; i < 3; i++) {
+      if (pa[i] !== pb[i]) return pa[i] - pb[i];
+    }
+    return 0;
+  }
+
+  function hasNewerApk() {
+    return Boolean(latestVersion && compareSemver(latestVersion, currentVersion) > 0);
+  }
+
+  function renderNativeApkUI() {
+    btn.style.display = '';
+    if (checking) {
+      if (labelEl) labelEl.textContent = 'Comprobando APK…';
+      if (verEl) {
+        verEl.textContent = `v${currentVersion}`;
+        verEl.style.color = '';
+      }
+      return;
+    }
+    if (hasNewerApk()) {
+      if (labelEl) labelEl.textContent = `Descargar APK v${latestVersion}`;
+      if (verEl) {
+        verEl.textContent = `v${currentVersion} → v${latestVersion}`;
+        verEl.style.color = '#34c759';
+      }
+      btn.classList.add('has-update');
+    } else {
+      if (labelEl) labelEl.textContent = 'App nativa (APK)';
+      if (verEl) {
+        verEl.textContent = lastCheckAt > 0 ? `v${currentVersion} · Al día` : `v${currentVersion}`;
+        verEl.style.color = '';
+      }
+      btn.classList.remove('has-update');
+    }
+  }
+
+  async function checkNativeApkUpdate(force = false) {
+    const now = Date.now();
+    if (checking) return;
+    if (!force && lastCheckAt > 0 && (now - lastCheckAt) < CHECK_COOLDOWN_MS) {
+      renderNativeApkUI();
+      return;
+    }
+    checking = true;
+    renderNativeApkUI();
+    try {
+      const res = await fetch(RELEASES_API, {
+        headers: { 'Accept': 'application/vnd.github+json' },
+        cache: 'no-store'
+      });
+      lastCheckAt = Date.now();
+      if (res && res.ok) {
+        const data = await res.json();
+        const tag = String((data && data.tag_name) || '').replace(/^v/i, '').trim();
+        const assets = Array.isArray(data && data.assets) ? data.assets : [];
+        const apkAsset = assets.find((a) => a && typeof a.name === 'string' && a.name.toLowerCase().endsWith('.apk'));
+        if (tag) {
+          latestVersion = tag;
+          downloadUrl = (apkAsset && apkAsset.browser_download_url) || (data && data.html_url) || RELEASES_PAGE;
+        }
+      }
+    } catch (_) {
+      lastCheckAt = Date.now();
+    } finally {
+      checking = false;
+      renderNativeApkUI();
+      if (hasNewerApk() && toastShownTag !== latestVersion && typeof showToast === 'function') {
+        toastShownTag = latestVersion;
+        showToast(`Nueva versión nativa disponible (v${latestVersion})`, true);
+      }
+    }
+  }
+
+  function openApkDownload() {
+    const target = downloadUrl || RELEASES_PAGE;
+    if (window.SpotiEchoNative && typeof window.SpotiEchoNative.openExternalUrl === 'function') {
+      window.SpotiEchoNative.openExternalUrl(target);
+      return;
+    }
+    window.open(target, '_blank', 'noopener');
+  }
+
+  btn.addEventListener('click', () => {
+    if (hasNewerApk()) {
+      openApkDownload();
+    } else {
+      checkNativeApkUpdate(true);
+    }
+  });
+
+  renderNativeApkUI();
+  setTimeout(() => checkNativeApkUpdate(false), 6000);
+
+  window.NativeApkUpdater = {
+    checkNow: (force = true) => checkNativeApkUpdate(force),
+    download: openApkDownload,
+    getState: () => ({ currentVersion, latestVersion, downloadUrl, hasUpdate: hasNewerApk() })
+  };
+})();
