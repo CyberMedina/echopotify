@@ -1866,7 +1866,7 @@ async function playSpotifyContext(contextUri, offsetPosition = 0, upcomingSlice 
   if (hasNativeAudioEngine()) {
     notifyNativeTrackLoading('');
     state.pcmFlowing = false;
-    state.currentTimeSec = 0;
+    state.currentTimeSec = (typeof opts.positionMs === 'number' && opts.positionMs > 0) ? (opts.positionMs / 1000) : 0;
   }
   const body = { context_uri: contextUri };
   if (offsetPosition && typeof offsetPosition === 'object') {
@@ -1916,7 +1916,7 @@ async function playSpotifyUris(urisArray, upcomingSlice = [], opts = {}) {
   if (hasNativeAudioEngine()) {
     notifyNativeTrackLoading('');
     state.pcmFlowing = false;
-    state.currentTimeSec = 0;
+    state.currentTimeSec = (typeof opts.positionMs === 'number' && opts.positionMs > 0) ? (opts.positionMs / 1000) : 0;
   }
   const explicitShuffle = (typeof opts.setShuffle === 'boolean')
     ? opts.setShuffle

@@ -1512,22 +1512,29 @@ async function tryResumeCloudOrFallbackOnLocalSdk(devId, cmdSeq, preloadedCloudP
   }
 
   if (state.playingTrackUri) {
+    const durSec = Math.max(0, Number(state.durationSec) || 0);
+    const curSec = Math.max(0, Number(state.currentTimeSec) || 0);
+    // Resume from saved position unless we are already at the very end of the track
+    const savedPosMs = (curSec >= 1 && (!durSec || curSec < durSec - 3))
+      ? Math.floor(curSec * 1000)
+      : 0;
     const restored = await resolveSavedContextForResume(state.playingTrackId, state.playingTrackUri);
     if (restored && restored.mode === 'local_uris' && restored.uris.length > 0) {
       if (state.nowPlayingMode === 'queue' && typeof renderQueuePanelUI === 'function') {
         renderQueuePanelUI();
       }
-      await playSpotifyUris(restored.uris, restored.upcoming, { keepLocalContext: true });
+      await playSpotifyUris(restored.uris, restored.upcoming, { keepLocalContext: true, positionMs: savedPosMs });
       return true;
     }
     if (restored && restored.mode === 'context_uri' && restored.contextUri) {
       const ctxRes = await playSpotifyContext(restored.contextUri, { uri: state.playingTrackUri }, [], {
+        positionMs: savedPosMs,
         preserveShuffle: true,
         suppressErrorUI: true
       });
       if (ctxRes && !ctxRes.error) return true;
     }
-    await playSpotifyTrackUri(state.playingTrackUri, state.contextUpcomingTracks || []);
+    await playSpotifyTrackUri(state.playingTrackUri, state.contextUpcomingTracks || [], { positionMs: savedPosMs });
     return true;
   }
   return false;
