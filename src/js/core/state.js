@@ -383,6 +383,8 @@ const state = {
   isPlaying: false,
   isBuffering: false,
   bufferingStartedAt: 0,
+  playbackState: 'idle',
+  playbackStateReason: '',
   isCachedPlaceholderTrack: false,
   durationSec: 0,
   currentTimeSec: 0,

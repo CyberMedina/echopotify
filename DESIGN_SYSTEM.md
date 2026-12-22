@@ -84,3 +84,25 @@ Familia principal: `-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro
    - Columna izquierda (`380px`): Portada `264 × 264 px` (`330 × 330 px` físicos en modo dividido, `350 × 350 px` en modo centrado) con sombra profunda, título (`24px`) + `Artista` (`18.5px`), botones circulares (`44 × 44 px`), barra de progreso interactiva (`8px` alto) con tiempos (`13px`), controles Apple Music (`46px` / `56px` / `64px`) y píldora de dispositivo Spotify Connect (`height: 44px`).
    - Columna derecha (`508 × 560 px`): Letras sincronizadas (`29px`, `padding-top: 170px`) o Cola de reproducción con scroll suave y botones inferiores `Letra` / `Cola` (`height: 48px`).
 
+---
+
+### 5. Máquina de Estados de Reproducción (`data-playback-state`)
+
+Toda la UI de reproducción (`#nowPlayingOverlay`, `#miniPlayer`, `body`) se gobierna desde una **única fuente de verdad** (`setPlaybackUIState(nextState, reason)`), que sincroniza el atributo `data-playback-state` y deriva automáticamente las clases de compatibilidad (`.is-playing`, `.is-paused`, `.is-buffering`).
+
+| Estado | Disparador real (motor / red) | Escala de portada | Scrubber y reloj | Botón Play/Pause |
+|---|---|---|---|---|
+| `idle` | Sin pista cargada | Reposo (`0.84`) | Inactivo (`0:00`) | `▶` |
+| `connecting` | Motor nativo reconectando (`spircReady=false`) | Poised (`0.93`) | Shimmer lento (`1.8s`), reloj congelado | `‖` en carga |
+| `loading` | Pista solicitada / `track_changed` / `hw.loading` | Poised (`0.93`) | Shimmer activo (`1.35s`), reloj congelado | `‖` en carga |
+| `buffering` | Red lenta a mitad de canción (`hw.playing && !hw.flowing` ≥ 600 ms) | Activa (`1.0`, sin encogerse) | Shimmer sobre progreso actual, reloj congelado | `‖` en carga |
+| `playing` | **Audio PCM real sonando** (`hw.flowing === true` o Web SDK activo) | Activa (`1.0`) + Canvas/Motion | Barra sólida avanzando al ritmo hardware | `‖` |
+| `paused` | Pausado por usuario o sistema | Reposo (`0.84`) + video pausado | Barra sólida congelada | `▶` |
+| `offline` / `error` | Sin conexión o fallo al cargar pista/dispositivo | Reposo (`0.84`) | Congelado, sin shimmer | `▶` (reintentar) |
+
+**Reglas invariantes:**
+1. El reloj (`state.currentTimeSec`) **jamás avanza** fuera de `playing`.
+2. En Android nativo, `loading` / `buffering` **solo pasa a `playing`** cuando `hw.flowing === true` (muestras PCM reales saliendo por `AudioTrack`).
+3. Toda transición queda registrada en `AppLogs` como `[STATE] <anterior> -> <nuevo> (<razón>)`.
+
+

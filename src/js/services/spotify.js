@@ -1509,6 +1509,7 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
       spotifyAuth.activeDeviceId === spotifyAuth.engineDeviceId
     );
     if (targetingLocalNative) {
+      if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(true, 'connecting');
       if (typeof logAppEvent === 'function') {
         logAppEvent('NATIVE', 'Motor nativo reconectando -> esperando listo antes de reproducir', { seq: cmdSeq });
       }

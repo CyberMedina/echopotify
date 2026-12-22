@@ -1104,6 +1104,32 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   }
 }
 
+/* Explicit Playback State Machine (data-playback-state) visual refinements */
+/* Mid-song network stall (buffering): keep cover at active full scale to avoid jarring shrink jump */
+.np-cover-stage[data-playback-state="buffering"]:not(.is-paused),
+.np-main-grid.centered-layout .np-cover-stage[data-playback-state="buffering"]:not(.is-paused) {
+  transform: scale(1) translateZ(0);
+}
+
+/* Engine reconnecting (connecting): calmer, slightly warmer shimmer cadence */
+.np-slider-track[data-playback-state="connecting"]::after {
+  animation-duration: 1.85s;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 214, 130, 0.16) 24%,
+    rgba(255, 224, 155, 0.52) 50%,
+    rgba(255, 214, 130, 0.16) 76%,
+    transparent 100%
+  );
+}
+
+/* Offline / Error: calm resting presentation with muted scrubber */
+.np-slider-track[data-playback-state="offline"] .np-slider-fill,
+.np-slider-track[data-playback-state="error"] .np-slider-fill {
+  background: rgba(255, 255, 255, 0.24);
+}
+
 @keyframes appleTimeBreathe {
   0%, 100% {
     opacity: 0.42;

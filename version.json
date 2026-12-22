@@ -1,10 +1,10 @@
 {
-  "version": "2.2.9",
-  "build": "2026.12.21-183",
-  "title": "UI 100% sincronizada con el audio PCM real",
+  "version": "2.3.0",
+  "build": "2026.12.21-184",
+  "title": "Máquina de estados de reproducción (Design System)",
   "notes": [
-    "La animación de carga ahora responde directamente al flujo real de audio PCM en la bocina: si la red cae a 4 kbps y el audio se frena >600 ms, muestra carga automáticamente",
-    "La animación solo se apaga cuando realmente salen muestras de audio por el AudioTrack",
-    "El reloj nunca avanza si no está fluyendo audio real"
+    "Fuente única de verdad (data-playback-state: idle, connecting, loading, buffering, playing, paused, offline, error) entre el motor de audio y la UI",
+    "Diferenciación visual limpia: shimmer cálido al reconectar, portada estable sin encogerse al hacer buffering a mitad de pista",
+    "Trazabilidad automática [STATE] en el reporte de diagnóstico"
   ]
 }

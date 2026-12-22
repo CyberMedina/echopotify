@@ -1790,7 +1790,7 @@ async function togglePlayPause() {
         spotifyAuth.activeDeviceId === spotifyAuth.engineDeviceId
       );
       if (targetingLocalNative && typeof isLocalNativeEngineDirectReady === 'function' && !isLocalNativeEngineDirectReady() && typeof waitForLocalNativeEngineReady === 'function') {
-        if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(true);
+        if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(true, 'connecting');
         if (typeof logAppEvent === 'function') {
           logAppEvent('NATIVE', 'togglePlayPause: librespot reconectando -> esperando listo', { seq: cmdSeq });
         }

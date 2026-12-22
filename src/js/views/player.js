@@ -24,19 +24,19 @@ function syncClockWithHardware(allowSnap = false) {
       // Sync loading/buffering UI directly with real PCM audio output on speaker
       if (hw.flowing) {
         nativePcmStallSinceMs = 0;
-        if (state.isBuffering && typeof setPlaybackBuffering === 'function') {
-          setPlaybackBuffering(false);
+        if (state.isBuffering || state.playbackState !== 'playing') {
+          setPlaybackUIState('playing', 'pcm_flowing');
         }
       } else if (hw.loading) {
         nativePcmStallSinceMs = Date.now();
-        if (state.isPlaying && !state.isBuffering && typeof setPlaybackBuffering === 'function') {
-          setPlaybackBuffering(true);
+        if (state.isPlaying && state.playbackState !== 'loading') {
+          setPlaybackUIState('loading', 'hw_loading');
         }
       } else if (state.isPlaying && hw.playing) {
         const nowMs = Date.now();
         if (!nativePcmStallSinceMs) nativePcmStallSinceMs = nowMs;
-        if (!state.isBuffering && (nowMs - nativePcmStallSinceMs) >= 600 && typeof setPlaybackBuffering === 'function') {
-          setPlaybackBuffering(true);
+        if (state.playbackState !== 'buffering' && state.playbackState !== 'loading' && (nowMs - nativePcmStallSinceMs) >= 600) {
+          setPlaybackUIState('buffering', 'pcm_stall');
         }
       }
 
@@ -2430,25 +2430,43 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
 }
 
 let bufferingSafetyTimer = null;
+const VALID_PLAYBACK_STATES = new Set(['idle', 'connecting', 'loading', 'buffering', 'playing', 'paused', 'offline', 'error']);
 
-function setPlaybackBuffering(isBuffering) {
-  const next = Boolean(isBuffering);
+function setPlaybackUIState(nextState, reason = '') {
+  const normalized = VALID_PLAYBACK_STATES.has(nextState) ? nextState : 'idle';
+  const prev = state.playbackState || 'idle';
+  const isBusy = (normalized === 'connecting' || normalized === 'loading' || normalized === 'buffering');
+
   if (bufferingSafetyTimer) {
     clearTimeout(bufferingSafetyTimer);
     bufferingSafetyTimer = null;
   }
 
-  state.isBuffering = next;
-  state.bufferingStartedAt = next ? Date.now() : 0;
+  state.playbackState = normalized;
+  state.playbackStateReason = String(reason || '');
+  state.isBuffering = isBusy;
+  state.bufferingStartedAt = isBusy ? (state.bufferingStartedAt || Date.now()) : 0;
+
+  if (prev !== normalized && typeof logAppEvent === 'function') {
+    logAppEvent('STATE', `${prev} -> ${normalized}${reason ? ` (${reason})` : ''}`);
+  }
+
+  if (typeof document !== 'undefined' && document.body) {
+    document.body.setAttribute('data-playback-state', normalized);
+  }
+  if (nowPlayingOverlay) nowPlayingOverlay.setAttribute('data-playback-state', normalized);
+  if (miniPlayer) miniPlayer.setAttribute('data-playback-state', normalized);
+  if (npCoverStage) npCoverStage.setAttribute('data-playback-state', normalized);
+  if (npScrubberTrack) npScrubberTrack.setAttribute('data-playback-state', normalized);
 
   const scrubberWrap = typeof document !== 'undefined' ? document.querySelector('.np-scrubber-wrap') : null;
-  if (npScrubberTrack) npScrubberTrack.classList.toggle('is-buffering', next);
-  if (scrubberWrap) scrubberWrap.classList.toggle('is-buffering', next);
-  if (npCoverStage) npCoverStage.classList.toggle('is-buffering', next);
-  if (npPlayPauseBtn) npPlayPauseBtn.classList.toggle('is-buffering', next);
-  if (miniPlayer) miniPlayer.classList.toggle('is-buffering', next);
+  if (npScrubberTrack) npScrubberTrack.classList.toggle('is-buffering', isBusy);
+  if (scrubberWrap) scrubberWrap.classList.toggle('is-buffering', isBusy);
+  if (npCoverStage) npCoverStage.classList.toggle('is-buffering', isBusy);
+  if (npPlayPauseBtn) npPlayPauseBtn.classList.toggle('is-buffering', isBusy);
+  if (miniPlayer) miniPlayer.classList.toggle('is-buffering', isBusy);
 
-  if (next) {
+  if (isBusy) {
     bufferingSafetyTimer = setTimeout(async () => {
       bufferingSafetyTimer = null;
       if (!state.isBuffering) return;
@@ -2458,7 +2476,7 @@ function setPlaybackBuffering(isBuffering) {
           if (!state.isBuffering) return;
           if (!sdkState || !sdkState.track_window || !sdkState.track_window.current_track || sdkState.paused) {
             state.isPlaying = false;
-            setPlaybackBuffering(false);
+            setPlaybackUIState('paused', 'sdk_buffering_timeout');
             updatePlayPauseIcons();
             if (typeof showToast === 'function') {
               showToast('No se pudo activar el audio; toca Play de nuevo');
@@ -2467,9 +2485,22 @@ function setPlaybackBuffering(isBuffering) {
           }
         } catch (e) { }
       }
-      setPlaybackBuffering(false);
+      setPlaybackUIState(state.isPlaying ? 'playing' : (state.playingTrackId ? 'paused' : 'idle'), 'buffering_timeout_12s');
     }, 12000);
   }
+}
+
+function setPlaybackBuffering(isBuffering, modeOrReason = '') {
+  const next = Boolean(isBuffering);
+  if (next) {
+    const target = (modeOrReason === 'connecting' || modeOrReason === 'loading' || modeOrReason === 'buffering')
+      ? modeOrReason
+      : (state.playbackState === 'playing' ? 'buffering' : 'loading');
+    setPlaybackUIState(target, modeOrReason || target);
+    return;
+  }
+  const settled = state.isPlaying ? 'playing' : (state.playingTrackId ? 'paused' : 'idle');
+  setPlaybackUIState(settled, modeOrReason || 'clear_buffering');
 }
 
 function triggerControlPop(el) {
@@ -2542,6 +2573,11 @@ function updatePlayPauseIcons() {
   }
   if (state.lastRenderedIsPlaying === state.isPlaying) return;
   state.lastRenderedIsPlaying = state.isPlaying;
+  if (!state.isPlaying && state.playbackState !== 'offline' && state.playbackState !== 'error') {
+    setPlaybackUIState(state.playingTrackId ? 'paused' : 'idle', 'ui_paused');
+  } else if (state.isPlaying && !state.isBuffering && state.playbackState !== 'playing') {
+    setPlaybackUIState('playing', 'ui_playing');
+  }
   if (nowPlayingOverlay) nowPlayingOverlay.classList.toggle('is-playing', !!state.isPlaying);
   if (npQueueEq) npQueueEq.classList.toggle('playing', !!state.isPlaying);
   if (npCoverStage) npCoverStage.classList.toggle('is-paused', !state.isPlaying);
