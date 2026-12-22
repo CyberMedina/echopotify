@@ -1935,4 +1935,34 @@ syncLitePerfUI();
       if (statusEl) statusEl.textContent = (typeof window !== 'undefined' && window.SpotiEchoNative) ? 'Web + Nativo' : 'Copiar .txt';
     }, 2500);
   });
+
+  const uploadBtn = document.getElementById('uploadDiagReportBtn');
+  const uploadStatusEl = document.getElementById('uploadDiagReportStatus');
+  if (uploadBtn) {
+    uploadBtn.addEventListener('click', async () => {
+      if (typeof AppLogs === 'undefined' || typeof AppLogs.uploadLink !== 'function') return;
+      if (uploadStatusEl) uploadStatusEl.textContent = 'Subiendo…';
+      uploadBtn.disabled = true;
+      try {
+        const result = await AppLogs.uploadLink(false);
+        if (uploadStatusEl) uploadStatusEl.textContent = result.copied ? 'Enlace copiado' : 'Subido';
+        if (typeof showToast === 'function') {
+          showToast(result.copied ? 'Enlace privado (24h) copiado al portapapeles' : `Enlace listo: ${result.url}`, false);
+        }
+        if (!result.copied && typeof window !== 'undefined' && window.SpotiEchoNative && typeof window.SpotiEchoNative.shareDiagnosticReport === 'function') {
+          window.SpotiEchoNative.shareDiagnosticReport(result.url);
+        }
+      } catch (err) {
+        if (uploadStatusEl) uploadStatusEl.textContent = 'Error';
+        if (typeof showToast === 'function') {
+          showToast(`No se pudo subir el reporte: ${(err && err.message) || 'error de red'}`, true);
+        }
+      } finally {
+        uploadBtn.disabled = false;
+        setTimeout(() => {
+          if (uploadStatusEl) uploadStatusEl.textContent = 'Privado 24h';
+        }, 3500);
+      }
+    });
+  }
 })();

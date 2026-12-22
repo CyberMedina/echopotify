@@ -1069,6 +1069,46 @@ const AppLogs = {
     } catch (_) { }
     renderDebugLogEntries();
   },
+  sanitize(raw) {
+    return String(raw || '')
+      .replace(/\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [REDACTED]')
+      .replace(/((?:access_token|refresh_token|client_secret|authorization|x-spotiecho-token)\s*[:=]\s*)([^\s&"'`]+)/gi, '$1[REDACTED]')
+      .replace(/([?&](?:code|token|k)=)([^&\s"'`]+)/gi, '$1[REDACTED]')
+      .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '[EMAIL_REDACTED]');
+  },
+  async uploadLink(onlyErrors = false) {
+    const endpoint = 'https://spotiecho-artwork.medinajhonatan02.workers.dev/logs';
+    const text = this.sanitize(this.exportText(onlyErrors));
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      body: text
+    });
+    let data = null;
+    try { data = await res.json(); } catch (_) { }
+    if (!res.ok || !data || !data.ok || !data.url) {
+      throw new Error((data && data.error) ? data.error : `HTTP ${res.status}`);
+    }
+    let copied = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(data.url);
+        copied = true;
+      }
+    } catch (_) { }
+    if (!copied) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = data.url;
+        ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none;';
+        document.body.appendChild(ta);
+        ta.select();
+        copied = Boolean(document.execCommand('copy'));
+        document.body.removeChild(ta);
+      } catch (_) { }
+    }
+    return { url: data.url, expiresAt: data.expiresAt || '', copied };
+  },
   async shareOrExport(onlyErrors = false) {
     const txt = this.exportText(onlyErrors);
     try {

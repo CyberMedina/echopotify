@@ -28,7 +28,7 @@
  *   - LYRICS_CACHE: persistent global KV namespace for 90-day cached translations
  */
 
-const WORKER_VERSION = 8;
+const WORKER_VERSION = 9;
 const CACHE_SCHEMA_VER = '13';
 
 const ALLOWED_ORIGINS = [
@@ -53,8 +53,8 @@ function getAllowedOrigin(request) {
 function buildCorsHeaders(allowedOrigin) {
   return {
     'Access-Control-Allow-Origin': allowedOrigin || 'https://cybermedina.github.io',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, X-SpotiEcho-Token',
+    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, X-SpotiEcho-Token, X-Diag-Key',
     'Vary': 'Origin',
     'Content-Type': 'application/json; charset=utf-8'
   };
@@ -406,6 +406,222 @@ async function handleTranslateRequest(request, env, ctx, corsHeaders, allowedOri
       { status: isUnconfigured ? 503 : 502, headers: corsHeaders }
     );
   }
+}
+
+// ---------------------------------------------------------------------------
+// EPHEMERAL PRIVATE DIAGNOSTIC LOGS (/logs) — Capability URL + 24h Auto-Expiry
+// ---------------------------------------------------------------------------
+const DIAG_MAX_BYTES = 120 * 1024;           // 120 KB cap per report
+const DIAG_DEFAULT_TTL_SEC = 86400;          // 24 hours auto-destruction
+const DIAG_MAX_TTL_SEC = 7 * 86400;          // Max 7 days
+const DIAG_UPLOAD_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
+const DIAG_UPLOAD_MAX_PER_WINDOW = 10;       // Max 10 uploads per IP / 10 min
+const diagUploadRateMap = new Map();
+
+function randomBase64Url(byteLen) {
+  const bytes = new Uint8Array(byteLen);
+  crypto.getRandomValues(bytes);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function timingSafeEqualStr(a, b) {
+  const sa = String(a || '');
+  const sb = String(b || '');
+  if (sa.length !== sb.length || sa.length === 0) return false;
+  let diff = 0;
+  for (let i = 0; i < sa.length; i++) {
+    diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function sanitizeDiagnosticText(raw) {
+  return String(raw || '')
+    .replace(/\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [REDACTED]')
+    .replace(/((?:access_token|refresh_token|client_secret|authorization|x-spotiecho-token)\s*[:=]\s*)([^\s&"'`]+)/gi, '$1[REDACTED]')
+    .replace(/([?&](?:code|token|k)=)([^&\s"'`]+)/gi, '$1[REDACTED]')
+    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '[EMAIL_REDACTED]');
+}
+
+function getDiagKvStore(env) {
+  if (env && env.DIAG_LOGS && typeof env.DIAG_LOGS.put === 'function') return env.DIAG_LOGS;
+  if (env && env.LYRICS_CACHE && typeof env.LYRICS_CACHE.put === 'function') return env.LYRICS_CACHE;
+  return null;
+}
+
+function checkDiagUploadRateLimit(clientIp) {
+  const now = Date.now();
+  const ipKey = String(clientIp || 'unknown');
+  let entry = diagUploadRateMap.get(ipKey);
+  if (!entry || now - entry.windowStart >= DIAG_UPLOAD_WINDOW_MS) {
+    entry = { windowStart: now, count: 0 };
+  }
+  if (entry.count >= DIAG_UPLOAD_MAX_PER_WINDOW) {
+    return false;
+  }
+  entry.count += 1;
+  diagUploadRateMap.set(ipKey, entry);
+  if (diagUploadRateMap.size > 300) {
+    for (const [k, v] of diagUploadRateMap.entries()) {
+      if (now - v.windowStart >= DIAG_UPLOAD_WINDOW_MS) diagUploadRateMap.delete(k);
+    }
+  }
+  return true;
+}
+
+async function handleDiagLogUpload(request, env, reqUrl, corsHeaders) {
+  const rawOrigin = request.headers.get('Origin') || '';
+  if (!rawOrigin || !ALLOWED_ORIGINS.some((prefix) => rawOrigin === prefix || rawOrigin.startsWith(`${prefix}:`))) {
+    return new Response(JSON.stringify({ ok: false, error: 'Forbidden origin for /logs' }), {
+      status: 403,
+      headers: { ...corsHeaders, 'Cache-Control': 'no-store' }
+    });
+  }
+
+  const requiredToken = (env && env.DIAG_UPLOAD_TOKEN) ? String(env.DIAG_UPLOAD_TOKEN).trim() : '';
+  if (requiredToken) {
+    const provided = (request.headers.get('X-SpotiEcho-Token') || '').trim();
+    if (!timingSafeEqualStr(provided, requiredToken)) {
+      return new Response(JSON.stringify({ ok: false, error: 'Unauthorized upload token' }), {
+        status: 401,
+        headers: { ...corsHeaders, 'Cache-Control': 'no-store' }
+      });
+    }
+  }
+
+  const kv = getDiagKvStore(env);
+  if (!kv) {
+    return new Response(JSON.stringify({ ok: false, error: 'KV binding (DIAG_LOGS or LYRICS_CACHE) not configured' }), {
+      status: 503,
+      headers: { ...corsHeaders, 'Cache-Control': 'no-store' }
+    });
+  }
+
+  const clientIp = request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown';
+  if (!checkDiagUploadRateLimit(clientIp)) {
+    return new Response(JSON.stringify({ ok: false, error: 'Too many log uploads, please wait a few minutes' }), {
+      status: 429,
+      headers: { ...corsHeaders, 'Cache-Control': 'no-store', 'Retry-After': '300' }
+    });
+  }
+
+  let rawText = '';
+  const contentType = (request.headers.get('Content-Type') || '').toLowerCase();
+  try {
+    if (contentType.includes('application/json')) {
+      const json = await request.json();
+      rawText = String((json && (json.text || json.log)) || '');
+    } else {
+      rawText = await request.text();
+    }
+  } catch (_) {
+    return new Response(JSON.stringify({ ok: false, error: 'Invalid request body' }), {
+      status: 400,
+      headers: { ...corsHeaders, 'Cache-Control': 'no-store' }
+    });
+  }
+
+  if (!rawText || !rawText.trim()) {
+    return new Response(JSON.stringify({ ok: false, error: 'Empty diagnostic report' }), {
+      status: 400,
+      headers: { ...corsHeaders, 'Cache-Control': 'no-store' }
+    });
+  }
+
+  const sanitized = sanitizeDiagnosticText(rawText.slice(0, DIAG_MAX_BYTES));
+  const id = randomBase64Url(12);   // 96-bit random ID
+  const key = randomBase64Url(24);  // 192-bit secret capability key
+  const keyHash = await sha256Hex(key);
+
+  const ttlSec = Math.max(
+    300,
+    Math.min(DIAG_MAX_TTL_SEC, parseInt((env && env.DIAG_LOG_TTL_SEC) || String(DIAG_DEFAULT_TTL_SEC), 10) || DIAG_DEFAULT_TTL_SEC)
+  );
+  const expiresAt = new Date(Date.now() + ttlSec * 1000).toISOString();
+  const record = JSON.stringify({
+    keyHash,
+    createdAt: new Date().toISOString(),
+    expiresAt,
+    text: sanitized
+  });
+
+  await kv.put(`diag:v1:${id}`, record, { expirationTtl: ttlSec });
+
+  const shareUrl = `${reqUrl.origin}/logs/${id}?k=${key}`;
+  return new Response(JSON.stringify({
+    ok: true,
+    id,
+    url: shareUrl,
+    expiresAt,
+    ttlSec,
+    bytes: sanitized.length
+  }), {
+    status: 201,
+    headers: {
+      ...corsHeaders,
+      'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex, nofollow'
+    }
+  });
+}
+
+async function handleDiagLogReadOrDelete(request, env, reqUrl, logId, corsHeaders) {
+  const noIndexHeaders = {
+    'Cache-Control': 'no-store',
+    'X-Robots-Tag': 'noindex, nofollow',
+    'Referrer-Policy': 'no-referrer'
+  };
+
+  if (!/^[A-Za-z0-9_-]{12,32}$/.test(logId)) {
+    return new Response('Not Found', { status: 404, headers: noIndexHeaders });
+  }
+
+  const providedKey = (reqUrl.searchParams.get('k') || request.headers.get('X-Diag-Key') || '').trim();
+  if (!providedKey) {
+    return new Response('Forbidden: missing key', { status: 403, headers: noIndexHeaders });
+  }
+
+  const kv = getDiagKvStore(env);
+  if (!kv) {
+    return new Response('Service Unavailable', { status: 503, headers: noIndexHeaders });
+  }
+
+  const kvKey = `diag:v1:${logId}`;
+  const rawRecord = await kv.get(kvKey);
+  if (!rawRecord) {
+    return new Response('Not Found or Expired', { status: 404, headers: noIndexHeaders });
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(rawRecord);
+  } catch (_) {
+    return new Response('Not Found', { status: 404, headers: noIndexHeaders });
+  }
+
+  const providedHash = await sha256Hex(providedKey);
+  if (!timingSafeEqualStr(providedHash, parsed.keyHash)) {
+    return new Response('Forbidden', { status: 403, headers: noIndexHeaders });
+  }
+
+  if (request.method === 'DELETE') {
+    await kv.delete(kvKey);
+    return new Response(JSON.stringify({ ok: true, deleted: true }), {
+      status: 200,
+      headers: { ...corsHeaders, ...noIndexHeaders }
+    });
+  }
+
+  return new Response(String(parsed.text || ''), {
+    status: 200,
+    headers: {
+      ...noIndexHeaders,
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Access-Control-Allow-Origin': corsHeaders['Access-Control-Allow-Origin']
+    }
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1558,10 +1774,23 @@ export default {
     }
 
     const reqUrl = new URL(request.url);
+    const cleanPath = reqUrl.pathname.replace(/\/+$/, '');
 
     // Route 0: Protected Gemini Flash-Lite Lyrics Translation (POST /translate)
-    if (request.method === 'POST' && reqUrl.pathname.replace(/\/+$/, '') === '/translate') {
+    if (request.method === 'POST' && cleanPath === '/translate') {
       return handleTranslateRequest(request, env, ctx, corsHeaders, allowedOrigin);
+    }
+
+    // Route 0B: Private Ephemeral Diagnostic Logs (POST /logs, GET/DELETE /logs/:id?k=...)
+    if (request.method === 'POST' && cleanPath === '/logs') {
+      return handleDiagLogUpload(request, env, reqUrl, corsHeaders);
+    }
+    if ((request.method === 'GET' || request.method === 'DELETE') && cleanPath.startsWith('/logs/')) {
+      const logId = cleanPath.slice('/logs/'.length);
+      return handleDiagLogReadOrDelete(request, env, reqUrl, logId, corsHeaders);
+    }
+    if (cleanPath === '/logs') {
+      return new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' } });
     }
 
     const cache = caches.default;
