@@ -98,9 +98,9 @@ body.layout-mobile .now-playing-overlay.open.is-playing.np-mode-lyrics .np-lava-
 }
 
 body.layout-mobile .np-grabber-btn {
-  top: calc(var(--safe-top) - 4px);
+  top: max(26px, calc(var(--safe-top) - 18px));
   width: 100%;
-  height: 22px;
+  height: 18px;
   z-index: 30;
 }
 
@@ -110,7 +110,7 @@ body.layout-mobile .np-grabber-pill {
   width: 38px;
   height: 5px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.36);
+  background: rgba(255, 255, 255, 0.38);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.24);
 }
 
@@ -424,7 +424,7 @@ body.layout-mobile .np-main-grid:not(.centered-layout) .np-right-column {
 body.layout-mobile .np-main-grid.np-mode-lyrics,
 body.layout-mobile .np-main-grid.np-mode-queue {
   padding:
-    calc(var(--safe-top) + 34px) calc(22px + var(--safe-right)) calc(var(--mobile-bottom-offset) + 186px) calc(22px + var(--safe-left));
+    calc(var(--safe-top) + 22px) calc(22px + var(--safe-right)) calc(var(--mobile-bottom-offset) + 218px) calc(22px + var(--safe-left));
   gap: 8px;
 }
 
@@ -433,7 +433,7 @@ body.layout-mobile .np-main-grid.np-mode-queue .np-scrubber-wrap {
   position: absolute;
   left: calc(24px + var(--safe-left));
   right: calc(24px + var(--safe-right));
-  bottom: calc(var(--mobile-bottom-offset) + 126px);
+  bottom: calc(var(--mobile-bottom-offset) + 158px);
   width: auto;
   margin: 0;
   padding: 8px 0 0 0;
@@ -445,7 +445,7 @@ body.layout-mobile .np-main-grid.np-mode-queue .np-transport-row {
   position: absolute;
   left: calc(24px + var(--safe-left));
   right: calc(24px + var(--safe-right));
-  bottom: calc(var(--mobile-bottom-offset) + 60px);
+  bottom: calc(var(--mobile-bottom-offset) + 88px);
   width: auto;
   height: 56px;
   margin: 0;
@@ -580,7 +580,7 @@ body.layout-mobile:not(.theme-dark) .np-dock-controls {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(var(--mobile-bottom-offset) + 6px);
+  bottom: calc(var(--mobile-bottom-offset) + 18px);
   transform: none;
   width: 100%;
   height: 44px;
@@ -603,7 +603,7 @@ body.layout-mobile:not(.theme-dark) .np-translate-fab {
   top: auto;
   right: 22px;
   left: auto;
-  bottom: calc(var(--mobile-bottom-offset) + 186px);
+  bottom: calc(var(--mobile-bottom-offset) + 218px);
   z-index: 19;
   width: 44px;
   height: 44px;

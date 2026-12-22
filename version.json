@@ -1,9 +1,9 @@
 {
-  "version": "2.4.10",
-  "build": "2026.12.22-199",
-  "title": "Controles en Letras y grabber estilo Apple Music",
+  "version": "2.4.11",
+  "build": "2026.12.22-200",
+  "title": "Ajuste de altura del grabber y controles en Letras",
   "notes": [
-    "La vista de Letras ahora incluye la barra de progreso y controles de reproducción abajo, igual que en Cola y Apple Music",
-    "Se activó la pill superior (grabber) centrada debajo de la cámara en Portada, Letras y Cola para indicar el gesto de bajar"
+    "Grabber pill más pegado debajo de la cámara",
+    "Controles de reproducción y barra inferior en Letras/Cola más arriba y con mejor respiro"
   ]
 }
