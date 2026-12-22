@@ -6,8 +6,8 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-version" content="2.4.7" />
-  <meta name="app-build" content="2026.12.21-196" />
+  <meta name="app-version" content="2.4.8" />
+  <meta name="app-build" content="2026.12.21-197" />
   <meta name="theme-color" content="#121212" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -75,8 +75,8 @@
   <link rel="stylesheet" href="src/css/views.css?v=10.16" />
   <link rel="stylesheet" href="src/css/now-playing.css?v=13.0" />
   <link rel="stylesheet" href="src/css/theme-modals.css?v=10.9" />
-  <link rel="stylesheet" href="src/css/mobile-base.css?v=2.8" />
-  <link rel="stylesheet" href="src/css/mobile-views.css?v=4.5" />
+  <link rel="stylesheet" href="src/css/mobile-base.css?v=2.9" />
+  <link rel="stylesheet" href="src/css/mobile-views.css?v=4.6" />
   <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=4.6" />
   <link rel="stylesheet" href="src/css/liquid-glass.css?v=4.1" />
   <script>
@@ -160,33 +160,37 @@
     })();
   </script>
 
-  <!-- iPhone-style Status Bar (Android APK portrait mode; driven by real BatteryManager/Telephony/Connectivity) -->
+  <!-- iPhone-style Status Bar (iOS 27 geometry; driven by real Android telemetry) -->
   <div id="iosStatusBar" class="ios-status-bar" aria-hidden="true">
     <div class="ios-sb-left">
       <span class="ios-sb-time" id="iosSbTime">9:41</span>
     </div>
     <div class="ios-sb-right">
-      <svg class="ios-sb-signal" id="iosSbSignal" width="18" height="12" viewBox="0 0 18 12" aria-hidden="true">
-        <rect data-bar="1" x="0" y="7.6" width="3.2" height="4.4" rx="1.1" fill="currentColor" />
-        <rect data-bar="2" x="4.9" y="5.2" width="3.2" height="6.8" rx="1.1" fill="currentColor" />
-        <rect data-bar="3" x="9.8" y="2.6" width="3.2" height="9.4" rx="1.1" fill="currentColor" />
-        <rect data-bar="4" x="14.7" y="0" width="3.2" height="12" rx="1.1" fill="currentColor" />
+      <svg class="ios-sb-signal" id="iosSbSignal" width="19.5" height="13" viewBox="0 0 20.5 13.67" aria-hidden="true">
+        <rect data-bar="1" x="0" y="7.17" width="3.5" height="6.5" rx="1.72" fill="currentColor" />
+        <rect data-bar="2" x="5.67" y="5" width="3.5" height="8.67" rx="1.72" fill="currentColor" />
+        <rect data-bar="3" x="11.33" y="2.5" width="3.5" height="11.17" rx="1.72" fill="currentColor" />
+        <rect data-bar="4" x="17" y="0" width="3.5" height="13.67" rx="1.72" fill="currentColor" />
       </svg>
-      <svg class="ios-sb-wifi" id="iosSbWifi" width="17" height="11.3" viewBox="16 96 480 320" aria-hidden="true">
-        <path data-arc="3" fill="currentColor" d="M256,96c-83,0-166.1,35.8-224,93.7l37.3,39.6c24.3-24.3,52.5-43.3,83.9-56.6C185.8,159,220.3,152,256,152s70.2,7,102.7,20.7c31.4,13.3,59.7,32.3,83.9,56.6l37.3-39.6C422.1,131.8,339,96,256,96z" />
-        <path data-arc="2" fill="currentColor" d="M256,209c-57.2,0-109,23.1-146.6,60.4L149,309c28.7-28.4,66.6-44,107-44c40.4,0,78.3,15.6,107,44l39.6-39.6C365,232.1,313.2,209,256,209z" />
-        <path data-arc="1" fill="currentColor" d="M256,321c-25.9,0-48.9,12.3-63.6,31.4L256,416l63.6-63.6C304.9,333.3,281.9,321,256,321z" />
+      <svg class="ios-sb-wifi" id="iosSbWifi" width="17.2" height="13" viewBox="1 0.8 16 12.1" aria-hidden="true">
+        <path data-arc="3" d="M 2.25 4.97 A 9.15 9.15 0 0 1 15.75 4.97" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" />
+        <path data-arc="2" d="M 5.50 7.94 A 4.75 4.75 0 0 1 12.50 7.94" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" />
+        <circle data-arc="1" cx="9" cy="11.15" r="1.58" fill="currentColor" />
       </svg>
       <span class="ios-sb-net-label" id="iosSbNetLabel" hidden>5G</span>
       <div class="ios-sb-battery" id="iosSbBattery">
-        <svg class="ios-sb-battery-bolt" id="iosSbBatteryBolt" width="8" height="10" viewBox="0 0 8 10" aria-hidden="true" hidden>
-            <path d="M4.8 0.3L0.8 5.4h2.6L2.8 9.7l4.4-5.4H4.5L4.8 0.3z" fill="currentColor" />
-          </svg>
         <div class="ios-sb-battery-body">
           <div class="ios-sb-battery-fill" id="iosSbBatteryFill" style="width: 100%;"></div>
-          <span class="ios-sb-battery-pct" id="iosSbBatteryPct">100</span>
+          <div class="ios-sb-battery-label">
+            <span class="ios-sb-battery-pct" id="iosSbBatteryPct">100</span>
+            <svg class="ios-sb-battery-bolt" id="iosSbBatteryBolt" width="5.5" height="8.5" viewBox="0 0 8 11" aria-hidden="true" hidden>
+              <path d="M5.1 0.4L0.7 6.1h2.7L2.6 10.6l4.7-5.8H4.6L5.1 0.4z" fill="currentColor" />
+            </svg>
+          </div>
         </div>
-        <div class="ios-sb-battery-nub"></div>
+        <svg class="ios-sb-battery-nub" width="1.7" height="5" viewBox="0 0 1.7 5" aria-hidden="true">
+          <path d="M 0 0.142 A 2.5 2.5 0 0 1 0 4.858 Z" fill="currentColor" />
+        </svg>
       </div>
     </div>
   </div>
@@ -1735,7 +1739,7 @@
 
   <!-- Core Architecture -->
   <script src="src/js/core/state.js?v=11.1"></script>
-  <script src="src/js/core/dom.js?v=8.2"></script>
+  <script src="src/js/core/dom.js?v=8.3"></script>
   <script src="src/js/core/viewport.js?v=1.4"></script>
   <script src="src/js/core/haptics.js?v=1.6"></script>
   <script src="src/js/core/liquidGlass.js?v=2.6"></script>
@@ -1759,7 +1763,7 @@
   <!-- Controllers & Bootstrap -->
   <script src="src/js/controllers/navigation.js?v=10.2"></script>
   <script src="src/js/controllers/events.js?v=16.0"></script>
-  <script src="src/js/main.js?v=12.7"></script>
+  <script src="src/js/main.js?v=12.8"></script>
 </body>
 
 </html>

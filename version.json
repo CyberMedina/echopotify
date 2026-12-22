@@ -1,8 +1,10 @@
 {
-  "version": "2.4.7",
-  "build": "2026.12.21-196",
-  "title": "Tono de la barra automático",
+  "version": "2.4.8",
+  "build": "2026.12.21-197",
+  "title": "Barra de estado iOS 27 + tinte estilo Apple Music",
   "notes": [
-    "La hora y los íconos de la barra cambian a blanco o negro según lo que hay detrás (portadas, encabezados, fondos)"
+    "Íconos reconstruidos con la geometría exacta de iOS 27: barras de señal más redondeadas, Wi-Fi estilo SF Symbols con puntas redondas y batería sólida con pin en arco",
+    "Tinte blanco/negro limpio por pantalla y paleta (sin errores al cargar video en Artista)",
+    "Degradado sutil en encabezados de Artista/Álbum y velo progresivo al hacer scroll"
   ]
 }

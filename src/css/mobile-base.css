@@ -544,7 +544,7 @@ body.layout-mobile .debug-log-panel {
 }
 
 /* ==========================================================================
-   iPHONE STATUS BAR OVERLAY (iOS 18/26 faithful, real Android telemetry)
+   iPHONE STATUS BAR OVERLAY (iOS 27 exact geometry, real Android telemetry)
    ========================================================================== */
 .ios-status-bar {
   display: none;
@@ -556,7 +556,7 @@ body.layout-mobile.ios-status-bar-enabled .ios-status-bar {
   left: 0;
   right: 0;
   height: var(--ios-sb-height, 48px);
-  padding: 8px max(28px, env(safe-area-inset-right)) 0 max(28px, env(safe-area-inset-left));
+  padding: 8px max(24px, env(safe-area-inset-right)) 0 max(24px, env(safe-area-inset-left));
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -567,7 +567,35 @@ body.layout-mobile.ios-status-bar-enabled .ios-status-bar {
   user-select: none;
   -webkit-user-select: none;
   z-index: 9500;
-  transition: opacity 0.22s ease, color 0.22s ease;
+  transition: opacity 0.22s ease, color 0.26s ease;
+}
+
+/* iOS 26/27 progressive fade & blur veil when list content scrolls behind the status bar */
+body.layout-mobile.ios-status-bar-enabled .ios-status-bar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(var(--ios-sb-height, 48px) + 18px);
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--status-bar-color, #111820) 86%, transparent) 0%,
+    color-mix(in srgb, var(--status-bar-color, #111820) 48%, transparent) 62%,
+    transparent 100%
+  );
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  -webkit-mask-image: linear-gradient(to bottom, #000000 50%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000000 50%, transparent 100%);
+  transition: opacity 0.22s ease;
+}
+
+body.layout-mobile.ios-status-bar-enabled[data-ios-bar-scrolled="true"] .ios-status-bar::before {
+  opacity: 1;
 }
 
 /* Hide iPhone status bar in full immersive Now Playing or landscape Echo Show */
@@ -577,9 +605,9 @@ body.layout-mobile.ios-status-bar-enabled[data-ios-bar-hidden="true"] .ios-statu
   visibility: hidden;
 }
 
-/* Adaptive dark/light tone matching iOS status bar ink */
+/* Adaptive black/white ink driven by active screen tint (Apple Music style) */
 body.layout-mobile.ios-status-bar-enabled[data-ios-bar-tone="light"] .ios-status-bar {
-  color: #0b0c0e;
+  color: #000000;
 }
 
 /* Preserve safe top clearance when Android status bar is hidden so headers don't collide with camera cutout */
@@ -587,7 +615,7 @@ body.layout-mobile.ios-status-bar-enabled {
   --safe-top: var(--ios-sb-height, 48px);
 }
 
-/* [hidden] does not apply to SVG elements -> force it so Wi-Fi hides when LTE/5G is shown */
+/* [hidden] does not apply to SVG elements -> force it so Wi-Fi/bolt hide cleanly */
 .ios-status-bar [hidden] {
   display: none !important;
 }
@@ -596,11 +624,11 @@ body.layout-mobile.ios-status-bar-enabled {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 76px;
+  min-width: 72px;
 }
 
 .ios-sb-time {
-  font-size: 18px;
+  font-size: 17.5px;
   font-weight: 600;
   letter-spacing: -0.025em;
   line-height: 1;
@@ -610,13 +638,19 @@ body.layout-mobile.ios-status-bar-enabled {
 .ios-sb-right {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding-right: 2px;
+  gap: 7px;
+}
+
+.ios-sb-signal,
+.ios-sb-wifi {
+  display: block;
+  flex-shrink: 0;
 }
 
 .ios-sb-signal rect,
-.ios-sb-wifi path {
-  transition: opacity 0.4s ease;
+.ios-sb-wifi path,
+.ios-sb-wifi circle {
+  transition: opacity 0.35s ease;
 }
 
 .ios-sb-signal rect.dim,
@@ -626,8 +660,8 @@ body.layout-mobile.ios-status-bar-enabled {
 }
 
 .ios-sb-net-label {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1;
 }
@@ -635,20 +669,21 @@ body.layout-mobile.ios-status-bar-enabled {
 .ios-sb-battery {
   display: inline-flex;
   align-items: center;
-  gap: 1.5px;
+  gap: 0.9px;
 }
 
 .ios-sb-battery-body {
   position: relative;
-  width: 27px;
-  height: 13px;
-  border-radius: 4.2px;
-  background: rgba(255, 255, 255, 0.34);
+  width: 26.5px;
+  height: 13.5px;
+  border-radius: 4.4px;
+  background: rgba(255, 255, 255, 0.38);
   overflow: hidden;
+  transition: background-color 0.26s ease;
 }
 
 body.layout-mobile.ios-status-bar-enabled[data-ios-bar-tone="light"] .ios-sb-battery-body {
-  background: rgba(0, 0, 0, 0.22);
+  background: rgba(0, 0, 0, 0.26);
 }
 
 .ios-sb-battery-fill {
@@ -657,12 +692,7 @@ body.layout-mobile.ios-status-bar-enabled[data-ios-bar-tone="light"] .ios-sb-bat
   bottom: 0;
   left: 0;
   background: currentColor;
-  border-radius: 4.2px 0 0 4.2px;
-  transition: width 0.35s ease, background-color 0.25s ease;
-}
-
-.ios-sb-battery.is-full .ios-sb-battery-fill {
-  border-radius: 4.2px;
+  transition: width 0.35s ease, background-color 0.26s ease;
 }
 
 .ios-sb-battery.is-charging .ios-sb-battery-fill {
@@ -677,52 +707,67 @@ body.layout-mobile.ios-status-bar-enabled[data-ios-bar-tone="light"] .ios-sb-bat
   background: #ff3b30;
 }
 
-.ios-sb-battery-pct {
+.ios-sb-battery-label {
   position: absolute;
   inset: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding-left: 0.5px;
-  z-index: 2;
+  gap: 0.6px;
+  color: #000000;
+  transition: color 0.26s ease;
+}
+
+body.layout-mobile.ios-status-bar-enabled[data-ios-bar-tone="light"] .ios-sb-battery-label {
+  color: #ffffff;
+}
+
+.ios-sb-battery.is-charging .ios-sb-battery-label,
+.ios-sb-battery.is-low .ios-sb-battery-label {
+  color: #ffffff;
+}
+
+.ios-sb-battery.is-powersave .ios-sb-battery-label {
+  color: #000000;
+}
+
+.ios-sb-battery-pct {
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: -0.04em;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  color: #0b0c0e;
+  transform: translateY(0.2px);
 }
 
-body.layout-mobile.ios-status-bar-enabled[data-ios-bar-tone="light"] .ios-sb-battery-pct {
-  color: #ffffff;
-}
-
-.ios-sb-battery.is-charging .ios-sb-battery-pct,
-.ios-sb-battery.is-low .ios-sb-battery-pct {
-  color: #ffffff;
-}
-
-.ios-sb-battery.is-powersave .ios-sb-battery-pct {
-  color: #0b0c0e;
-}
-
-.ios-sb-battery {
-  position: relative;
+.ios-sb-battery.is-100 .ios-sb-battery-pct {
+  font-size: 9.5px;
+  letter-spacing: -0.06em;
 }
 
 .ios-sb-battery-bolt {
-  position: absolute;
-  right: calc(100% + 3px);
-  top: 50%;
-  transform: translateY(-50%);
-  color: #34c759;
+  display: block;
+  flex-shrink: 0;
 }
 
 .ios-sb-battery-nub {
-  width: 1.6px;
-  height: 4.6px;
-  border-radius: 0 1.6px 1.6px 0;
-  background: currentColor;
-  opacity: 0.45;
+  display: block;
+  flex-shrink: 0;
+  color: currentColor;
+  opacity: 0.42;
+  transition: opacity 0.26s ease, color 0.26s ease;
+}
+
+.ios-sb-battery.is-full .ios-sb-battery-nub {
+  opacity: 1;
+}
+
+.ios-sb-battery.is-full.is-charging .ios-sb-battery-nub {
+  color: #34c759;
+}
+
+.ios-sb-battery.is-full.is-powersave .ios-sb-battery-nub {
+  color: #ffcc00;
 }
 

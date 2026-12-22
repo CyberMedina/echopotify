@@ -207,8 +207,19 @@ function syncSystemBarsColor(forceRepaint = false) {
       lightIcons = false;
     }
     if (document.body) {
-      if (document.body.dataset.iosBarAuto !== '1') document.body.setAttribute('data-ios-bar-tone', lightIcons ? 'light' : 'dark');
+      document.body.setAttribute('data-ios-bar-tone', lightIcons ? 'light' : 'dark');
       document.body.setAttribute('data-ios-bar-hidden', shouldBeImmersive ? 'true' : 'false');
+      const scr = (typeof state !== 'undefined' && state.activeScreen) || 'home';
+      if (scr === 'album' || scr === 'artist' || shouldBeImmersive) {
+        document.body.removeAttribute('data-ios-bar-scrolled');
+      } else {
+        const activeSec = document.querySelector('.screen-view.active');
+        if (activeSec && activeSec.scrollTop > 10) {
+          document.body.setAttribute('data-ios-bar-scrolled', 'true');
+        } else {
+          document.body.removeAttribute('data-ios-bar-scrolled');
+        }
+      }
     }
     try {
       window.SpotiEchoNative.setImmersive(shouldBeImmersive, lightIcons);
