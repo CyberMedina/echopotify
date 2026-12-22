@@ -1,10 +1,10 @@
 {
-  "version": "2.2.7",
-  "build": "2026.12.21-181",
-  "title": "Animación de carga sincronizada con audio real",
+  "version": "2.2.8",
+  "build": "2026.12.21-182",
+  "title": "Sin saltos hacia atrás del reloj al cargar pistas",
   "notes": [
-    "La animación de carga ya no se corta en 0:00 al cambiar de pista: se mantiene activa hasta que librespot emite audio real (playing)",
-    "Timeout de seguridad de carga ampliado a 12 s para conexiones móviles lentas",
-    "Play sin error 404 al volver de segundo plano"
+    "El contador de tiempo ya no avanza en silencio mientras librespot descarga el primer bloque (evita que luego salte hacia atrás)",
+    "El polling en la nube ya no apaga la animación de carga antes de que salga audio nativo real",
+    "Animación de carga sincronizada con el evento playing de librespot"
   ]
 }

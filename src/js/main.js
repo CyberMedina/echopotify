@@ -236,7 +236,7 @@ function scheduleIdleTick() {
 
     if (typeof hasActiveHardwareClock === 'function' && hasActiveHardwareClock()) {
       syncClockWithHardware(false);
-      if (state.isPlaying && state.pcmFlowing && state.isNowPlayingOpen) {
+      if (state.isPlaying && state.pcmFlowing && !state.isBuffering && state.isNowPlayingOpen) {
         state.currentTimeSec += dt * (state.clockRate || 1.0);
         updateScrubberAndLyricsUI(false);
       }
@@ -335,7 +335,7 @@ function tick(now) {
       lastHwPoll = now;
       syncClockWithHardware(false);
     }
-    if (state.isPlaying && state.pcmFlowing) {
+    if (state.isPlaying && state.pcmFlowing && !state.isBuffering) {
       state.currentTimeSec += dt * (state.clockRate || 1.0);
       const inLyrics = state.hasValidLyrics && state.nowPlayingMode === 'lyrics';
       const syncInterval = inLyrics ? ((typeof isLowHwTier !== 'undefined' && isLowHwTier) ? 33 : 16) : 200;

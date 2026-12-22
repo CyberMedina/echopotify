@@ -798,7 +798,7 @@ function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = '
         state.clockRate = Math.min(1.08, Math.max(0.92, 1.0 + drift * 0.28));
       }
     }
-    state.pcmFlowing = isPlaying;
+    state.pcmFlowing = Boolean(isPlaying && !state.isBuffering);
   }
   state.isPlaying = isPlaying;
   if (typeof NativeMediaSession !== 'undefined' && typeof NativeMediaSession.sync === 'function') {
@@ -1025,7 +1025,12 @@ async function pollSpotifyCurrentPlayback(opts = {}) {
 
   if (pb && pb.item) {
     const isPlaying = Boolean(pb.is_playing);
-    if (isPlaying && state.isBuffering && typeof setPlaybackBuffering === 'function') {
+    const waitingForNativePcm = Boolean(
+      typeof isLocalNativeEngineDirectReady === 'function' &&
+      isLocalNativeEngineDirectReady() &&
+      !state.pcmFlowing
+    );
+    if (isPlaying && state.isBuffering && !waitingForNativePcm && typeof setPlaybackBuffering === 'function') {
       setPlaybackBuffering(false);
     }
     // Solo adoptar el dispositivo remoto si está reproduciendo activamente, si es el Web Player local, o si el usuario lo eligió manualmente
