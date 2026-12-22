@@ -3953,6 +3953,10 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
   }
 
   if (kind === 'native_error') {
+    const errCode = String(evt.code || '');
+    if (errCode === 'connection_lost' || errCode === 'librespot_error' || errCode === 'session_disconnected') {
+      window.__nativeEngineSessionReset = true;
+    }
     if (typeof logAppEvent === 'function') {
       logAppEvent('NATIVE_ERR', `${evt.code || 'error'}: ${evt.message || ''}`, { trackId: evt.trackId || '' }, { persist: true });
     }
@@ -3967,6 +3971,8 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
   }
 
   if (kind === 'track_changed') {
+    window.__nativeEngineSessionReset = false;
+    window.__lastNativePlayingAt = Date.now();
     const trkId = String(evt.trackId || '').trim();
     if (trkId && evt.canvasUrl && typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.registerSpotifyCanvas === 'function') {
       MotionArtwork.registerSpotifyCanvas(trkId, evt.canvasUrl);
@@ -4016,6 +4022,8 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
   }
 
   if (kind === 'playing') {
+    window.__nativeEngineSessionReset = false;
+    window.__lastNativePlayingAt = Date.now();
     const posSec = Math.max(0, (Number(evt.positionMs) || 0) / 1000);
     state.isPlaying = true;
     state.pcmFlowing = true;

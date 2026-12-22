@@ -1785,15 +1785,52 @@ async function togglePlayPause() {
     if (state.isPlaying) {
       // Instant <10ms local IPC resume when Android native librespot already has this track loaded & paused
       if (typeof isLocalNativeEngineDirectReady === 'function' && isLocalNativeEngineDirectReady()) {
+        const curCid = cleanTrackId(state.playingTrackId || state.playingTrackUri);
+        const curUri = state.playingTrackUri || (curCid ? `spotify:track:${curCid}` : '');
+        const posMs = Math.max(0, Math.round((state.currentTimeSec || 0) * 1000));
+        const sessionWasReset = Boolean(window.__nativeEngineSessionReset);
         let engineHasCurrentTrack = false;
-        try {
-          const rawClk = typeof getNativeAudioClockJson === 'function' ? getNativeAudioClockJson() : null;
-          const hw = rawClk ? JSON.parse(rawClk) : null;
-          const curCid = cleanTrackId(state.playingTrackId || state.playingTrackUri);
-          engineHasCurrentTrack = Boolean(hw && hw.trackId && (!curCid || cleanTrackId(hw.trackId) === curCid));
-        } catch (_) { }
+        if (!sessionWasReset) {
+          try {
+            const rawClk = typeof getNativeAudioClockJson === 'function' ? getNativeAudioClockJson() : null;
+            const hw = rawClk ? JSON.parse(rawClk) : null;
+            engineHasCurrentTrack = Boolean(hw && hw.trackId && (!curCid || cleanTrackId(hw.trackId) === curCid));
+          } catch (_) { }
+        }
+        if (sessionWasReset && curUri && typeof executeSpotifyPlay === 'function') {
+          if (typeof logAppEvent === 'function') {
+            logAppEvent('NATIVE', `Session reset detectado -> recargando pista via LOAD_TRACKS (${Math.round(posMs / 1000)}s)`, { seq: cmdSeq });
+          }
+          if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(true);
+          window.__nativeEngineSessionReset = false;
+          await executeSpotifyPlay({ uris: [curUri], position_ms: posMs }, cmdSeq);
+          return;
+        }
         if (engineHasCurrentTrack && sendNativeEngineCommand('PLAY')) {
+          const sentAt = Date.now();
           if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(false);
+          if (typeof logAppEvent === 'function') {
+            logAppEvent('NATIVE', 'IPC resume PLAY -> watchdog 900ms', { seq: cmdSeq, posMs });
+          }
+          if (curUri && typeof executeSpotifyPlay === 'function') {
+            clearTimeout(resumeWatchdogTimer);
+            resumeWatchdogTimer = setTimeout(() => {
+              if (cmdSeq !== playbackActionSeq || !state.isPlaying) return;
+              if ((window.__lastNativePlayingAt || 0) >= sentAt) return;
+              let hwPlaying = false;
+              try {
+                const rawClk2 = typeof getNativeAudioClockJson === 'function' ? getNativeAudioClockJson() : null;
+                const hw2 = rawClk2 ? JSON.parse(rawClk2) : null;
+                hwPlaying = Boolean(hw2 && hw2.playing);
+              } catch (_) { }
+              if (hwPlaying) return;
+              if (typeof logAppEvent === 'function') {
+                logAppEvent('PLAY_SLOW', 'Watchdog 900ms: IPC PLAY sin audio (sesión vacía) -> recargando LOAD_TRACKS', { seq: cmdSeq, posMs });
+              }
+              if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(true);
+              executeSpotifyPlay({ uris: [curUri], position_ms: posMs }, cmdSeq).catch(() => { });
+            }, 900);
+          }
           return;
         }
       }

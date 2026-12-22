@@ -1,10 +1,10 @@
 {
-  "version": "2.2.4",
-  "build": "2026.12.21-177",
-  "title": "Reportes de diagnóstico por enlace privado (24h)",
+  "version": "2.2.5",
+  "build": "2026.12.21-178",
+  "title": "Recuperación instantánea de Play tras desconexión",
   "notes": [
-    "Nuevo botón en Ajustes → Sistema para subir el reporte Web + Nativo y copiar un enlace privado con expiración automática de 24 h",
-    "Sanitización automática de tokens y correos antes de subir",
-    "Diagnóstico unificado Web + Nativo y comprobador de APK"
+    "Si librespot se reconecta vacío tras estar en segundo plano sin red, Play recarga automáticamente la pista en el segundo exacto vía LOAD_TRACKS",
+    "Watchdog de 900 ms en IPC PLAY para nunca quedarse atascado sin audio",
+    "Reportes de diagnóstico por enlace privado (24 h)"
   ]
 }
