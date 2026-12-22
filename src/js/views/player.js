@@ -6,6 +6,8 @@
 // --------------------------------------------------------------------------
 // 8. LIVE PLAYBACK POLLING & UI SYNCHRONIZATION
 // --------------------------------------------------------------------------
+let nativePcmStallSinceMs = 0;
+
 function syncClockWithHardware(allowSnap = false) {
   if (typeof hasActiveHardwareClock === 'function' && !hasActiveHardwareClock()) return false;
   const rawClock = (typeof getNativeAudioClockJson === 'function')
@@ -18,10 +20,30 @@ function syncClockWithHardware(allowSnap = false) {
       const hwSec = (hw.posMs || 0) / 1000;
       const wasFlowing = !!state.pcmFlowing;
       state.pcmFlowing = !!hw.flowing;
+
+      // Sync loading/buffering UI directly with real PCM audio output on speaker
+      if (hw.flowing) {
+        nativePcmStallSinceMs = 0;
+        if (state.isBuffering && typeof setPlaybackBuffering === 'function') {
+          setPlaybackBuffering(false);
+        }
+      } else if (hw.loading) {
+        nativePcmStallSinceMs = Date.now();
+        if (state.isPlaying && !state.isBuffering && typeof setPlaybackBuffering === 'function') {
+          setPlaybackBuffering(true);
+        }
+      } else if (state.isPlaying && hw.playing) {
+        const nowMs = Date.now();
+        if (!nativePcmStallSinceMs) nativePcmStallSinceMs = nowMs;
+        if (!state.isBuffering && (nowMs - nativePcmStallSinceMs) >= 600 && typeof setPlaybackBuffering === 'function') {
+          setPlaybackBuffering(true);
+        }
+      }
+
       if (hw.loading) {
         state.clockRate = 1.0;
         if (allowSnap) state.currentTimeSec = 0;
-      } else {
+      } else if (hw.flowing) {
         // Guard against spurious 0s: If track is actively playing past 10s and hwSec drops near 0 without allowSnap, ignore!
         if (!allowSnap && state.currentTimeSec > 10 && hwSec < 2) {
           return true;
@@ -34,8 +56,13 @@ function syncClockWithHardware(allowSnap = false) {
           // Soft-PLL drift correction: never jump time backwards during active lyric sync
           state.clockRate = Math.min(1.08, Math.max(0.92, 1.0 + drift * 0.45));
         }
+      } else {
+        state.clockRate = 1.0;
       }
       return true;
+    } else {
+      nativePcmStallSinceMs = 0;
+      state.pcmFlowing = false;
     }
   } catch (e) { }
   return false;
@@ -4031,9 +4058,19 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
     window.__lastNativePlayingAt = Date.now();
     const posSec = Math.max(0, (Number(evt.positionMs) || 0) / 1000);
     state.isPlaying = true;
-    state.pcmFlowing = true;
-    if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(false);
-    if (Math.abs(posSec - (state.currentTimeSec || 0)) > 0.45) {
+    let hwFlowingNow = true;
+    if (typeof hasActiveHardwareClock === 'function' && hasActiveHardwareClock() && typeof getNativeAudioClockJson === 'function') {
+      try {
+        const raw = getNativeAudioClockJson();
+        const hw = raw ? JSON.parse(raw) : null;
+        if (hw) hwFlowingNow = Boolean(hw.flowing);
+      } catch (_) { }
+    }
+    state.pcmFlowing = hwFlowingNow;
+    if (typeof setPlaybackBuffering === 'function') {
+      setPlaybackBuffering(!hwFlowingNow);
+    }
+    if (hwFlowingNow && Math.abs(posSec - (state.currentTimeSec || 0)) > 0.45) {
       state.currentTimeSec = posSec;
     }
     if (state.lyricsManualScrolling && typeof exitLyricsManualScroll === 'function') {

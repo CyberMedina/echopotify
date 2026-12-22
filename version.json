@@ -1,10 +1,10 @@
 {
-  "version": "2.2.8",
-  "build": "2026.12.21-182",
-  "title": "Sin saltos hacia atrás del reloj al cargar pistas",
+  "version": "2.2.9",
+  "build": "2026.12.21-183",
+  "title": "UI 100% sincronizada con el audio PCM real",
   "notes": [
-    "El contador de tiempo ya no avanza en silencio mientras librespot descarga el primer bloque (evita que luego salte hacia atrás)",
-    "El polling en la nube ya no apaga la animación de carga antes de que salga audio nativo real",
-    "Animación de carga sincronizada con el evento playing de librespot"
+    "La animación de carga ahora responde directamente al flujo real de audio PCM en la bocina: si la red cae a 4 kbps y el audio se frena >600 ms, muestra carga automáticamente",
+    "La animación solo se apaga cuando realmente salen muestras de audio por el AudioTrack",
+    "El reloj nunca avanza si no está fluyendo audio real"
   ]
 }
