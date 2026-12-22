@@ -1,8 +1,9 @@
 {
-  "version": "2.4.13",
-  "build": "2026.12.22-202",
-  "title": "Status Bar iOS 27 fiel al kit oficial",
+  "version": "2.4.14",
+  "build": "2026.12.22-203",
+  "title": "Sincronización instantánea al volver del segundo plano",
   "notes": [
-    "Geometría exacta del kit oficial iOS 27 (altura 54pt, iconos SF Symbols rellenos de señal y Wi-Fi, reloj con dos puntos centrados ópticamente y batería con recorte knockout real)"
+    "Al regresar a la app desde segundo plano, el reloj y las letras se sincronizan al instante con el audio real sin esperar red",
+    "Transiciones gapless entre canciones sin parpadeo de pausa"
   ]
 }

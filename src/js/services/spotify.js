@@ -1011,6 +1011,12 @@ async function handleAppForegroundResume(triggerSource = 'visibility') {
     });
   }
 
+  // 0. Snap UI clock & lyrics immediately (<1ms) to the live native AudioTrack hardware clock
+  if (typeof syncClockWithHardware === 'function' && syncClockWithHardware(true)) {
+    if (typeof updateScrubberAndLyricsUI === 'function') updateScrubberAndLyricsUI(true);
+    if (typeof window.wakeRenderLoop === 'function') window.wakeRenderLoop();
+  }
+
   // 1. Android freezes setInterval while suspended: proactively refresh token if >35 min elapsed
   if (
     spotifyAuth.refreshToken &&

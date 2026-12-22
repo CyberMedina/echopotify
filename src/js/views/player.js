@@ -4180,13 +4180,17 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
     return;
   }
 
-  if (kind === 'paused' || kind === 'stopped' || kind === 'end_of_track') {
+  if (kind === 'paused' || kind === 'stopped') {
     const posSec = Math.max(0, (Number(evt.positionMs) || 0) / 1000);
     state.isPlaying = false;
     state.pcmFlowing = false;
     if (posSec > 0) state.currentTimeSec = posSec;
     if (typeof updatePlayPauseIcons === 'function') updatePlayPauseIcons();
     if (typeof updateScrubberAndLyricsUI === 'function') updateScrubberAndLyricsUI(false);
+    return;
+  }
+
+  if (kind === 'end_of_track') {
     return;
   }
 
