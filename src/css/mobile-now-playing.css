@@ -98,15 +98,20 @@ body.layout-mobile .now-playing-overlay.open.is-playing.np-mode-lyrics .np-lava-
 }
 
 body.layout-mobile .np-grabber-btn {
-  top: var(--safe-top);
+  top: calc(var(--safe-top) - 4px);
   width: 100%;
-  height: 28px;
+  height: 22px;
   z-index: 30;
 }
 
-/* Hide visible grabber pill on mobile per user preference (swipe-down gesture stays active) */
+/* Apple Music iOS pull-down grabber pill centered right below camera cutout */
 body.layout-mobile .np-grabber-pill {
-  display: none;
+  display: block;
+  width: 38px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.36);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.24);
 }
 
 /* Base Vertical Container */
@@ -128,7 +133,7 @@ body.layout-mobile .np-main-grid {
    ========================================================================== */
 body.layout-mobile .np-main-grid.centered-layout {
   padding:
-    calc(var(--safe-top) + 18px) calc(24px + var(--safe-right)) calc(var(--mobile-bottom-offset) + 74px) calc(24px + var(--safe-left));
+    calc(var(--safe-top) + 26px) calc(24px + var(--safe-right)) calc(var(--mobile-bottom-offset) + 74px) calc(24px + var(--safe-left));
   justify-content: center;
 }
 
@@ -414,53 +419,16 @@ body.layout-mobile .np-main-grid:not(.centered-layout) .np-right-column {
 }
 
 /* ==========================================================================
-   STATE B: LYRICS VIEW — Ultra-Clean Full-Height Karaoke (Apple Music iOS)
+   STATE B & C: LYRICS & QUEUE — Header + Content + Bottom Scrubber & Transport (Apple Music iOS)
    ========================================================================== */
-body.layout-mobile .np-main-grid.np-mode-lyrics {
-  padding:
-    calc(var(--safe-top) + 34px) calc(22px + var(--safe-right)) calc(var(--mobile-bottom-offset) + 58px) calc(22px + var(--safe-left));
-  gap: 6px;
-}
-
-body.layout-mobile .np-main-grid.np-mode-lyrics .np-scrubber-wrap {
-  display: none;
-}
-
-body.layout-mobile .np-main-grid.np-mode-lyrics .np-transport-row {
-  position: static;
-  height: 0;
-  margin: 0;
-  padding: 0;
-  pointer-events: none;
-}
-
-body.layout-mobile .np-main-grid.np-mode-lyrics .np-transport-btn {
-  display: none;
-}
-
-/* Soft Apple Music top/bottom lyrics edge melt (prevents hard-clipped top verses) */
-body.layout-mobile .np-main-grid.np-mode-lyrics .np-right-lyrics {
-  -webkit-mask-image: linear-gradient(to bottom,
-      transparent 0%,
-      #000000 9%,
-      #000000 86%,
-      transparent 100%);
-  mask-image: linear-gradient(to bottom,
-      transparent 0%,
-      #000000 9%,
-      #000000 86%,
-      transparent 100%);
-}
-
-/* ==========================================================================
-   STATE C: QUEUE VIEW — Header + Queue List + Scrubber & Big Transport
-   ========================================================================== */
+body.layout-mobile .np-main-grid.np-mode-lyrics,
 body.layout-mobile .np-main-grid.np-mode-queue {
   padding:
     calc(var(--safe-top) + 34px) calc(22px + var(--safe-right)) calc(var(--mobile-bottom-offset) + 186px) calc(22px + var(--safe-left));
   gap: 8px;
 }
 
+body.layout-mobile .np-main-grid.np-mode-lyrics .np-scrubber-wrap,
 body.layout-mobile .np-main-grid.np-mode-queue .np-scrubber-wrap {
   position: absolute;
   left: calc(24px + var(--safe-left));
@@ -472,6 +440,7 @@ body.layout-mobile .np-main-grid.np-mode-queue .np-scrubber-wrap {
   z-index: 12;
 }
 
+body.layout-mobile .np-main-grid.np-mode-lyrics .np-transport-row,
 body.layout-mobile .np-main-grid.np-mode-queue .np-transport-row {
   position: absolute;
   left: calc(24px + var(--safe-left));
@@ -483,6 +452,20 @@ body.layout-mobile .np-main-grid.np-mode-queue .np-transport-row {
   justify-content: center;
   gap: 28px;
   z-index: 12;
+}
+
+/* Soft Apple Music top/bottom lyrics edge melt above bottom player controls */
+body.layout-mobile .np-main-grid.np-mode-lyrics .np-right-lyrics {
+  -webkit-mask-image: linear-gradient(to bottom,
+      transparent 0%,
+      #000000 9%,
+      #000000 84%,
+      transparent 100%);
+  mask-image: linear-gradient(to bottom,
+      transparent 0%,
+      #000000 9%,
+      #000000 84%,
+      transparent 100%);
 }
 
 body.layout-mobile .np-main-grid.np-mode-queue .np-right-queue {
@@ -613,14 +596,14 @@ body.layout-mobile:not(.theme-dark) .np-dock-controls {
   pointer-events: none;
 }
 
-/* Floating Liquid Glass Circular Translate Button (Bottom-Right above Lyrics/Queue Bar) */
+/* Floating Liquid Glass Circular Translate Button (Bottom-Right above Scrubber, Apple Music style) */
 body.layout-mobile .np-translate-fab,
 body.layout-mobile:not(.theme-dark) .np-translate-fab {
   position: absolute;
   top: auto;
-  right: 20px;
+  right: 22px;
   left: auto;
-  bottom: calc(var(--mobile-bottom-offset) + 64px);
+  bottom: calc(var(--mobile-bottom-offset) + 186px);
   z-index: 19;
   width: 44px;
   height: 44px;

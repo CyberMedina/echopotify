@@ -1,10 +1,9 @@
 {
-  "version": "2.4.9",
-  "build": "2026.12.22-198",
-  "title": "Transiciones de video Apple Music y fix de progreso",
+  "version": "2.4.10",
+  "build": "2026.12.22-199",
+  "title": "Controles en Letras y grabber estilo Apple Music",
   "notes": [
-    "Al cambiar de canción ya no vuelve a aparecer el video anterior mientras descarga el nuevo",
-    "Nueva transición cross-dissolve estilo Apple Music entre videos y entre video y portada",
-    "Al reanudar una canción tras reconexión/loading, el tiempo ya no salta a 0:00 antes de volver a su posición real"
+    "La vista de Letras ahora incluye la barra de progreso y controles de reproducción abajo, igual que en Cola y Apple Music",
+    "Se activó la pill superior (grabber) centrada debajo de la cámara en Portada, Letras y Cola para indicar el gesto de bajar"
   ]
 }
