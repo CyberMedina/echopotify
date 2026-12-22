@@ -1501,6 +1501,24 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
   }
 
   // Ultra-fast <20ms local IPC path for Android native librespot (zero api.spotify.com round-trip!)
+  // If librespot is mid-reconnect after returning from background, wait up to 7s instead of hitting cloud 404.
+  if (typeof isLocalNativeEngineDirectReady === 'function' && !isLocalNativeEngineDirectReady() && typeof waitForLocalNativeEngineReady === 'function') {
+    const targetingLocalNative = hasMobileNativeAudioEngine() && (
+      !spotifyAuth.activeDeviceId ||
+      !spotifyAuth.engineDeviceId ||
+      spotifyAuth.activeDeviceId === spotifyAuth.engineDeviceId
+    );
+    if (targetingLocalNative) {
+      if (typeof logAppEvent === 'function') {
+        logAppEvent('NATIVE', 'Motor nativo reconectando -> esperando listo antes de reproducir', { seq: cmdSeq });
+      }
+      const becameReady = await waitForLocalNativeEngineReady(7000, () => cmdSeq !== playbackActionSeq);
+      if (cmdSeq !== playbackActionSeq) return null;
+      if (becameReady && typeof logAppEvent === 'function') {
+        logAppEvent('NATIVE', 'Motor nativo reconectado -> enviando IPC', { seq: cmdSeq });
+      }
+    }
+  }
   if (typeof isLocalNativeEngineDirectReady === 'function' && isLocalNativeEngineDirectReady()) {
     const posMs = (playBody && typeof playBody.position_ms === 'number') ? Math.max(0, Math.floor(playBody.position_ms)) : 0;
     const shufStr = (typeof opts.setShuffle === 'boolean') ? (opts.setShuffle ? 'true' : 'false') : '';

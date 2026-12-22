@@ -1,10 +1,10 @@
 {
-  "version": "2.2.5",
-  "build": "2026.12.21-178",
-  "title": "Recuperación instantánea de Play tras desconexión",
+  "version": "2.2.6",
+  "build": "2026.12.21-179",
+  "title": "Play sin error 404 al volver de segundo plano",
   "notes": [
-    "Si librespot se reconecta vacío tras estar en segundo plano sin red, Play recarga automáticamente la pista en el segundo exacto vía LOAD_TRACKS",
-    "Watchdog de 900 ms en IPC PLAY para nunca quedarse atascado sin audio",
+    "Si tocas Play justo al volver de segundo plano mientras librespot reconecta, espera automáticamente hasta 7 s a que quede listo y reproduce por IPC sin dar error 404 Device not found",
+    "Recarga automática de pista vía LOAD_TRACKS tras reinicio de sesión nativa",
     "Reportes de diagnóstico por enlace privado (24 h)"
   ]
 }

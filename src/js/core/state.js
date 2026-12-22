@@ -101,6 +101,29 @@ function sendNativeEngineCommand(cmdLine) {
   }
 }
 
+async function waitForLocalNativeEngineReady(maxWaitMs = 7000, isCancelledFn = null) {
+  try {
+    if (isLocalNativeEngineDirectReady()) return true;
+    if (!hasMobileNativeAudioEngine()) return false;
+    if (
+      spotifyAuth.activeDeviceId &&
+      spotifyAuth.engineDeviceId &&
+      spotifyAuth.activeDeviceId !== spotifyAuth.engineDeviceId
+    ) {
+      return false;
+    }
+    const deadline = Date.now() + Math.max(500, Number(maxWaitMs) || 7000);
+    while (Date.now() < deadline) {
+      if (typeof isCancelledFn === 'function' && isCancelledFn()) return false;
+      if (isLocalNativeEngineDirectReady()) return true;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    return isLocalNativeEngineDirectReady();
+  } catch (_) {
+    return false;
+  }
+}
+
 // Safe storage polyfill for environments that restrict or disable localStorage (e.g. Alexa WebView, iframes)
 const memStore = {};
 const safeStorage = {

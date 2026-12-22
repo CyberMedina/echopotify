@@ -1784,6 +1784,22 @@ async function togglePlayPause() {
   if (spotifyAuth.accessToken) {
     if (state.isPlaying) {
       // Instant <10ms local IPC resume when Android native librespot already has this track loaded & paused
+      const targetingLocalNative = typeof hasMobileNativeAudioEngine === 'function' && hasMobileNativeAudioEngine() && (
+        !spotifyAuth.activeDeviceId ||
+        !spotifyAuth.engineDeviceId ||
+        spotifyAuth.activeDeviceId === spotifyAuth.engineDeviceId
+      );
+      if (targetingLocalNative && typeof isLocalNativeEngineDirectReady === 'function' && !isLocalNativeEngineDirectReady() && typeof waitForLocalNativeEngineReady === 'function') {
+        if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(true);
+        if (typeof logAppEvent === 'function') {
+          logAppEvent('NATIVE', 'togglePlayPause: librespot reconectando -> esperando listo', { seq: cmdSeq });
+        }
+        const becameReady = await waitForLocalNativeEngineReady(7000, () => cmdSeq !== playbackActionSeq);
+        if (cmdSeq !== playbackActionSeq) return;
+        if (becameReady) {
+          window.__nativeEngineSessionReset = true;
+        }
+      }
       if (typeof isLocalNativeEngineDirectReady === 'function' && isLocalNativeEngineDirectReady()) {
         const curCid = cleanTrackId(state.playingTrackId || state.playingTrackUri);
         const curUri = state.playingTrackUri || (curCid ? `spotify:track:${curCid}` : '');
