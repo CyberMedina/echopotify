@@ -1,10 +1,10 @@
 {
-  "version": "2.3.0",
-  "build": "2026.12.21-184",
-  "title": "Máquina de estados de reproducción (Design System)",
+  "version": "2.3.1",
+  "build": "2026.12.21-185",
+  "title": "Telemetría completa de estados UI + reloj + motor nativo",
   "notes": [
-    "Fuente única de verdad (data-playback-state: idle, connecting, loading, buffering, playing, paused, offline, error) entre el motor de audio y la UI",
-    "Diferenciación visual limpia: shimmer cálido al reconectar, portada estable sin encogerse al hacer buffering a mitad de pista",
-    "Trazabilidad automática [STATE] en el reporte de diagnóstico"
+    "Los reportes ahora siempre incluyen transiciones [STATE], eventos [NATIVE] y saltos de reloj [CLOCK] (incluso con Diagnóstico apagado)",
+    "Cada transición [STATE] registra posición exacta, estado de reproducción y flujo PCM",
+    "Permite detectar al milisegundo cualquier salto de reloj (ej. 1s -> 0s)"
   ]
 }

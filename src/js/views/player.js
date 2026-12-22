@@ -50,6 +50,16 @@ function syncClockWithHardware(allowSnap = false) {
         }
         const drift = hwSec - state.currentTimeSec;
         if (allowSnap || !wasFlowing || Math.abs(drift) > 0.45) {
+          if (state.currentTimeSec - hwSec >= 0.25 && typeof logAppEvent === 'function') {
+            logAppEvent('CLOCK', `hw snap ${state.currentTimeSec.toFixed(2)}s -> ${hwSec.toFixed(2)}s`, {
+              allowSnap,
+              wasFlowing,
+              hwLoad: Boolean(hw.loading),
+              hwPlay: Boolean(hw.playing),
+              hwFlow: Boolean(hw.flowing),
+              ui: state.playbackState
+            });
+          }
           state.currentTimeSec = hwSec;
           state.clockRate = 1.0;
         } else {
@@ -814,11 +824,22 @@ function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = '
 
   if (!usedHwClock) {
     if (trackChanged || !state.isPlaying || !isPlaying) {
+      if (!trackChanged && state.currentTimeSec - progressSec >= 0.25 && typeof logAppEvent === 'function') {
+        logAppEvent('CLOCK', `reconcile(${source}) snap ${state.currentTimeSec.toFixed(2)}s -> ${progressSec.toFixed(2)}s`, {
+          isPlaying,
+          ui: state.playbackState
+        });
+      }
       state.currentTimeSec = progressSec;
       state.clockRate = 1.0;
     } else {
       const drift = progressSec - state.currentTimeSec;
       if (Math.abs(drift) > 1.55) {
+        if (state.currentTimeSec - progressSec >= 0.25 && typeof logAppEvent === 'function') {
+          logAppEvent('CLOCK', `reconcile(${source}) drift ${state.currentTimeSec.toFixed(2)}s -> ${progressSec.toFixed(2)}s`, {
+            ui: state.playbackState
+          });
+        }
         state.currentTimeSec = progressSec;
         state.clockRate = 1.0;
       } else {
@@ -2448,7 +2469,12 @@ function setPlaybackUIState(nextState, reason = '') {
   state.bufferingStartedAt = isBusy ? (state.bufferingStartedAt || Date.now()) : 0;
 
   if (prev !== normalized && typeof logAppEvent === 'function') {
-    logAppEvent('STATE', `${prev} -> ${normalized}${reason ? ` (${reason})` : ''}`);
+    logAppEvent('STATE', `${prev} -> ${normalized}${reason ? ` (${reason})` : ''}`, {
+      pos: Number((state.currentTimeSec || 0).toFixed(2)),
+      play: Boolean(state.isPlaying),
+      pcm: Boolean(state.pcmFlowing),
+      trk: (state.playingTrackTitle || '').slice(0, 24)
+    });
   }
 
   if (typeof document !== 'undefined' && document.body) {
