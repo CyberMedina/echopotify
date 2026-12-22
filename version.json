@@ -1,10 +1,10 @@
 {
-  "version": "2.4.16",
-  "build": "2026.12.22-205",
-  "title": "Inicio de reproducción más rápido en frío",
+  "version": "2.4.17",
+  "build": "2026.12.22-206",
+  "title": "Buscador por letras y Mejor resultado inteligente",
   "notes": [
-    "Deduplicación de peticiones de dispositivos al abrir la app para liberar red al motor de audio",
-    "Espera directa más precisa al reconectar librespot en frío sin desvío innecesario a la nube",
-    "La barra de progreso ahora se reinicia correctamente a 0:00 al pasar a una canción nueva en pausa"
+    "Ahora puedes buscar canciones escribiendo frases de la letra con etiqueta «Coincidencia en letra»",
+    "Mejor resultado ahora incluye álbumes, cruza título + artista y filtra versiones karaoke o covers",
+    "Sin impacto en velocidad: las búsquedas normales van directo a Spotify y las de letras usan caché Edge de 7 días"
   ]
 }

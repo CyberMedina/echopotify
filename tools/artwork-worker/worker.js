@@ -1747,6 +1747,180 @@ async function resolveDeezerGraph(artistName) {
 }
 
 // ---------------------------------------------------------------------------
+// LYRICS-TO-SONG SEARCH (Genius multi-search + Gemini Flash-Lite fallback)
+// ---------------------------------------------------------------------------
+let dailyLyricsSearchDay = '';
+let dailyLyricsSearchCount = 0;
+
+async function searchGeniusLyrics(query) {
+  try {
+    const url = `https://genius.com/api/search/multi?per_page=4&q=${encodeURIComponent(query)}`;
+    const res = await fetchWithTimeout(url, {
+      method: 'GET',
+      headers: {
+        'User-Agent': BROWSER_HEADERS['User-Agent'],
+        'Accept': 'application/json'
+      }
+    }, 2200);
+    if (!res || !res.ok) return [];
+    const data = await res.json().catch(() => null);
+    const sections = (data && data.response && Array.isArray(data.response.sections)) ? data.response.sections : [];
+    const lyricSec = sections.find((s) => s && s.type === 'lyric');
+    const hits = (lyricSec && Array.isArray(lyricSec.hits)) ? lyricSec.hits : [];
+    const matches = [];
+    for (const h of hits) {
+      const r = h && h.result;
+      if (!r || !r.title) continue;
+      const artist = (r.primary_artist && r.primary_artist.name) ? String(r.primary_artist.name).trim() : '';
+      if (!artist) continue;
+      const rawHl = (Array.isArray(h.highlights) && h.highlights[0] && h.highlights[0].value)
+        ? String(h.highlights[0].value)
+        : '';
+      const snippet = rawHl.replace(/\s+/g, ' ').trim().slice(0, 84);
+      matches.push({
+        title: String(r.title).trim(),
+        artist,
+        snippet,
+        source: 'genius'
+      });
+      if (matches.length >= 3) break;
+    }
+    return matches;
+  } catch (_) {
+    return [];
+  }
+}
+
+async function identifySongsByLyricsWithGemini(query, env) {
+  const apiKey = (env && env.GEMINI_API_KEY) ? String(env.GEMINI_API_KEY).trim() : '';
+  if (!apiKey) return [];
+
+  const today = new Date().toISOString().slice(0, 10);
+  if (dailyLyricsSearchDay !== today) {
+    dailyLyricsSearchDay = today;
+    dailyLyricsSearchCount = 0;
+  }
+  const limit = Number((env && env.DAILY_LYRICS_SEARCH_LIMIT) || 200);
+  if (dailyLyricsSearchCount >= limit) return [];
+  dailyLyricsSearchCount++;
+
+  const model = (env && env.GEMINI_MODEL) ? String(env.GEMINI_MODEL).trim() : DEFAULT_GEMINI_MODEL;
+  const systemInstruction = [
+    'You are a music lyrics search engine like Spotify Lyrics Match.',
+    'Given a short phrase or verse from a song (Spanish, English, reggaeton, Latin, pop, hip-hop, rock, etc.), identify up to 3 real, well-known songs whose lyrics contain or closely match that phrase.',
+    'Rules:',
+    '1. Return ONLY valid JSON matching {"matches":[{"title":"...","artist":"...","snippet":"..."}]}.',
+    '2. Use the exact official Spotify track title and primary artist name.',
+    '3. Keep "snippet" to the short matching lyric line (max 72 chars).',
+    '4. If the query is not recognizable song lyrics or you are not confident, return {"matches":[]}.'
+  ].join('\n');
+
+  const body = {
+    system_instruction: { parts: [{ text: systemInstruction }] },
+    contents: [{ role: 'user', parts: [{ text: `Lyric phrase: "${query}"` }] }],
+    generationConfig: {
+      temperature: 0.1,
+      maxOutputTokens: 256,
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: 'OBJECT',
+        properties: {
+          matches: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                title: { type: 'STRING' },
+                artist: { type: 'STRING' },
+                snippet: { type: 'STRING' }
+              },
+              required: ['title', 'artist', 'snippet']
+            }
+          }
+        },
+        required: ['matches']
+      }
+    }
+  };
+  if (model.includes('3.')) {
+    body.generationConfig.thinkingConfig = { thinkingLevel: 'minimal' };
+  } else if (model.includes('2.5')) {
+    body.generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  }
+
+  try {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const res = await fetchWithTimeout(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey
+      },
+      body: JSON.stringify(body)
+    }, 3500);
+    if (!res || !res.ok) return [];
+    const json = await res.json().catch(() => null);
+    const rawText = json &&
+      json.candidates &&
+      json.candidates[0] &&
+      json.candidates[0].content &&
+      json.candidates[0].content.parts &&
+      json.candidates[0].content.parts[0] &&
+      json.candidates[0].content.parts[0].text;
+    if (!rawText) return [];
+    const parsed = JSON.parse(rawText);
+    const arr = (parsed && Array.isArray(parsed.matches)) ? parsed.matches : [];
+    return arr
+      .filter((m) => m && m.title && m.artist)
+      .slice(0, 3)
+      .map((m) => ({
+        title: String(m.title).trim().slice(0, 120),
+        artist: String(m.artist).trim().slice(0, 120),
+        snippet: String(m.snippet || '').replace(/\s+/g, ' ').trim().slice(0, 84),
+        source: 'gemini'
+      }));
+  } catch (_) {
+    return [];
+  }
+}
+
+async function handleLyricsSearchRequest(request, env, ctx, reqUrl, corsHeaders, allowedOrigin) {
+  const rawQ = (reqUrl.searchParams.get('q') || '').trim().slice(0, 140);
+  const words = rawQ.split(/\s+/).filter(Boolean);
+  if (rawQ.length < 8 || words.length < 3) {
+    return new Response(JSON.stringify({ ok: true, matches: [] }), { status: 200, headers: corsHeaders });
+  }
+
+  const normQ = normalizeCacheToken(rawQ);
+  const cache = caches.default;
+  const cacheKeyUrl = new URL(reqUrl.origin);
+  cacheKeyUrl.pathname = '/__cache/lyrics-search';
+  cacheKeyUrl.searchParams.set('v', '1');
+  cacheKeyUrl.searchParams.set('q', normQ);
+  const cacheKey = new Request(cacheKeyUrl.toString(), { method: 'GET' });
+
+  const cached = await cache.match(cacheKey);
+  if (cached) return respondWithCached(cached, allowedOrigin, 'EDGE-HIT');
+
+  let matches = await searchGeniusLyrics(rawQ);
+  if (matches.length === 0) {
+    matches = await identifySongsByLyricsWithGemini(rawQ, env);
+  }
+
+  const maxAge = matches.length > 0 ? 604800 : 21600; // 7d hit, 6h miss
+  const response = new Response(JSON.stringify({ ok: true, version: WORKER_VERSION, matches }), {
+    status: 200,
+    headers: {
+      ...corsHeaders,
+      'Cache-Control': `public, max-age=${maxAge}`,
+      'X-Worker-Cache': 'MISS'
+    }
+  });
+  ctx.waitUntil(cache.put(cacheKey, response.clone()));
+  return response;
+}
+
+// ---------------------------------------------------------------------------
 // CLOUDFLARE WORKER ENTRYPOINT
 // ---------------------------------------------------------------------------
 function respondWithCached(cached, allowedOrigin, cacheHeaderVal) {
@@ -1791,6 +1965,11 @@ export default {
     }
     if (cleanPath === '/logs') {
       return new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' } });
+    }
+
+    // Route 0C: Lyrics-to-Song Search (GET /lyrics-search?q=... — Genius + Gemini Flash-Lite fallback, 7d Edge cache)
+    if (request.method === 'GET' && cleanPath === '/lyrics-search') {
+      return handleLyricsSearchRequest(request, env, ctx, reqUrl, corsHeaders, allowedOrigin);
     }
 
     const cache = caches.default;

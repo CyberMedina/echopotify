@@ -2711,6 +2711,28 @@ body.album-dark-active .mini-like-btn.liked {
   flex-shrink: 0;
 }
 
+.search-type-badge.is-lyric-match {
+  background: rgba(30, 215, 96, 0.16);
+  color: #169c46;
+}
+
+body.theme-dark .search-type-badge.is-lyric-match {
+  background: rgba(30, 215, 96, 0.18);
+  color: #1ed760;
+}
+
+.search-top-lyric-quote {
+  margin-top: 8px;
+  padding-right: 54px;
+  font-size: 12.5px;
+  font-style: italic;
+  color: var(--text-secondary);
+  opacity: 0.88;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .search-top-play-btn {
   position: absolute;
   right: 18px;

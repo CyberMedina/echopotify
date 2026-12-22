@@ -3226,49 +3226,154 @@ function normalizeSearchRankText(str) {
     .trim();
 }
 
-function buildTopResultCardHTML(query, tracks, artists, albums, playlists) {
-  const qNorm = normalizeSearchRankText(query);
-  const topArtist = artists[0] || null;
-  const topAlbum = albums[0] || null;
-  const topPlaylist = playlists[0] || null;
+const SEARCH_NOISE_RE = /\b(karaoke|tribute|instrumental|sped up|slowed|reverb|8d|ringtone|lullaby|piano version|cover)\b/i;
 
-  // Pick the strongest track among the first 5 results (exact title match + Spotify popularity)
+function computeSearchDirectMatchStrength(query, tracks, artists, albums) {
+  const qNorm = normalizeSearchRankText(query);
+  if (!qNorm) return { bestKind: 'none', bestScore: -1, topTrack: null, topArtist: null, topAlbum: null, bestTrackScore: -1, bestArtistScore: -1, bestAlbumScore: -1 };
+  const qTokens = qNorm.split(' ').filter((w) => w.length >= 2);
+  const queryWantsNoise = SEARCH_NOISE_RE.test(query);
+
   const scoreTrackCandidate = (t) => {
     if (!t) return -1;
     const tNorm = normalizeSearchRankText(t.name);
+    const artistNames = Array.isArray(t.artists) ? t.artists.map((a) => a && a.name).filter(Boolean).join(' ') : '';
+    const aNorm = normalizeSearchRankText(artistNames);
+    const combo = `${tNorm} ${aNorm}`.trim();
+    const revCombo = `${aNorm} ${tNorm}`.trim();
     let score = (Number(t.popularity) || 0) * 0.78;
-    if (qNorm && tNorm === qNorm) score += 48;
-    else if (qNorm && qNorm.length >= 3 && tNorm.startsWith(qNorm)) score += 20;
-    else if (qNorm && qNorm.length >= 3 && tNorm.includes(qNorm)) score += 10;
+    if (tNorm === qNorm || combo === qNorm || revCombo === qNorm) {
+      score += 56;
+    } else if (qNorm.length >= 3 && (tNorm.startsWith(qNorm) || combo.startsWith(qNorm))) {
+      score += 26;
+    } else if (qNorm.length >= 3 && tNorm.includes(qNorm)) {
+      score += 14;
+    } else if (qTokens.length >= 2) {
+      const matched = qTokens.filter((tok) => combo.includes(tok)).length;
+      if (matched === qTokens.length) score += 34;
+      else if (matched >= Math.ceil(qTokens.length * 0.7)) score += 12;
+    }
+    if (!queryWantsNoise && SEARCH_NOISE_RE.test(`${t.name || ''} ${artistNames}`)) {
+      score -= 38;
+    }
     return score;
   };
 
-  let topTrack = tracks[0] || null;
-  let bestTrackScore = scoreTrackCandidate(topTrack);
-  for (let i = 1; i < Math.min(tracks.length, 5); i++) {
+  let topTrack = null;
+  let bestTrackScore = -1;
+  for (let i = 0; i < Math.min(tracks.length, 10); i++) {
     const s = scoreTrackCandidate(tracks[i]);
-    if (s > bestTrackScore + 6) {
+    if (s > bestTrackScore) {
       bestTrackScore = s;
       topTrack = tracks[i];
     }
   }
 
+  let topArtist = null;
   let bestArtistScore = -1;
-  if (topArtist) {
-    const aNorm = normalizeSearchRankText(topArtist.name);
-    const pop = Number(topArtist.popularity) || 0;
-    const followers = (topArtist.followers && Number(topArtist.followers.total)) || 0;
-    bestArtistScore = pop * 0.78 + (followers >= 1000000 ? 8 : 0);
-    if (qNorm && aNorm === qNorm) bestArtistScore += 48;
-    else if (qNorm && qNorm.length >= 3 && aNorm.startsWith(qNorm)) bestArtistScore += 22;
-    else if (qNorm && qNorm.length >= 3 && aNorm.includes(qNorm)) bestArtistScore += 8;
+  for (let i = 0; i < Math.min(artists.length, 4); i++) {
+    const a = artists[i];
+    if (!a) continue;
+    const aNorm = normalizeSearchRankText(a.name);
+    const pop = Number(a.popularity) || 0;
+    const followers = (a.followers && Number(a.followers.total)) || 0;
+    let s = pop * 0.76 + (followers >= 1000000 ? 8 : 0);
+    if (aNorm === qNorm) s += 54;
+    else if (qNorm.length >= 3 && aNorm.startsWith(qNorm)) s += 24;
+    else if (qNorm.length >= 3 && aNorm.includes(qNorm)) s += 8;
+    if (s > bestArtistScore) {
+      bestArtistScore = s;
+      topArtist = a;
+    }
   }
 
-  const preferArtist = Boolean(topArtist && (!topTrack || bestArtistScore >= bestTrackScore));
+  let topAlbum = null;
+  let bestAlbumScore = -1;
+  for (let i = 0; i < Math.min(albums.length, 4); i++) {
+    const al = albums[i];
+    if (!al) continue;
+    const alNorm = normalizeSearchRankText(al.name);
+    const alArtist = normalizeSearchRankText(Array.isArray(al.artists) ? al.artists.map((x) => x && x.name).filter(Boolean).join(' ') : '');
+    const combo = `${alNorm} ${alArtist}`.trim();
+    const isFullAlbum = al.album_type === 'album';
+    let s = isFullAlbum ? 44 : 26;
+    if (alNorm === qNorm || combo === qNorm) {
+      s += 62;
+    } else if (qNorm.length >= 4 && (alNorm.startsWith(qNorm) || combo.startsWith(qNorm))) {
+      s += 30;
+    } else if (qTokens.length >= 2 && qTokens.every((tok) => combo.includes(tok))) {
+      s += 36;
+    } else {
+      s -= 12;
+    }
+    if (!queryWantsNoise && SEARCH_NOISE_RE.test(al.name || '')) {
+      s -= 35;
+    }
+    if (s > bestAlbumScore) {
+      bestAlbumScore = s;
+      topAlbum = al;
+    }
+  }
 
+  let bestKind = 'none';
+  let bestScore = -1;
+  if (topArtist && bestArtistScore >= bestScore) { bestKind = 'artist'; bestScore = bestArtistScore; }
+  if (topTrack && bestTrackScore > bestScore) { bestKind = 'track'; bestScore = bestTrackScore; }
+  if (topAlbum && bestAlbumScore > bestScore + 4) { bestKind = 'album'; bestScore = bestAlbumScore; }
+  return { bestKind, bestScore, topTrack, topArtist, topAlbum, bestTrackScore, bestArtistScore, bestAlbumScore };
+}
+
+function buildTopResultCardHTML(query, tracks, artists, albums, playlists, lyricMatch = null) {
+  const ranked = computeSearchDirectMatchStrength(query, tracks, artists, albums);
+  const { topArtist, topTrack, topAlbum } = ranked;
+  const topPlaylist = playlists[0] || null;
   const playSvg = `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="margin-left:2px;"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
 
-  if (preferArtist) {
+  const renderTrackTopCard = (trk, snippetText = '') => {
+    const imgs = (trk.album && Array.isArray(trk.album.images)) ? trk.album.images : [];
+    const thumbImg = imgs.length > 0 ? getSpotifyImage(imgs, 'medium') : DEFAULT_ALBUM_COVER;
+    const coverImg = imgs.length > 0 ? getSpotifyImage(imgs, 'large') : thumbImg;
+    const artistStr = Array.isArray(trk.artists) ? trk.artists.map(a => a.name).join(', ') : '';
+    const durSec = trk.duration_ms ? Math.round(trk.duration_ms / 1000) : '';
+    const safeTitle = (trk.name || '').replace(/"/g, '&quot;');
+    const safeArtist = artistStr.replace(/"/g, '&quot;');
+    const isLyric = Boolean(snippetText);
+    const quoteHtml = isLyric
+      ? `<div class="search-top-lyric-quote">«${escapeHtml(snippetText)}»</div>`
+      : '';
+    return `
+      <div class="search-top-result-card"
+           data-play-direct-uri="${trk.uri}"
+           data-search-save="1"
+           data-search-type="track"
+           data-search-label="${safeTitle}"
+           data-search-sub="${safeArtist}"
+           data-search-avatar="${thumbImg}"
+           data-search-square="1"
+           data-title="${safeTitle}"
+           data-artist="${safeArtist}"
+           data-cover="${coverImg}"
+           data-thumb="${thumbImg}"
+           data-duration="${durSec}">
+        ${renderOptImg(thumbImg, safeTitle, 'search-top-art')}
+        <div>
+          <div class="search-top-title">${escapeHtml(trk.name || '')}</div>
+          <div class="search-top-meta">
+            <span class="search-type-badge${isLyric ? ' is-lyric-match' : ''}">${isLyric ? 'Coincidencia en letra' : 'Canción'}</span>
+            <span class="search-top-sub">${escapeHtml(artistStr)}</span>
+          </div>
+          ${quoteHtml}
+        </div>
+        <button type="button" class="search-top-play-btn" aria-label="Reproducir">${playSvg}</button>
+      </div>
+    `;
+  };
+
+  if (lyricMatch && lyricMatch.track) {
+    return renderTrackTopCard(lyricMatch.track, lyricMatch.snippet || query);
+  }
+
+  if (ranked.bestKind === 'artist' && topArtist) {
     const entityId = `art_${topArtist.id}`;
     const avatar = (topArtist.images && topArtist.images.length > 0) ? (getSpotifyImage(topArtist.images, 'medium') || DEFAULT_SPOTIFY_COVER) : DEFAULT_SPOTIFY_COVER;
     const avatarLarge = (topArtist.images && topArtist.images.length > 0) ? (getSpotifyImage(topArtist.images, 'large') || avatar) : avatar;
@@ -3303,7 +3408,7 @@ function buildTopResultCardHTML(query, tracks, artists, albums, playlists) {
            data-search-square="0">
         ${renderOptImg(avatar, safeName, 'search-top-art is-artist')}
         <div>
-          <div class="search-top-title">${topArtist.name}</div>
+          <div class="search-top-title">${escapeHtml(topArtist.name || '')}</div>
           <div class="search-top-meta"><span class="search-type-badge">Artista</span></div>
         </div>
         ${playBtnHtml}
@@ -3311,44 +3416,16 @@ function buildTopResultCardHTML(query, tracks, artists, albums, playlists) {
     `;
   }
 
-  if (topTrack) {
-    const imgs = (topTrack.album && Array.isArray(topTrack.album.images)) ? topTrack.album.images : [];
-    const thumbImg = imgs.length > 0 ? getSpotifyImage(imgs, 'medium') : DEFAULT_ALBUM_COVER;
-    const coverImg = imgs.length > 0 ? getSpotifyImage(imgs, 'large') : thumbImg;
-    const artistStr = Array.isArray(topTrack.artists) ? topTrack.artists.map(a => a.name).join(', ') : '';
-    const durSec = topTrack.duration_ms ? Math.round(topTrack.duration_ms / 1000) : '';
-    const safeTitle = (topTrack.name || '').replace(/"/g, '&quot;');
-    const safeArtist = artistStr.replace(/"/g, '&quot;');
-    return `
-      <div class="search-top-result-card"
-           data-play-direct-uri="${topTrack.uri}"
-           data-search-save="1"
-           data-search-type="track"
-           data-search-label="${safeTitle}"
-           data-search-sub="${safeArtist}"
-           data-search-avatar="${thumbImg}"
-           data-search-square="1"
-           data-title="${safeTitle}"
-           data-artist="${safeArtist}"
-           data-cover="${coverImg}"
-           data-thumb="${thumbImg}"
-           data-duration="${durSec}">
-        ${renderOptImg(thumbImg, safeTitle, 'search-top-art')}
-        <div>
-          <div class="search-top-title">${topTrack.name}</div>
-          <div class="search-top-meta">
-            <span class="search-type-badge">Canción</span>
-            <span class="search-top-sub">${artistStr}</span>
-          </div>
-        </div>
-        <button type="button" class="search-top-play-btn" aria-label="Reproducir">${playSvg}</button>
-      </div>
-    `;
+  if (ranked.bestKind === 'track' && topTrack) {
+    return renderTrackTopCard(topTrack);
   }
 
-  const fallback = topAlbum || topPlaylist;
+  const fallback = (ranked.bestKind === 'album' && topAlbum) ? topAlbum : (topAlbum || topPlaylist || topTrack);
   if (!fallback) return '';
-  const isAlb = Boolean(topAlbum);
+  if (fallback === topTrack && topTrack) {
+    return renderTrackTopCard(topTrack);
+  }
+  const isAlb = Boolean(fallback === topAlbum);
   const entityId = isAlb ? `alb_${fallback.id}` : `pl_${fallback.id}`;
   const cover = (fallback.images && fallback.images.length > 0) ? getSpotifyImage(fallback.images, 'medium') : DEFAULT_ALBUM_COVER;
   const coverLarge = (fallback.images && fallback.images.length > 0) ? getSpotifyImage(fallback.images, 'large') : cover;
@@ -3383,10 +3460,10 @@ function buildTopResultCardHTML(query, tracks, artists, albums, playlists) {
          data-search-square="1">
       ${renderOptImg(cover, safeTitle, 'search-top-art')}
       <div>
-        <div class="search-top-title">${fallback.name}</div>
+        <div class="search-top-title">${escapeHtml(fallback.name || '')}</div>
         <div class="search-top-meta">
           <span class="search-type-badge">${isAlb ? 'Álbum' : 'Playlist'}</span>
-          <span class="search-top-sub">${sub}</span>
+          <span class="search-top-sub">${escapeHtml(sub)}</span>
         </div>
       </div>
       <button type="button" class="search-top-play-btn" data-play-direct-uri="${fallback.uri}" data-title="${safeTitle}" data-artist="${sub.replace(/"/g, '&quot;')}" data-cover="${coverLarge}" data-thumb="${cover}" aria-label="Reproducir">${playSvg}</button>
@@ -3398,8 +3475,8 @@ function renderSearchResults(payload, filter = 'all') {
   const container = document.getElementById('searchResultsContainer');
   if (!container || !payload) return;
 
-  const { query, tracks, artists, albums, playlists } = payload;
-  const hasAny = tracks.length > 0 || artists.length > 0 || albums.length > 0 || playlists.length > 0;
+  const { query, tracks, artists, albums, playlists, lyricMatch } = payload;
+  const hasAny = tracks.length > 0 || artists.length > 0 || albums.length > 0 || playlists.length > 0 || Boolean(lyricMatch && lyricMatch.track);
   if (!hasAny) {
     container.innerHTML = `<div class="search-empty-state">No se encontraron resultados para «${escapeHtml(query)}»</div>`;
     return;
@@ -3408,7 +3485,7 @@ function renderSearchResults(payload, filter = 'all') {
   let html = '';
 
   if (filter === 'all') {
-    const topCardHtml = buildTopResultCardHTML(query, tracks, artists, albums, playlists);
+    const topCardHtml = buildTopResultCardHTML(query, tracks, artists, albums, playlists, lyricMatch || null);
     const songsHtml = tracks.slice(0, 5).map(buildSearchTrackRowHTML).join('');
     if (topCardHtml || songsHtml) {
       html += `
@@ -3620,9 +3697,86 @@ libraryStickyCtrl = initSmartStickyHeader(
 
 const searchFormEl = document.getElementById('searchForm');
 let inFlightSearchQuery = '';
+let lyricsSearchAbortCtrl = null;
+const LYRICS_SEARCH_WORKER_URL = 'https://spotiecho-artwork.medinajhonatan02.workers.dev/lyrics-search';
+
+function abortInFlightLyricsSearch() {
+  if (lyricsSearchAbortCtrl) {
+    try { lyricsSearchAbortCtrl.abort(); } catch (_) { }
+    lyricsSearchAbortCtrl = null;
+  }
+}
+
+async function enhanceSearchWithLyricsMatch(q, reqSeq, payload) {
+  const words = q.split(/\s+/).filter(Boolean);
+  if (q.length < 10 || words.length < 3) return;
+
+  // Skip Worker call completely when Spotify already found a strong direct title/artist/album match
+  const strength = computeSearchDirectMatchStrength(q, payload.tracks, payload.artists, payload.albums);
+  if (strength.bestScore >= 90) return;
+
+  abortInFlightLyricsSearch();
+  const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  lyricsSearchAbortCtrl = ctrl;
+  const timeoutId = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (_) { } }, 3200) : null;
+
+  try {
+    const res = await fetch(`${LYRICS_SEARCH_WORKER_URL}?q=${encodeURIComponent(q)}`, {
+      method: 'GET',
+      signal: ctrl ? ctrl.signal : undefined
+    });
+    if (timeoutId) clearTimeout(timeoutId);
+    if (!res || !res.ok || reqSeq !== searchReqSeq) return;
+    const data = await res.json().catch(() => null);
+    const matches = (data && Array.isArray(data.matches)) ? data.matches : [];
+    if (matches.length === 0 || reqSeq !== searchReqSeq) return;
+
+    const top = matches[0];
+    if (!top || !top.title || !top.artist) return;
+
+    const spQuery = `track:${top.title} artist:${top.artist}`;
+    let spRes = await spotifyFetch(`/search?q=${encodeURIComponent(spQuery)}&type=track&limit=3`).catch(() => null);
+    if (reqSeq !== searchReqSeq) return;
+    let items = (spRes && spRes.tracks && Array.isArray(spRes.tracks.items))
+      ? spRes.tracks.items.filter((t) => t && t.uri && !t.uri.startsWith('spotify:local:'))
+      : [];
+    if (items.length === 0) {
+      spRes = await spotifyFetch(`/search?q=${encodeURIComponent(`${top.title} ${top.artist}`)}&type=track&limit=3`).catch(() => null);
+      if (reqSeq !== searchReqSeq) return;
+      items = (spRes && spRes.tracks && Array.isArray(spRes.tracks.items))
+        ? spRes.tracks.items.filter((t) => t && t.uri && !t.uri.startsWith('spotify:local:'))
+        : [];
+    }
+    if (items.length === 0 || reqSeq !== searchReqSeq) return;
+
+    // Pick the highest-popularity official match (avoid karaoke/covers)
+    const best = items
+      .slice()
+      .sort((a, b) => {
+        const aNoise = SEARCH_NOISE_RE.test(a.name || '') ? -40 : 0;
+        const bNoise = SEARCH_NOISE_RE.test(b.name || '') ? -40 : 0;
+        return ((Number(b.popularity) || 0) + bNoise) - ((Number(a.popularity) || 0) + aNoise);
+      })[0];
+    if (!best || !lastSearchPayload || lastSearchPayload.query !== q || reqSeq !== searchReqSeq) return;
+
+    lastSearchPayload.lyricMatch = {
+      track: best,
+      snippet: top.snippet || q
+    };
+    if (!lastSearchPayload.tracks.some((t) => t && t.id === best.id)) {
+      lastSearchPayload.tracks = [best, ...lastSearchPayload.tracks];
+    }
+    renderSearchResults(lastSearchPayload, activeSearchFilter);
+  } catch (_) {
+    if (timeoutId) clearTimeout(timeoutId);
+  } finally {
+    if (lyricsSearchAbortCtrl === ctrl) lyricsSearchAbortCtrl = null;
+  }
+}
 
 function executeSpotifySearch(q, reqSeq) {
   inFlightSearchQuery = q;
+  abortInFlightLyricsSearch();
   return spotifyFetch(`/search?q=${encodeURIComponent(q)}&type=track,album,artist,playlist&limit=10`)
     .then((res) => {
       if (reqSeq !== searchReqSeq) return;
@@ -3645,11 +3799,13 @@ function executeSpotifySearch(q, reqSeq) {
         tracks: dedupTracks,
         artists: (res.artists && Array.isArray(res.artists.items)) ? res.artists.items.filter(Boolean) : [],
         albums: (res.albums && Array.isArray(res.albums.items)) ? res.albums.items.filter(Boolean) : [],
-        playlists: (res.playlists && Array.isArray(res.playlists.items)) ? res.playlists.items.filter(Boolean) : []
+        playlists: (res.playlists && Array.isArray(res.playlists.items)) ? res.playlists.items.filter(Boolean) : [],
+        lyricMatch: null
       };
       const resultsContainer = document.getElementById('searchResultsContainer');
       if (resultsContainer) delete resultsContainer.dataset.showingSkeleton;
       renderSearchResults(lastSearchPayload, activeSearchFilter);
+      enhanceSearchWithLyricsMatch(q, reqSeq, lastSearchPayload);
     })
     .catch(() => {
       if (reqSeq === searchReqSeq) inFlightSearchQuery = '';
