@@ -1,10 +1,9 @@
 {
-  "version": "2.4.18",
-  "build": "2026.12.22-207",
-  "title": "Búsqueda por letras sin saltos y umbral inteligente",
+  "version": "2.4.19",
+  "build": "2026.12.22-208",
+  "title": "Búsqueda por letras optimizada (0 llamadas extra en títulos)",
   "notes": [
-    "Búsqueda por letras en paralelo con Spotify para pintar el resultado en un solo paso sin pop-up",
-    "Mejor resultado ahora solo aparece si supera el umbral mínimo de confianza",
-    "Normalización de contracciones (wanna/gonna/gotta) y prioridad a tus Liked Songs y originales sobre covers"
+    "El Worker de letras solo se consulta si Spotify no encontró una coincidencia fuerte de título, artista o álbum",
+    "Se eliminó la consulta bloqueada a Genius en el Worker para reducir ~200 ms en cada búsqueda de letra"
   ]
 }

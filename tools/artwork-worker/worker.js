@@ -1747,49 +1747,10 @@ async function resolveDeezerGraph(artistName) {
 }
 
 // ---------------------------------------------------------------------------
-// LYRICS-TO-SONG SEARCH (Genius multi-search + Gemini Flash-Lite fallback)
+// LYRICS-TO-SONG SEARCH (Gemini Flash-Lite + 7-day Cloudflare Edge Cache)
 // ---------------------------------------------------------------------------
 let dailyLyricsSearchDay = '';
 let dailyLyricsSearchCount = 0;
-
-async function searchGeniusLyrics(query) {
-  try {
-    const url = `https://genius.com/api/search/multi?per_page=4&q=${encodeURIComponent(query)}`;
-    const res = await fetchWithTimeout(url, {
-      method: 'GET',
-      headers: {
-        'User-Agent': BROWSER_HEADERS['User-Agent'],
-        'Accept': 'application/json'
-      }
-    }, 2200);
-    if (!res || !res.ok) return [];
-    const data = await res.json().catch(() => null);
-    const sections = (data && data.response && Array.isArray(data.response.sections)) ? data.response.sections : [];
-    const lyricSec = sections.find((s) => s && s.type === 'lyric');
-    const hits = (lyricSec && Array.isArray(lyricSec.hits)) ? lyricSec.hits : [];
-    const matches = [];
-    for (const h of hits) {
-      const r = h && h.result;
-      if (!r || !r.title) continue;
-      const artist = (r.primary_artist && r.primary_artist.name) ? String(r.primary_artist.name).trim() : '';
-      if (!artist) continue;
-      const rawHl = (Array.isArray(h.highlights) && h.highlights[0] && h.highlights[0].value)
-        ? String(h.highlights[0].value)
-        : '';
-      const snippet = rawHl.replace(/\s+/g, ' ').trim().slice(0, 84);
-      matches.push({
-        title: String(r.title).trim(),
-        artist,
-        snippet,
-        source: 'genius'
-      });
-      if (matches.length >= 3) break;
-    }
-    return matches;
-  } catch (_) {
-    return [];
-  }
-}
 
 async function identifySongsByLyricsWithGemini(query, env) {
   const apiKey = (env && env.GEMINI_API_KEY) ? String(env.GEMINI_API_KEY).trim() : '';
@@ -1902,10 +1863,7 @@ async function handleLyricsSearchRequest(request, env, ctx, reqUrl, corsHeaders,
   const cached = await cache.match(cacheKey);
   if (cached) return respondWithCached(cached, allowedOrigin, 'EDGE-HIT');
 
-  let matches = await searchGeniusLyrics(rawQ);
-  if (matches.length === 0) {
-    matches = await identifySongsByLyricsWithGemini(rawQ, env);
-  }
+  const matches = await identifySongsByLyricsWithGemini(rawQ, env);
 
   const maxAge = matches.length > 0 ? 604800 : 21600; // 7d hit, 6h miss
   const response = new Response(JSON.stringify({ ok: true, version: WORKER_VERSION, matches }), {

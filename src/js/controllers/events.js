@@ -3808,7 +3808,6 @@ function applyLateLyricMatchToDom(q, reqSeq, lyricMatch) {
 function executeSpotifySearch(q, reqSeq) {
   inFlightSearchQuery = q;
   abortInFlightLyricsSearch();
-  const lyricsPromise = startParallelLyricsLookup(q, reqSeq);
 
   return spotifyFetch(`/search?q=${encodeURIComponent(q)}&type=track,album,artist,playlist&limit=10`)
     .then(async (res) => {
@@ -3837,27 +3836,28 @@ function executeSpotifySearch(q, reqSeq) {
       };
 
       const strength = computeSearchDirectMatchStrength(q, payload.tracks, payload.artists, payload.albums);
-      if (strength.bestScore >= 92) {
-        // Spotify already found a strong direct title/artist/album match -> cancel Worker and render immediately!
-        abortInFlightLyricsSearch();
-      } else if (lyricsPromise) {
-        // Hold the existing skeleton briefly (max 1.1s) so lyric match + results paint in ONE clean frame (zero pop-in!)
-        const raced = await Promise.race([
-          lyricsPromise.then((m) => ({ done: true, match: m })),
-          new Promise((resolve) => setTimeout(() => resolve({ done: false, match: null }), 1100))
-        ]);
-        if (reqSeq !== searchReqSeq) return;
-        if (raced && raced.done && raced.match && raced.match.track) {
-          payload.lyricMatch = {
-            track: raced.match.track,
-            snippet: raced.match.snippet || q
-          };
-          if (!payload.tracks.some((t) => t && t.id === raced.match.track.id)) {
-            payload.tracks = [raced.match.track, ...payload.tracks];
+      if (strength.bestScore < 92) {
+        // Only touch the Worker when Spotify did NOT find a strong direct title/artist/album match (0 wasted Gemini calls!)
+        const lyricsPromise = startParallelLyricsLookup(q, reqSeq);
+        if (lyricsPromise) {
+          // Hold the existing skeleton briefly (max 1.15s) so lyric match + results paint in ONE clean frame (zero pop-in!)
+          const raced = await Promise.race([
+            lyricsPromise.then((m) => ({ done: true, match: m })),
+            new Promise((resolve) => setTimeout(() => resolve({ done: false, match: null }), 1150))
+          ]);
+          if (reqSeq !== searchReqSeq) return;
+          if (raced && raced.done && raced.match && raced.match.track) {
+            payload.lyricMatch = {
+              track: raced.match.track,
+              snippet: raced.match.snippet || q
+            };
+            if (!payload.tracks.some((t) => t && t.id === raced.match.track.id)) {
+              payload.tracks = [raced.match.track, ...payload.tracks];
+            }
+          } else if (raced && !raced.done) {
+            // If slow cellular, paint Spotify now and smoothly crossfade only the Top Result slot if it arrives
+            lyricsPromise.then((lateMatch) => applyLateLyricMatchToDom(q, reqSeq, lateMatch));
           }
-        } else if (raced && !raced.done) {
-          // If still resolving on slow cellular, paint Spotify now and smoothly crossfade only the Top Result slot if it arrives
-          lyricsPromise.then((lateMatch) => applyLateLyricMatchToDom(q, reqSeq, lateMatch));
         }
       }
 
