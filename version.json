@@ -1,6 +1,6 @@
 {
   "version": "2.2.6",
-  "build": "2026.12.21-179",
+  "build": "2026.12.21-180",
   "title": "Play sin error 404 al volver de segundo plano",
   "notes": [
     "Si tocas Play justo al volver de segundo plano mientras librespot reconecta, espera automáticamente hasta 7 s a que quede listo y reproduce por IPC sin dar error 404 Device not found",
