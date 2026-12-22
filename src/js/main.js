@@ -2219,6 +2219,81 @@ syncLitePerfUI();
     } catch (_) { }
   }
 
+  // --- Tono automático: muestrea lo que hay detrás de la barra (como iOS) ---
+  const imgLumCache = new Map();
+  function imgLuminance(src) {
+    if (imgLumCache.has(src)) return imgLumCache.get(src);
+    imgLumCache.set(src, null);
+    const im = new Image();
+    im.crossOrigin = 'anonymous';
+    im.onload = () => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = 8; c.height = 8;
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        // franja superior de la imagen (donde queda la barra)
+        ctx.drawImage(im, 0, 0, im.naturalWidth, Math.max(1, im.naturalHeight * 0.25), 0, 0, 8, 8);
+        const px = ctx.getImageData(0, 0, 8, 8).data;
+        let sum = 0;
+        for (let i = 0; i < px.length; i += 4) sum += (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) / 255;
+        imgLumCache.set(src, sum / 64);
+      } catch (_) { }
+    };
+    im.src = src;
+    return null;
+  }
+  function parseRgb(str) {
+    const m = /rgba?\(([^)]+)\)/.exec(str || '');
+    if (!m) return null;
+    const p = m[1].split(',').map((v) => parseFloat(v));
+    return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+  }
+  function sampleLuminanceAt(x, y) {
+    const els = document.elementsFromPoint(x, y);
+    for (const el of els) {
+      if (el.closest && el.closest('#iosStatusBar')) continue;
+      if (el === document.documentElement) continue;
+      if (el.tagName === 'IMG' && el.currentSrc) {
+        const l = imgLuminance(el.currentSrc);
+        if (l != null) return l;
+        continue;
+      }
+      const cs = getComputedStyle(el);
+      if (cs.opacity === '0' || cs.visibility === 'hidden') continue;
+      const bi = /url\(["']?([^"')]+)["']?\)/.exec(cs.backgroundImage || '');
+      if (bi) {
+        const l = imgLuminance(bi[1]);
+        if (l != null) return l;
+      }
+      const c = parseRgb(cs.backgroundColor);
+      if (c && c.a > 0.6) return (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255;
+    }
+    return null;
+  }
+  let autoToneLight = null;
+  function updateAutoTone() {
+    if (!enabled || !document.body) return;
+    if (document.body.classList.contains('np-fully-open')) return;
+    const h = (document.getElementById('iosStatusBar') || {}).offsetHeight || 40;
+    const y = Math.round(h / 2);
+    const w = window.innerWidth;
+    const vals = [0.2, 0.5, 0.8].map((f) => sampleLuminanceAt(Math.round(w * f), y)).filter((v) => v != null);
+    if (!vals.length) { document.body.dataset.iosBarAuto = '0'; return; }
+    const lum = vals.reduce((a, b) => a + b, 0) / vals.length;
+    // histéresis para evitar parpadeo
+    const light = autoToneLight === null ? lum > 0.55 : (autoToneLight ? lum > 0.45 : lum > 0.62);
+    autoToneLight = light;
+    document.body.dataset.iosBarAuto = '1';
+    document.body.setAttribute('data-ios-bar-tone', light ? 'light' : 'dark');
+  }
+  let autoToneRaf = 0;
+  function scheduleAutoTone() {
+    if (autoToneRaf) return;
+    autoToneRaf = requestAnimationFrame(() => { autoToneRaf = 0; updateAutoTone(); });
+  }
+  setInterval(() => { if (enabled && !document.hidden) updateAutoTone(); }, 700);
+  window.addEventListener('scroll', scheduleAutoTone, { capture: true, passive: true });
+
   function applyEnabled(next) {
     enabled = Boolean(next);
     safeStorage.setItem(STORAGE_KEY, enabled ? '1' : '0');

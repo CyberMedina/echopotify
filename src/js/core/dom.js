@@ -207,7 +207,7 @@ function syncSystemBarsColor(forceRepaint = false) {
       lightIcons = false;
     }
     if (document.body) {
-      document.body.setAttribute('data-ios-bar-tone', lightIcons ? 'light' : 'dark');
+      if (document.body.dataset.iosBarAuto !== '1') document.body.setAttribute('data-ios-bar-tone', lightIcons ? 'light' : 'dark');
       document.body.setAttribute('data-ios-bar-hidden', shouldBeImmersive ? 'true' : 'false');
     }
     try {

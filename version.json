@@ -1,8 +1,8 @@
 {
-  "version": "2.4.4",
-  "build": "2026.12.21-193",
-  "title": "Barra de estado con más aire",
+  "version": "2.4.5",
+  "build": "2026.12.21-194",
+  "title": "Tono de la barra automático",
   "notes": [
-    "Barra más alta, contenido bajado y hora más grande para que no quede pegada arriba"
+    "La hora y los íconos de la barra cambian a blanco o negro según lo que hay detrás (portadas, encabezados, fondos)"
   ]
 }
