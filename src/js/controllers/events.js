@@ -33,6 +33,19 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
+  const artistPlayTrigger = e.target.closest('.search-top-play-btn[data-play-artist-id]');
+  if (artistPlayTrigger) {
+    e.stopPropagation();
+    const artistId = artistPlayTrigger.getAttribute('data-play-artist-id') || '';
+    const artistName = artistPlayTrigger.getAttribute('data-play-artist-name') || 'Artista';
+    const cover = artistPlayTrigger.getAttribute('data-cover') || '';
+    const thumb = artistPlayTrigger.getAttribute('data-thumb') || cover;
+    if (typeof playArtistFromSearch === 'function') {
+      playArtistFromSearch(artistId, artistName, thumb, cover);
+    }
+    return;
+  }
+
   const topPlayTrigger = e.target.closest('.search-top-play-btn[data-play-direct-uri]');
   if (topPlayTrigger) {
     e.stopPropagation();
@@ -3397,9 +3410,8 @@ function buildTopResultCardHTML(query, tracks, artists, albums, playlists, lyric
       };
     }
     const safeName = (topArtist.name || '').replace(/"/g, '&quot;');
-    const artistPlayUri = topTrack ? topTrack.uri : '';
-    const playBtnHtml = artistPlayUri
-      ? `<button type="button" class="search-top-play-btn" data-play-direct-uri="${artistPlayUri}" data-title="${(topTrack.name || '').replace(/"/g, '&quot;')}" data-artist="${(topTrack.artists ? topTrack.artists.map(a => a.name).join(', ') : safeName).replace(/"/g, '&quot;')}" data-cover="${avatarLarge}" data-thumb="${avatar}" aria-label="Reproducir">${playSvg}</button>`
+    const playBtnHtml = topArtist.id
+      ? `<button type="button" class="search-top-play-btn" data-play-artist-id="${escapeHtml(topArtist.id)}" data-play-artist-name="${safeName}" data-cover="${avatarLarge}" data-thumb="${avatar}" aria-label="Reproducir ${safeName}">${playSvg}</button>`
       : '';
     return `
       <div class="search-top-result-card"
@@ -3982,6 +3994,130 @@ if (searchClearBtnEl) {
 // --------------------------------------------------------------------------
 // VOICE SEARCH CONTROLLER (Native Android SpeechRecognizer + Web Speech fallback)
 // --------------------------------------------------------------------------
+async function playArtistFromSearch(artistSpotifyId, artistName, avatar = '', avatarLarge = '') {
+  const cleanArtId = String(artistSpotifyId || '').replace(/^art_/, '').trim();
+  const displayName = String(artistName || 'Artista').trim();
+  if (!cleanArtId && !displayName) return;
+
+  if (typeof Haptics !== 'undefined' && Haptics.playToggle) Haptics.playToggle(true);
+
+  const entityId = cleanArtId ? `art_${cleanArtId}` : '';
+  const existingEntity = entityId && liveCatalog.entities ? liveCatalog.entities[entityId] : null;
+  let tracks = (existingEntity && Array.isArray(existingEntity.tracks) && existingEntity.tracks.length > 0)
+    ? existingEntity.tracks
+    : [];
+
+  const mapRawTracks = (rawList) => (rawList || []).filter(tr => tr && tr.uri).map((tr, i) => {
+    const imgs = (tr.album && Array.isArray(tr.album.images)) ? tr.album.images : [];
+    const fallbackCover = avatarLarge || avatar || DEFAULT_ALBUM_COVER;
+    return {
+      num: i + 1,
+      id: tr.id,
+      uri: tr.uri,
+      title: tr.name,
+      artist: tr.artists ? tr.artists.map(a => a.name).join(', ') : displayName,
+      artists: tr.artists || [{ id: cleanArtId, name: displayName }],
+      album: tr.album ? tr.album.name : 'Top Tracks',
+      thumb: imgs.length > 0 ? getSpotifyImage(imgs, 'small') : (avatar || fallbackCover),
+      cover: imgs.length > 0 ? getSpotifyImage(imgs, 'medium') : fallbackCover,
+      coverLarge: imgs.length > 0 ? getSpotifyImage(imgs, 'large') : fallbackCover,
+      duration: Math.round((tr.duration_ms || 200000) / 1000)
+    };
+  });
+
+  if (tracks.length === 0 && spotifyAuth.accessToken) {
+    if (cleanArtId && /^[0-9A-Za-z]{22}$/.test(cleanArtId)) {
+      try {
+        let topRes = await spotifyFetch(`/artists/${encodeURIComponent(cleanArtId)}/top-tracks?market=from_token`);
+        if (!topRes || !Array.isArray(topRes.tracks) || topRes.tracks.length === 0) {
+          topRes = await spotifyFetch(`/artists/${encodeURIComponent(cleanArtId)}/top-tracks?market=US`);
+        }
+        if (topRes && Array.isArray(topRes.tracks) && topRes.tracks.length > 0) {
+          tracks = mapRawTracks(topRes.tracks);
+        }
+      } catch (_) { }
+    }
+    // Fallback if /top-tracks is unavailable: search tracks specifically by this artist
+    if (tracks.length === 0 && displayName) {
+      try {
+        const q = encodeURIComponent(`artist:"${displayName}"`);
+        const searchRes = await spotifyFetch(`/search?q=${q}&type=track&limit=20&market=from_token`);
+        const rawItems = (searchRes && searchRes.tracks && Array.isArray(searchRes.tracks.items)) ? searchRes.tracks.items : [];
+        const normTarget = normalizeSearchRankText(displayName);
+        const byArtist = rawItems.filter(tr => {
+          const arts = Array.isArray(tr.artists) ? tr.artists : [];
+          return arts.some(a =>
+            (cleanArtId && a.id === cleanArtId) ||
+            (normTarget && normalizeSearchRankText(a.name || '') === normTarget)
+          );
+        });
+        const picked = byArtist.length > 0 ? byArtist : rawItems;
+        picked.sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+        tracks = mapRawTracks(picked);
+      } catch (_) { }
+    }
+  }
+
+  if (tracks.length === 0) {
+    if (entityId && typeof openEntityDetail === 'function') openEntityDetail(entityId);
+    if (typeof showToast === 'function') showToast(`No se encontraron canciones de ${displayName}`, false);
+    return;
+  }
+
+  if (existingEntity) {
+    existingEntity.tracks = tracks;
+  } else if (entityId && liveCatalog && liveCatalog.entities) {
+    liveCatalog.entities[entityId] = {
+      id: entityId,
+      spotifyId: cleanArtId,
+      type: 'artist',
+      uri: `spotify:artist:${cleanArtId}`,
+      title: displayName,
+      name: displayName,
+      cover: avatar || tracks[0].cover,
+      coverLarge: avatarLarge || avatar || tracks[0].coverLarge,
+      tracks
+    };
+  }
+
+  const first = tracks[0];
+  const upcoming = tracks.slice(1);
+  if (typeof clearAutoplayRadioSession === 'function') clearAutoplayRadioSession();
+  state.sdkNextTracks = [];
+  state.hasCustomReorderedQueue = false;
+  state.singleTrackPlayback = false;
+  state.isLocalContextQueue = true;
+  state.activeContextType = 'artist';
+  state.activeContextId = entityId;
+  state.activeContextUri = '';
+  state.activeContextName = displayName;
+  state.playbackHistory = [];
+  state.contextUpcomingTracks = upcoming;
+  state.liveQueueTracks = (typeof normalizeApiTrack === 'function')
+    ? upcoming.map(normalizeApiTrack).filter(Boolean)
+    : upcoming;
+
+  applyTrackToUI({
+    id: cleanTrackId(first.id || first.uri),
+    uri: first.uri,
+    name: first.title,
+    artist: first.artist,
+    artists: first.artists,
+    album: first.album || 'Top Tracks',
+    thumb: first.thumb,
+    cover: first.cover,
+    coverLarge: first.coverLarge || first.cover,
+    duration: first.duration || 210
+  }, 0, true);
+
+  if (typeof openNowPlaying === 'function') openNowPlaying();
+
+  const uris = tracks.slice(0, 50).map(t => t.uri).filter(Boolean);
+  if (uris.length > 0 && typeof playSpotifyUris === 'function') {
+    playSpotifyUris(uris, upcoming, { keepLocalContext: true });
+  }
+}
+
 (function initVoiceSearchController() {
   const voiceBtn = document.getElementById('searchVoiceBtn');
   if (!voiceBtn) return;
@@ -3990,6 +4126,7 @@ if (searchClearBtnEl) {
   let pausedPlaybackForVoice = false;
   let webRecognition = null;
   let handledFinal = false;
+  let hadPartialHaptic = false;
 
   const hasNativeVoice = () => Boolean(
     typeof window !== 'undefined' &&
@@ -4025,9 +4162,9 @@ if (searchClearBtnEl) {
     `;
     document.body.appendChild(sheet);
     sheet.addEventListener('click', (ev) => {
-      if (ev.target === sheet) cancelVoiceSearch(true);
+      if (ev.target === sheet) cancelVoiceSearch(true, true);
     });
-    sheet.querySelector('#voiceSheetCancelBtn').addEventListener('click', () => cancelVoiceSearch(true));
+    sheet.querySelector('#voiceSheetCancelBtn').addEventListener('click', () => cancelVoiceSearch(true, true));
     return sheet;
   }
 
@@ -4070,7 +4207,10 @@ if (searchClearBtnEl) {
     }
   }
 
-  function cancelVoiceSearch(shouldResume = true) {
+  function cancelVoiceSearch(shouldResume = true, withHaptic = true) {
+    if (withHaptic && typeof Haptics !== 'undefined' && Haptics.sheetDismiss) {
+      Haptics.sheetDismiss();
+    }
     if (hasNativeVoice() && typeof window.SpotiEchoNative.stopVoiceSearch === 'function') {
       try { window.SpotiEchoNative.stopVoiceSearch(); } catch (_) { }
     }
@@ -4093,24 +4233,28 @@ if (searchClearBtnEl) {
     // 1. Quick transport voice commands
     if (/^(siguiente|siguiente cancion|cambia|cambia de cancion|pasa|next)$/.test(norm)) {
       pausedPlaybackForVoice = false;
-      if (typeof skipNext === 'function') skipNext();
+      if (typeof Haptics !== 'undefined' && Haptics.playToggle) Haptics.playToggle(true);
+      if (typeof skipNextTrack === 'function') skipNextTrack();
       if (typeof showToast === 'function') showToast('Siguiente canción', true);
       return;
     }
     if (/^(anterior|cancion anterior|atras|regresa|previous)$/.test(norm)) {
       pausedPlaybackForVoice = false;
-      if (typeof skipPrev === 'function') skipPrev();
+      if (typeof Haptics !== 'undefined' && Haptics.playToggle) Haptics.playToggle(true);
+      if (typeof skipPrevTrack === 'function') skipPrevTrack();
       if (typeof showToast === 'function') showToast('Canción anterior', true);
       return;
     }
     if (/^(pausa|pausar|deten|detener|para|stop)$/.test(norm)) {
       pausedPlaybackForVoice = false;
+      if (typeof Haptics !== 'undefined' && Haptics.playToggle) Haptics.playToggle(false);
       if (typeof state !== 'undefined' && state.isPlaying && typeof togglePlayPause === 'function') togglePlayPause();
       if (typeof showToast === 'function') showToast('Reproducción en pausa', true);
       return;
     }
     if (/^(reanuda|reanudar|sigue|continua|play|reproducir)$/.test(norm)) {
       pausedPlaybackForVoice = false;
+      if (typeof Haptics !== 'undefined' && Haptics.playToggle) Haptics.playToggle(true);
       if (typeof state !== 'undefined' && !state.isPlaying && typeof togglePlayPause === 'function') togglePlayPause();
       return;
     }
@@ -4141,8 +4285,14 @@ if (searchClearBtnEl) {
 
     if (shouldAutoPlay && reqSeq === searchReqSeq) {
       pausedPlaybackForVoice = false;
-      const playEl = document.querySelector('#searchResultsContainer .search-top-play-btn[data-play-direct-uri], #searchResultsContainer .search-top-result-card[data-play-direct-uri], #searchResultsContainer .search-track-row[data-play-direct-uri]');
+      const playEl = document.querySelector(
+        '#searchResultsContainer .search-top-play-btn[data-play-artist-id], ' +
+        '#searchResultsContainer .search-top-play-btn[data-play-direct-uri], ' +
+        '#searchResultsContainer .search-top-result-card[data-play-direct-uri], ' +
+        '#searchResultsContainer .search-track-row[data-play-direct-uri]'
+      );
       if (playEl) {
+        if (typeof Haptics !== 'undefined' && Haptics.playToggle) Haptics.playToggle(true);
         playEl.click();
       } else if (typeof showToast === 'function') {
         showToast(`Resultados para «${query}»`, true);
@@ -4156,20 +4306,28 @@ if (searchClearBtnEl) {
     if (!evt || typeof evt !== 'object') return;
     const type = String(evt.event || '');
     if (type === 'ready') {
+      hadPartialHaptic = false;
+      if (typeof Haptics !== 'undefined' && Haptics.sheetOpen) Haptics.sheetOpen();
       setVoiceSheetUI('Escuchando…', 'Di una canción, artista o letra…', true);
       updateWaveBars(0.22);
     } else if (type === 'rms') {
       if (isListening) updateWaveBars(Number(evt.level) || 0.12);
     } else if (type === 'partial') {
       const txt = String(evt.text || '').trim();
-      if (txt) setVoiceSheetUI('Escuchando…', txt, false);
+      if (txt) {
+        if (!hadPartialHaptic) {
+          hadPartialHaptic = true;
+          if (typeof Haptics !== 'undefined' && Haptics.tick) Haptics.tick();
+        }
+        setVoiceSheetUI('Escuchando…', txt, false);
+      }
     } else if (type === 'result') {
       if (handledFinal) return;
       handledFinal = true;
       const txt = String(evt.text || '').trim();
       if (txt) {
         setVoiceSheetUI('Entendido', txt, false);
-        if (typeof Haptics !== 'undefined' && Haptics.success) Haptics.success();
+        if (typeof Haptics !== 'undefined' && Haptics.toggle) Haptics.toggle(true);
       }
       setTimeout(() => {
         closeVoiceSheet();
@@ -4178,12 +4336,14 @@ if (searchClearBtnEl) {
     } else if (type === 'error') {
       if (handledFinal) return;
       handledFinal = true;
+      if (typeof Haptics !== 'undefined' && Haptics.sliderBound) Haptics.sliderBound();
       const msg = String(evt.message || 'No se pudo reconocer la voz');
       closeVoiceSheet();
       resumeMusicIfPausedForVoice();
       if (typeof showToast === 'function') showToast(msg, false);
     } else if (type === 'end') {
       if (!handledFinal) {
+        if (typeof Haptics !== 'undefined' && Haptics.sheetDismiss) Haptics.sheetDismiss();
         closeVoiceSheet();
         resumeMusicIfPausedForVoice();
       }
@@ -4192,14 +4352,15 @@ if (searchClearBtnEl) {
 
   function startVoiceSearch() {
     if (isListening) {
-      cancelVoiceSearch(true);
+      cancelVoiceSearch(true, true);
       return;
     }
-    if (typeof Haptics !== 'undefined' && Haptics.selection) Haptics.selection();
+    if (typeof Haptics !== 'undefined' && Haptics.tap) Haptics.tap();
 
     const useNative = hasNativeVoice();
     const isAndroidNativeApp = Boolean(typeof window !== 'undefined' && window.SpotiEchoNative);
     if (isAndroidNativeApp && !useNative) {
+      if (typeof Haptics !== 'undefined' && Haptics.sliderBound) Haptics.sliderBound();
       if (typeof showToast === 'function') {
         showToast('Actualiza al APK v1.3.11 en Ajustes para usar la búsqueda por voz', true);
       }
@@ -4207,6 +4368,7 @@ if (searchClearBtnEl) {
     }
     const WebCtor = !useNative ? getWebSpeechCtor() : null;
     if (!useNative && !WebCtor) {
+      if (typeof Haptics !== 'undefined' && Haptics.sliderBound) Haptics.sliderBound();
       if (typeof showToast === 'function') {
         showToast('Tu navegador no soporta búsqueda por voz', true);
       }
@@ -4221,6 +4383,7 @@ if (searchClearBtnEl) {
     }
 
     handledFinal = false;
+    hadPartialHaptic = false;
     isListening = true;
     voiceBtn.classList.add('is-listening');
     const sheet = ensureVoiceSheet();
@@ -4234,11 +4397,13 @@ if (searchClearBtnEl) {
       try {
         const started = window.SpotiEchoNative.startVoiceSearch(lang);
         if (!started) {
+          if (typeof Haptics !== 'undefined' && Haptics.sliderBound) Haptics.sliderBound();
           closeVoiceSheet();
           resumeMusicIfPausedForVoice();
           if (typeof showToast === 'function') showToast('Reconocimiento de voz no disponible en este dispositivo', false);
         }
       } catch (_) {
+        if (typeof Haptics !== 'undefined' && Haptics.sliderBound) Haptics.sliderBound();
         closeVoiceSheet();
         resumeMusicIfPausedForVoice();
       }

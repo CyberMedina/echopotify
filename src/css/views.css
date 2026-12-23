@@ -2780,8 +2780,11 @@ body.theme-dark .search-lyric-pill {
 
 /* Search Bar Voice Microphone Button & Liquid Glass Voice Sheet */
 .search-voice-btn {
-  width: 34px;
-  height: 34px;
+  position: relative;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   border-radius: 50%;
   border: none;
   background: transparent;
@@ -2791,19 +2794,28 @@ body.theme-dark .search-lyric-pill {
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  margin-left: 2px;
+  margin: -5px -6px -5px 4px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   transition: color 0.16s ease, background 0.16s ease, transform 0.14s ease;
 }
 
+.search-voice-btn::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+}
+
 .search-voice-btn:active {
-  transform: scale(0.92);
-  background: rgba(128, 128, 128, 0.16);
+  transform: scale(0.9);
+  background: rgba(128, 128, 128, 0.18);
   color: var(--text-primary);
 }
 
 .search-voice-btn.is-listening {
   color: #ff3b30;
-  background: rgba(255, 59, 48, 0.14);
+  background: rgba(255, 59, 48, 0.16);
 }
 
 .voice-sheet-backdrop {

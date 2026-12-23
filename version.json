@@ -1,10 +1,10 @@
 {
-  "version": "2.4.23",
-  "build": "2026.12.22-212",
-  "title": "Prioridad total al audio al cambiar de canción",
+  "version": "2.4.24",
+  "build": "2026.12.22-213",
+  "title": "Buscador por voz más táctil y reproducción completa de artistas",
   "notes": [
-    "El audio ahora tiene prioridad absoluta: portadas animadas, letras y cola esperan a que la música empiece a sonar antes de descargar",
-    "Eliminamos descargas duplicadas de la cola (/me/player/queue) y evitamos que saltos rápidos saturen tu conexión",
-    "Mensaje claro en APKs anteriores cuando falta actualizar para usar el buscador por voz"
+    "Botón del micrófono más grande (44×44 pt + área táctil extendida) para tocarlo fácil al primer intento",
+    "Feedback háptico real en cada paso del flujo de voz (abrir, escuchar, detectar palabras, confirmar, cancelar y reproducir)",
+    "Al decir «reproduce <artista>» o tocar Play en un artista ahora reproduce sus mejores canciones y encola su repertorio completo"
   ]
 }
