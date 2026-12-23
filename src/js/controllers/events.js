@@ -3979,6 +3979,313 @@ if (searchClearBtnEl) {
   });
 }
 
+// --------------------------------------------------------------------------
+// VOICE SEARCH CONTROLLER (Native Android SpeechRecognizer + Web Speech fallback)
+// --------------------------------------------------------------------------
+(function initVoiceSearchController() {
+  const voiceBtn = document.getElementById('searchVoiceBtn');
+  if (!voiceBtn) return;
+
+  let isListening = false;
+  let pausedPlaybackForVoice = false;
+  let webRecognition = null;
+  let handledFinal = false;
+
+  const hasNativeVoice = () => Boolean(
+    typeof window !== 'undefined' &&
+    window.SpotiEchoNative &&
+    typeof window.SpotiEchoNative.startVoiceSearch === 'function'
+  );
+  const getWebSpeechCtor = () => (typeof window !== 'undefined')
+    ? (window.SpeechRecognition || window.webkitSpeechRecognition || null)
+    : null;
+
+  function ensureVoiceSheet() {
+    let sheet = document.getElementById('voiceSearchOverlay');
+    if (sheet) return sheet;
+    sheet = document.createElement('div');
+    sheet.id = 'voiceSearchOverlay';
+    sheet.className = 'voice-sheet-backdrop';
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-modal', 'true');
+    sheet.innerHTML = `
+      <div class="voice-sheet-card">
+        <div class="voice-wave-wrap" id="voiceWaveBars" aria-hidden="true">
+          <span class="voice-wave-bar"></span>
+          <span class="voice-wave-bar"></span>
+          <span class="voice-wave-bar"></span>
+          <span class="voice-wave-bar"></span>
+          <span class="voice-wave-bar"></span>
+        </div>
+        <div class="voice-sheet-status" id="voiceSheetStatus">Escuchando…</div>
+        <p class="voice-sheet-transcript is-placeholder" id="voiceSheetTranscript">Di una canción, artista o letra…</p>
+        <p class="voice-sheet-hint">También puedes decir «pon Bad Bunny» o «siguiente»</p>
+        <button type="button" class="voice-sheet-cancel-btn" id="voiceSheetCancelBtn">Cancelar</button>
+      </div>
+    `;
+    document.body.appendChild(sheet);
+    sheet.addEventListener('click', (ev) => {
+      if (ev.target === sheet) cancelVoiceSearch(true);
+    });
+    sheet.querySelector('#voiceSheetCancelBtn').addEventListener('click', () => cancelVoiceSearch(true));
+    return sheet;
+  }
+
+  function updateWaveBars(level = 0.15) {
+    const wrap = document.getElementById('voiceWaveBars');
+    if (!wrap) return;
+    const clamped = Math.max(0.08, Math.min(1, Number(level) || 0.12));
+    const weights = [0.55, 0.85, 1.0, 0.82, 0.52];
+    const bars = wrap.querySelectorAll('.voice-wave-bar');
+    bars.forEach((bar, i) => {
+      const jitter = 0.86 + Math.random() * 0.28;
+      const h = Math.round(10 + clamped * 32 * weights[i] * jitter);
+      bar.style.height = `${Math.max(10, Math.min(44, h))}px`;
+    });
+  }
+
+  function setVoiceSheetUI(statusText, transcriptText, isPlaceholder = false) {
+    const stEl = document.getElementById('voiceSheetStatus');
+    const trEl = document.getElementById('voiceSheetTranscript');
+    if (stEl && typeof statusText === 'string') stEl.textContent = statusText;
+    if (trEl && typeof transcriptText === 'string') {
+      trEl.textContent = transcriptText;
+      trEl.classList.toggle('is-placeholder', Boolean(isPlaceholder));
+    }
+  }
+
+  function closeVoiceSheet() {
+    isListening = false;
+    voiceBtn.classList.remove('is-listening');
+    const sheet = document.getElementById('voiceSearchOverlay');
+    if (sheet) sheet.classList.remove('is-open');
+    updateWaveBars(0.08);
+  }
+
+  function resumeMusicIfPausedForVoice() {
+    if (!pausedPlaybackForVoice) return;
+    pausedPlaybackForVoice = false;
+    if (typeof state !== 'undefined' && !state.isPlaying && typeof togglePlayPause === 'function') {
+      togglePlayPause();
+    }
+  }
+
+  function cancelVoiceSearch(shouldResume = true) {
+    if (hasNativeVoice() && typeof window.SpotiEchoNative.stopVoiceSearch === 'function') {
+      try { window.SpotiEchoNative.stopVoiceSearch(); } catch (_) { }
+    }
+    if (webRecognition) {
+      try { webRecognition.abort(); } catch (_) { }
+      webRecognition = null;
+    }
+    closeVoiceSheet();
+    if (shouldResume) resumeMusicIfPausedForVoice();
+  }
+
+  async function executeVoiceTranscript(rawText) {
+    const text = String(rawText || '').trim();
+    if (!text) {
+      resumeMusicIfPausedForVoice();
+      return;
+    }
+    const norm = normalizeSearchRankText(text);
+
+    // 1. Quick transport voice commands
+    if (/^(siguiente|siguiente cancion|cambia|cambia de cancion|pasa|next)$/.test(norm)) {
+      pausedPlaybackForVoice = false;
+      if (typeof skipNext === 'function') skipNext();
+      if (typeof showToast === 'function') showToast('Siguiente canción', true);
+      return;
+    }
+    if (/^(anterior|cancion anterior|atras|regresa|previous)$/.test(norm)) {
+      pausedPlaybackForVoice = false;
+      if (typeof skipPrev === 'function') skipPrev();
+      if (typeof showToast === 'function') showToast('Canción anterior', true);
+      return;
+    }
+    if (/^(pausa|pausar|deten|detener|para|stop)$/.test(norm)) {
+      pausedPlaybackForVoice = false;
+      if (typeof state !== 'undefined' && state.isPlaying && typeof togglePlayPause === 'function') togglePlayPause();
+      if (typeof showToast === 'function') showToast('Reproducción en pausa', true);
+      return;
+    }
+    if (/^(reanuda|reanudar|sigue|continua|play|reproducir)$/.test(norm)) {
+      pausedPlaybackForVoice = false;
+      if (typeof state !== 'undefined' && !state.isPlaying && typeof togglePlayPause === 'function') togglePlayPause();
+      return;
+    }
+
+    // 2. Direct play command: "pon / ponme / reproduce / toca / escucha / play <query>"
+    const directPlayMatch = text.match(/^(?:ponme|pon|reproduce|toca|escucha|escuchar|play)\s+(.+)$/i);
+    const shouldAutoPlay = Boolean(directPlayMatch && directPlayMatch[1] && directPlayMatch[1].trim().length >= 2);
+    const query = shouldAutoPlay ? directPlayMatch[1].trim() : text;
+
+    if (typeof navigateTo === 'function' && (typeof state === 'undefined' || state.activeScreen !== 'search')) {
+      navigateTo('search');
+    }
+    if (searchInputEl) {
+      searchInputEl.value = query;
+      if (typeof searchInputEl.blur === 'function') searchInputEl.blur();
+    }
+    clearTimeout(searchDebounce);
+    setSearchViewMode(true);
+    searchStickyCtrl.reset();
+
+    const resultsContainer = document.getElementById('searchResultsContainer');
+    if (resultsContainer && resultsContainer.dataset.showingSkeleton !== '1') {
+      resultsContainer.innerHTML = buildSearchLoadingSkeletonHTML();
+      resultsContainer.dataset.showingSkeleton = '1';
+    }
+    const reqSeq = ++searchReqSeq;
+    await executeSpotifySearch(query, reqSeq);
+
+    if (shouldAutoPlay && reqSeq === searchReqSeq) {
+      pausedPlaybackForVoice = false;
+      const playEl = document.querySelector('#searchResultsContainer .search-top-play-btn[data-play-direct-uri], #searchResultsContainer .search-top-result-card[data-play-direct-uri], #searchResultsContainer .search-track-row[data-play-direct-uri]');
+      if (playEl) {
+        playEl.click();
+      } else if (typeof showToast === 'function') {
+        showToast(`Resultados para «${query}»`, true);
+      }
+    } else {
+      resumeMusicIfPausedForVoice();
+    }
+  }
+
+  window.onNativeVoiceEvent = function onNativeVoiceEvent(evt) {
+    if (!evt || typeof evt !== 'object') return;
+    const type = String(evt.event || '');
+    if (type === 'ready') {
+      setVoiceSheetUI('Escuchando…', 'Di una canción, artista o letra…', true);
+      updateWaveBars(0.22);
+    } else if (type === 'rms') {
+      if (isListening) updateWaveBars(Number(evt.level) || 0.12);
+    } else if (type === 'partial') {
+      const txt = String(evt.text || '').trim();
+      if (txt) setVoiceSheetUI('Escuchando…', txt, false);
+    } else if (type === 'result') {
+      if (handledFinal) return;
+      handledFinal = true;
+      const txt = String(evt.text || '').trim();
+      if (txt) {
+        setVoiceSheetUI('Entendido', txt, false);
+        if (typeof Haptics !== 'undefined' && Haptics.success) Haptics.success();
+      }
+      setTimeout(() => {
+        closeVoiceSheet();
+        executeVoiceTranscript(txt);
+      }, 240);
+    } else if (type === 'error') {
+      if (handledFinal) return;
+      handledFinal = true;
+      const msg = String(evt.message || 'No se pudo reconocer la voz');
+      closeVoiceSheet();
+      resumeMusicIfPausedForVoice();
+      if (typeof showToast === 'function') showToast(msg, false);
+    } else if (type === 'end') {
+      if (!handledFinal) {
+        closeVoiceSheet();
+        resumeMusicIfPausedForVoice();
+      }
+    }
+  };
+
+  function startVoiceSearch() {
+    if (isListening) {
+      cancelVoiceSearch(true);
+      return;
+    }
+    if (typeof Haptics !== 'undefined' && Haptics.selection) Haptics.selection();
+
+    const useNative = hasNativeVoice();
+    const WebCtor = !useNative ? getWebSpeechCtor() : null;
+    if (!useNative && !WebCtor) {
+      if (typeof showToast === 'function') {
+        showToast('Actualiza al APK v1.3.11 para usar la búsqueda por voz nativa', true);
+      }
+      return;
+    }
+
+    // Pause active music temporarily so the microphone captures clean speech
+    pausedPlaybackForVoice = false;
+    if (typeof state !== 'undefined' && state.isPlaying && typeof togglePlayPause === 'function') {
+      pausedPlaybackForVoice = true;
+      togglePlayPause();
+    }
+
+    handledFinal = false;
+    isListening = true;
+    voiceBtn.classList.add('is-listening');
+    const sheet = ensureVoiceSheet();
+    setVoiceSheetUI('Iniciando micrófono…', 'Di una canción, artista o letra…', true);
+    updateWaveBars(0.16);
+    requestAnimationFrame(() => sheet.classList.add('is-open'));
+
+    const lang = (navigator.language && navigator.language.startsWith('es')) ? navigator.language : 'es-419';
+
+    if (useNative) {
+      try {
+        const started = window.SpotiEchoNative.startVoiceSearch(lang);
+        if (!started) {
+          closeVoiceSheet();
+          resumeMusicIfPausedForVoice();
+          if (typeof showToast === 'function') showToast('Reconocimiento de voz no disponible en este dispositivo', false);
+        }
+      } catch (_) {
+        closeVoiceSheet();
+        resumeMusicIfPausedForVoice();
+      }
+      return;
+    }
+
+    // Web Speech API fallback (desktop / PWA Chrome)
+    try {
+      const rec = new WebCtor();
+      webRecognition = rec;
+      rec.lang = lang;
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+      rec.onstart = () => window.onNativeVoiceEvent({ event: 'ready' });
+      rec.onresult = (e) => {
+        let interim = '';
+        let finalTxt = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const r = e.results[i];
+          if (r.isFinal) finalTxt += r[0].transcript;
+          else interim += r[0].transcript;
+        }
+        if (finalTxt.trim()) {
+          window.onNativeVoiceEvent({ event: 'result', text: finalTxt.trim() });
+        } else if (interim.trim()) {
+          updateWaveBars(0.55);
+          window.onNativeVoiceEvent({ event: 'partial', text: interim.trim() });
+        }
+      };
+      rec.onerror = (e) => {
+        const errCode = (e && e.error) || '';
+        const msg = errCode === 'not-allowed' ? 'Permiso de micrófono denegado' : 'No escuché nada, intenta de nuevo';
+        window.onNativeVoiceEvent({ event: 'error', message: msg });
+      };
+      rec.onend = () => {
+        webRecognition = null;
+        window.onNativeVoiceEvent({ event: 'end' });
+      };
+      rec.start();
+    } catch (_) {
+      closeVoiceSheet();
+      resumeMusicIfPausedForVoice();
+    }
+  }
+
+  voiceBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    startVoiceSearch();
+  });
+
+  window.startSpotiEchoVoiceSearch = startVoiceSearch;
+})();
+
 const searchFilterPillsEl = document.getElementById('searchFilterPills');
 if (searchFilterPillsEl) {
   searchFilterPillsEl.querySelectorAll('.search-filter-pill').forEach(pill => {

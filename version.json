@@ -1,9 +1,9 @@
 {
-  "version": "2.4.21",
-  "build": "2026.12.22-210",
-  "title": "Mejor resultado solo con coincidencia real de texto",
+  "version": "2.4.22",
+  "build": "2026.12.22-211",
+  "title": "Buscador por voz integrado",
   "notes": [
-    "La tarjeta «Mejor resultado» ahora exige coincidencia real con el texto buscado (las canciones populares sin palabras en común ya no aparecen forzadas)",
-    "En búsquedas por frases de letras ahora ves directo Canciones y Coincidencias en letras desde arriba"
+    "Nuevo botón de micrófono en la barra de búsqueda con lámina Liquid Glass y ondas reactivas a tu voz",
+    "Di una canción, artista o frase para buscar, o di «pon / reproduce ...» para reproducir directo sin tocar nada"
   ]
 }
