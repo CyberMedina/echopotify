@@ -42,6 +42,11 @@ async function loadAllRealSpotifyData(opts = {}) {
     return;
   }
 
+  liveCatalog.likedLoading = !(Array.isArray(liveCatalog.likedTracks) && liveCatalog.likedTracks.length > 0);
+  if (liveCatalog.likedLoading && typeof renderLibrary === 'function') {
+    try { renderLibrary(liveCatalog.libraryFilter || 'all'); } catch (_) {}
+  }
+
   // Wave 1: Core user & library endpoints (keeps HTTP/2 connection unblocked for playback & SDK)
   let [
     me,
@@ -66,6 +71,8 @@ async function loadAllRealSpotifyData(opts = {}) {
   if (!plsRes || !Array.isArray(plsRes.items)) {
     plsRes = await spotifyFetch('/me/playlists?limit=50').catch(() => plsRes);
   }
+
+  liveCatalog.likedLoading = false;
 
   // Wave 2: Taste/horizon endpoints (staggered so boot never fires 14 simultaneous requests)
   const [
@@ -1299,13 +1306,18 @@ function renderLibrary(filter = 'all') {
   const grid = document.getElementById('libraryGrid6');
   if (!grid) return;
 
+  if (filter === 'liked' && liveCatalog.likedLoading && !(liveCatalog.likedTracks || []).length) {
+    grid.innerHTML = buildSkeletonTracksHTML(9);
+    return;
+  }
+
   let items = [];
   // Always include Liked Songs card on Playlists and Liked tabs
   if (filter === 'all' || filter === 'liked') {
     items.push({
       id: 'liked_songs',
       title: 'Liked Songs',
-      sub: `Playlist • ${liveCatalog.likedTotal.toLocaleString()} songs`,
+      sub: (liveCatalog.likedLoading && !liveCatalog.likedTotal) ? 'Playlist • Cargando…' : `Playlist • ${liveCatalog.likedTotal.toLocaleString()} songs`,
       likedCard: true
     });
   }

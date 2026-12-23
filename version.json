@@ -1,8 +1,8 @@
 {
-  "version": "2.4.32",
-  "build": "2026.12.23-221",
-  "title": "Me gusta cargan a la primera",
+  "version": "2.4.33",
+  "build": "2026.12.23-222",
+  "title": "Skeleton en Me gusta",
   "notes": [
-    "Si la red o el token aún están despertando al abrir la app, la carga de tus Me gusta y playlists se reintenta automáticamente en lugar de quedar vacía"
+    "Mientras cargan tus Me gusta se muestra un skeleton en vez de una lista vacía"
   ]
 }
