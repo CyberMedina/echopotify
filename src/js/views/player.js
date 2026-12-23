@@ -2052,12 +2052,21 @@ const MAX_WORD_WIPE_POOL = 12;
 const wordSparklePool = [];
 const activeWordSparkles = new Set();
 const activeBgLineIndices = new Set();
-const MAX_WORD_SPARKLE_POOL = 12;
+const MAX_WORD_SPARKLE_POOL = 18;
 const SPARKLE_STAR_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.2L14.4 9.6L22.8 12L14.4 14.4L12 22.8L9.6 14.4L1.2 12L9.6 9.6Z"/></svg>';
 const SPARKLE_PRESETS = [
-  { px: 0.88, py: 0.10, sx: '10px',  sy: '-20px', sr: '42deg',  sz: '13px', ss: '1.08', dur: '780ms', del: '0ms' },
+  { px: 0.88, py: 0.10, sx: '10px',  sy: '-20px', sr: '42deg',  sz: '13px',  ss: '1.08', dur: '780ms', del: '0ms' },
   { px: 0.58, py: -0.04, sx: '-7px', sy: '-24px', sr: '-36deg', sz: '9.5px', ss: '0.96', dur: '840ms', del: '95ms' },
-  { px: 0.96, py: 0.36, sx: '15px',  sy: '-13px', sr: '54deg',  sz: '8.5px', ss: '0.92', dur: '720ms', del: '175ms' }
+  { px: 0.96, py: 0.36, sx: '15px',  sy: '-13px', sr: '54deg',  sz: '8.5px', ss: '0.92', dur: '720ms', del: '175ms' },
+  { px: 0.34, py: 0.04, sx: '-12px', sy: '-18px', sr: '-48deg', sz: '9px',   ss: '0.94', dur: '800ms', del: '130ms' }
+];
+const FIREWORK_PRESETS = [
+  { px: 0.84, py: 0.06, sx: '0px',   sy: '-26px', sr: '18deg',  ss: '1.15', dur: '920ms', del: '0ms' },
+  { px: 0.84, py: 0.08, sx: '24px',  sy: '-20px', sr: '58deg',  ss: '1.04', dur: '880ms', del: '35ms' },
+  { px: 0.82, py: 0.08, sx: '-22px', sy: '-19px', sr: '-54deg', ss: '1.04', dur: '900ms', del: '45ms' },
+  { px: 0.86, py: 0.12, sx: '28px',  sy: '-4px',  sr: '82deg',  ss: '0.96', dur: '840ms', del: '75ms' },
+  { px: 0.80, py: 0.10, sx: '-24px', sy: '-5px',  sr: '-78deg', ss: '0.94', dur: '860ms', del: '85ms' },
+  { px: 0.84, py: 0.14, sx: '12px',  sy: '-31px', sr: '36deg',  ss: '0.92', dur: '940ms', del: '110ms' }
 ];
 let nextSparkleAllowedAt = 0;
 
@@ -2072,6 +2081,7 @@ function recycleWordSparkle(entry) {
     entry.el.remove();
   }
   if (entry.el && wordSparklePool.length < MAX_WORD_SPARKLE_POOL) {
+    entry.el.className = 'lw-sparkle';
     wordSparklePool.push(entry.el);
   }
 }
@@ -2082,33 +2092,46 @@ function clearActiveWordSparkles() {
   Array.from(activeWordSparkles).forEach(recycleWordSparkle);
 }
 
+function getWordAndLineText(wObj, activeLine) {
+  const wordText = (wObj && wObj.el) ? (wObj.el.textContent || '').trim() : '';
+  const lineText = (activeLine && activeLine.el) ? (activeLine.el.textContent || '').trim() : '';
+  return { wordText, lineText };
+}
+
 function shouldEarnWordSparkle(wObj, activeLine) {
   if (!wObj || !wObj.el) return false;
   const now = Date.now();
   if (now < nextSparkleAllowedAt) return false;
+
+  const { wordText, lineText } = getWordAndLineText(wObj, activeLine);
+  const isKeywordHit = Boolean(
+    typeof LyricFx !== 'undefined' &&
+    typeof LyricFx.isKeywordTriggerWord === 'function' &&
+    LyricFx.isKeywordTriggerWord(wordText, lineText)
+  );
 
   const isBigHold = wObj.wDur >= 1.45;
   const lineBreathGap = activeLine ? Math.max(0, (activeLine.lineEnd || activeLine.end) - activeLine.end) : 0;
   const isDramaticPhraseEnd = wObj.isLast && wObj.wDur >= 0.92 && lineBreathGap >= 0.35;
   const isLongSustained = wObj.isSustained && wObj.wDur >= 1.05;
 
-  if (!isBigHold && !isDramaticPhraseEnd && !isLongSustained) return false;
+  if (!isKeywordHit && !isBigHold && !isDramaticPhraseEnd && !isLongSustained) return false;
 
-  // Keep it rare & surprising: huge holds always earn it, medium holds ~55% of the time
-  if (!isBigHold && Math.random() > 0.55) {
+  // Keep it rare & surprising: keyword hits & huge holds always earn it, medium holds ~55% of the time
+  if (!isKeywordHit && !isBigHold && Math.random() > 0.55) {
     nextSparkleAllowedAt = now + 2000;
     return false;
   }
 
-  // Earned! Organic 6.0s–9.5s cooldown so stars feel special, never spammed
-  nextSparkleAllowedAt = now + 6000 + Math.random() * 3500;
+  // Earned! Organic cooldown so sparkles feel special, never spammed
+  nextSparkleAllowedAt = now + (isKeywordHit ? (4600 + Math.random() * 2200) : (6000 + Math.random() * 3500));
   return true;
 }
 
-function spawnWordStardust(wObj) {
+function spawnWordStardust(wObj, activeLine) {
   if (!wObj || !wObj.el || typeof document === 'undefined' || !lyricsScrollTrack) return;
 
-  // Compute exact coordinates in #lyricsScrollTrack once (only every 6–9s) so stars stay sharp & unclipped even if line transitions!
+  // Compute exact coordinates in #lyricsScrollTrack once so sparkles stay sharp & unclipped even if line transitions!
   const vpScale = window._echoViewportScale || 1;
   const trackRect = lyricsScrollTrack.getBoundingClientRect();
   const wordRect = wObj.el.getBoundingClientRect();
@@ -2117,17 +2140,36 @@ function spawnWordStardust(wObj) {
   const wordW = Math.max(20, wordRect.width / vpScale);
   const wordH = Math.max(20, wordRect.height / vpScale);
 
-  const count = wObj.wDur >= 1.45 ? 3 : 2;
+  const { wordText, lineText } = getWordAndLineText(wObj, activeLine);
+  const pack = (typeof LyricFx !== 'undefined' && typeof LyricFx.resolveWordSparkle === 'function')
+    ? LyricFx.resolveWordSparkle(wordText, lineText)
+    : null;
+
+  const isFirework = Boolean(pack && pack.motion === 'firework');
+  const isDriftDown = Boolean(pack && pack.motion === 'drift_down');
+  const presets = isFirework ? FIREWORK_PRESETS : SPARKLE_PRESETS;
+  const packItems = (pack && Array.isArray(pack.items) && pack.items.length > 0) ? pack.items : null;
+
+  const maxCount = isFirework
+    ? Math.min(presets.length, pack.count || 6)
+    : (wObj.wDur >= 1.45 ? Math.min(presets.length, (pack && pack.count) || 3) : Math.min(presets.length, Math.max(2, ((pack && pack.count) || 3) - 1)));
+
   const jitter = (Math.random() - 0.5) * 6;
-  for (let i = 0; i < count; i++) {
-    const preset = SPARKLE_PRESETS[i];
+  const recycleMs = isFirework ? 1240 : 1080;
+
+  for (let i = 0; i < maxCount; i++) {
+    const preset = presets[i % presets.length];
+    const item = packItems ? packItems[i % packItems.length] : null;
     let spEl = wordSparklePool.length > 0 ? wordSparklePool.pop() : null;
     if (!spEl) {
       spEl = document.createElement('span');
-      spEl.className = 'lw-sparkle';
       spEl.setAttribute('aria-hidden', 'true');
-      spEl.innerHTML = SPARKLE_STAR_SVG;
     }
+    spEl.className = isFirework
+      ? 'lw-sparkle is-firework'
+      : (isDriftDown ? 'lw-sparkle is-drift-down' : 'lw-sparkle');
+    spEl.innerHTML = (item && item.svg) ? item.svg : SPARKLE_STAR_SVG;
+
     const leftPx = baseLeft + wordW * preset.px;
     const topPx = baseTop + wordH * preset.py;
     spEl.style.setProperty('--sl', `${leftPx.toFixed(1)}px`);
@@ -2135,15 +2177,17 @@ function spawnWordStardust(wObj) {
     spEl.style.setProperty('--sx', `${(parseFloat(preset.sx) + jitter).toFixed(1)}px`);
     spEl.style.setProperty('--sy', preset.sy);
     spEl.style.setProperty('--sr', preset.sr);
-    spEl.style.setProperty('--sz', preset.sz);
+    spEl.style.setProperty('--sz', (item && item.size) ? `${item.size}px` : (preset.sz || '12px'));
     spEl.style.setProperty('--ss', preset.ss);
     spEl.style.setProperty('--sdur', preset.dur);
     spEl.style.setProperty('--sdel', preset.del);
+    spEl.style.setProperty('--sc', (item && item.color) ? item.color : 'rgba(255, 255, 255, 0.96)');
+    spEl.style.setProperty('--sglow', (item && item.glow) ? item.glow : 'rgba(255, 255, 255, 0.90)');
 
     lyricsScrollTrack.appendChild(spEl);
     const entry = { el: spEl, timer: null };
     activeWordSparkles.add(entry);
-    entry.timer = setTimeout(() => recycleWordSparkle(entry), 1080);
+    entry.timer = setTimeout(() => recycleWordSparkle(entry), recycleMs);
   }
 }
 
@@ -2160,7 +2204,7 @@ function triggerWordCompletionGlint(wObj, activeLine) {
     wObj.glintTimer = null;
     if (wObj.el) wObj.el.classList.remove('glint-pop');
   }, 720);
-  spawnWordStardust(wObj);
+  spawnWordStardust(wObj, activeLine);
 }
 
 function clearWordWipeOverlay(wObj) {
@@ -2436,11 +2480,6 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
   }
 
   const lineChanged = forceScroll || newActiveIdx !== prevActiveIdx;
-
-  if (newActiveIdx !== prevActiveIdx && newActiveIdx >= 0 && typeof LyricFx !== 'undefined' && typeof LyricFx.onActiveLine === 'function') {
-    const activeLineData = Array.isArray(state.activeLyrics) ? state.activeLyrics[newActiveIdx] : null;
-    LyricFx.onActiveLine(newActiveIdx, activeLineData);
-  }
 
   if (lineChanged) {
     if (prevActiveIdx >= 0 && cache[prevActiveIdx]) {

@@ -1314,18 +1314,8 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   cursor: grabbing;
 }
 
-.lyrics-fx-canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 0;
-}
-
 .lyrics-scroll-track {
   position: relative;
-  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 22px;
@@ -1816,6 +1806,44 @@ body.hw-tier-low .lyrics-scroll-track:not(.mode-line) .lyric-line.active .lyric-
   }
 }
 
+@keyframes lwSparkleFirework {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.12) rotate(0deg);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(calc(var(--sx, 14px) * 0.56), calc(var(--sy, -18px) * 0.62), 0) scale(calc(var(--ss, 1.05) * 1.12)) rotate(calc(var(--sr, 45deg) * 0.4));
+  }
+  58% {
+    opacity: 0.9;
+    transform: translate3d(calc(var(--sx, 14px) * 0.92), calc(var(--sy, -18px) * 0.94 + 3px), 0) scale(calc(var(--ss, 1.05) * 0.88)) rotate(calc(var(--sr, 45deg) * 0.78));
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--sx, 14px), calc(var(--sy, -18px) + 12px), 0) scale(0.1) rotate(var(--sr, 45deg));
+  }
+}
+
+@keyframes lwSparkleDriftDown {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(0.2);
+  }
+  20% {
+    opacity: 0.95;
+    transform: translate3d(calc(var(--sx, 4px) * 0.35), 4px, 0) scale(var(--ss, 1));
+  }
+  75% {
+    opacity: 0.65;
+    transform: translate3d(calc(var(--sx, 4px) * 0.85), 18px, 0) scale(calc(var(--ss, 1) * 0.86));
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--sx, 4px), 26px, 0) scale(0.15);
+  }
+}
+
 .lw-sparkle {
   position: absolute;
   top: var(--st, 12%);
@@ -1825,10 +1853,20 @@ body.hw-tier-low .lyrics-scroll-track:not(.mode-line) .lyric-line.active .lyric-
   pointer-events: none;
   z-index: 8;
   opacity: 0;
-  color: rgba(255, 255, 255, 0.96);
-  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.90));
+  color: var(--sc, rgba(255, 255, 255, 0.96));
+  filter: drop-shadow(0 0 7px var(--sglow, rgba(255, 255, 255, 0.90)));
   will-change: transform, opacity;
   animation: lwSparkleFloat var(--sdur, 780ms) cubic-bezier(0.16, 1, 0.3, 1) var(--sdel, 0ms) forwards;
+}
+
+.lw-sparkle.is-firework {
+  animation-name: lwSparkleFirework;
+  animation-timing-function: cubic-bezier(0.12, 0.88, 0.24, 1);
+}
+
+.lw-sparkle.is-drift-down {
+  animation-name: lwSparkleDriftDown;
+  animation-timing-function: cubic-bezier(0.22, 0.8, 0.36, 1);
 }
 
 .lw-sparkle svg {
