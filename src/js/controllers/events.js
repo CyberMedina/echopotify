@@ -3234,7 +3234,7 @@ function normalizeSearchRankText(str) {
 }
 
 const SEARCH_NOISE_RE = /\b(karaoke|tribute|instrumental|sped up|slowed|reverb|8d|ringtone|lullaby|piano version|cover)\b/i;
-const MIN_TOP_RESULT_SCORE = 64;
+const MIN_TOP_RESULT_SCORE = 65;
 
 function computeSearchDirectMatchStrength(query, tracks, artists, albums) {
   const qNorm = normalizeSearchRankText(query);
@@ -3243,42 +3243,40 @@ function computeSearchDirectMatchStrength(query, tracks, artists, albums) {
   const queryWantsNoise = SEARCH_NOISE_RE.test(query);
   const likedSet = (typeof liveCatalog !== 'undefined' && liveCatalog && liveCatalog.likedTrackIds instanceof Set) ? liveCatalog.likedTrackIds : null;
 
-  const scoreTrackCandidate = (t, idx) => {
-    if (!t) return -1;
-    const tNorm = normalizeSearchRankText(t.name);
-    const artistNames = Array.isArray(t.artists) ? t.artists.map((a) => a && a.name).filter(Boolean).join(' ') : '';
-    const aNorm = normalizeSearchRankText(artistNames);
-    const combo = `${tNorm} ${aNorm}`.trim();
-    const revCombo = `${aNorm} ${tNorm}`.trim();
-    const pop = Number(t.popularity) || 0;
-    // Slight relevance bonus for Spotify's top-ranked hits (index 0/1) & user's Liked Songs
-    const posBonus = idx === 0 ? 10 : (idx === 1 ? 5 : 0);
-    const likedBonus = (likedSet && t.id && likedSet.has(t.id)) ? 12 : 0;
-    let score = pop * 0.82 + posBonus + likedBonus;
-    if (tNorm === qNorm || combo === qNorm || revCombo === qNorm) {
-      score += 56;
-    } else if (qNorm.length >= 3 && (tNorm.startsWith(qNorm) || combo.startsWith(qNorm))) {
-      score += 26;
-    } else if (qNorm.length >= 3 && tNorm.includes(qNorm)) {
-      score += 14;
-    } else if (qTokens.length >= 2) {
-      const matched = qTokens.filter((tok) => combo.includes(tok)).length;
-      if (matched === qTokens.length) score += 34;
-      else if (matched >= Math.ceil(qTokens.length * 0.7)) score += 12;
+  const calcTextMatch = (primaryNorm, comboNorm, revComboNorm) => {
+    if (!primaryNorm) return 0;
+    if (primaryNorm === qNorm || comboNorm === qNorm || revComboNorm === qNorm) return 60;
+    if (qNorm.length >= 3 && (primaryNorm.startsWith(qNorm) || comboNorm.startsWith(qNorm))) return 32;
+    if (qTokens.length >= 2 && qTokens.every((tok) => comboNorm.includes(tok))) return 38;
+    if (qNorm.length >= 3 && primaryNorm.includes(qNorm)) return 22;
+    if (qTokens.length >= 2) {
+      const matched = qTokens.filter((tok) => comboNorm.includes(tok)).length;
+      if (matched >= Math.ceil(qTokens.length * 0.75)) return 16;
     }
-    if (!queryWantsNoise && SEARCH_NOISE_RE.test(`${t.name || ''} ${artistNames}`)) {
-      score -= 40;
-    }
-    return score;
+    return 0;
   };
 
   let topTrack = null;
   let bestTrackScore = -1;
   for (let i = 0; i < Math.min(tracks.length, 10); i++) {
-    const s = scoreTrackCandidate(tracks[i], i);
+    const t = tracks[i];
+    if (!t) continue;
+    const tNorm = normalizeSearchRankText(t.name);
+    const artistNames = Array.isArray(t.artists) ? t.artists.map((a) => a && a.name).filter(Boolean).join(' ') : '';
+    const aNorm = normalizeSearchRankText(artistNames);
+    const combo = `${tNorm} ${aNorm}`.trim();
+    const revCombo = `${aNorm} ${tNorm}`.trim();
+    const textMatch = calcTextMatch(tNorm, combo, revCombo);
+    // HARD REQUIREMENT: popularity alone (e.g. NUEVAYoL on a lyric query) can NEVER win Mejor resultado!
+    if (textMatch < 20) continue;
+    const pop = Number(t.popularity) || 0;
+    const posBonus = i === 0 ? 10 : (i === 1 ? 5 : 0);
+    const likedBonus = (likedSet && t.id && likedSet.has(t.id)) ? 12 : 0;
+    const noisePenalty = (!queryWantsNoise && SEARCH_NOISE_RE.test(`${t.name || ''} ${artistNames}`)) ? 45 : 0;
+    const s = textMatch + pop * 0.65 + posBonus + likedBonus - noisePenalty;
     if (s > bestTrackScore) {
       bestTrackScore = s;
-      topTrack = tracks[i];
+      topTrack = t;
     }
   }
 
@@ -3288,12 +3286,11 @@ function computeSearchDirectMatchStrength(query, tracks, artists, albums) {
     const a = artists[i];
     if (!a) continue;
     const aNorm = normalizeSearchRankText(a.name);
+    const textMatch = calcTextMatch(aNorm, aNorm, aNorm);
+    if (textMatch < 22) continue;
     const pop = Number(a.popularity) || 0;
     const followers = (a.followers && Number(a.followers.total)) || 0;
-    let s = pop * 0.76 + (followers >= 1000000 ? 8 : 0);
-    if (aNorm === qNorm) s += 54;
-    else if (qNorm.length >= 3 && aNorm.startsWith(qNorm)) s += 24;
-    else if (qNorm.length >= 3 && aNorm.includes(qNorm)) s += 8;
+    const s = textMatch + pop * 0.65 + (followers >= 1000000 ? 8 : 0);
     if (s > bestArtistScore) {
       bestArtistScore = s;
       topArtist = a;
@@ -3308,20 +3305,12 @@ function computeSearchDirectMatchStrength(query, tracks, artists, albums) {
     const alNorm = normalizeSearchRankText(al.name);
     const alArtist = normalizeSearchRankText(Array.isArray(al.artists) ? al.artists.map((x) => x && x.name).filter(Boolean).join(' ') : '');
     const combo = `${alNorm} ${alArtist}`.trim();
+    const revCombo = `${alArtist} ${alNorm}`.trim();
+    const textMatch = calcTextMatch(alNorm, combo, revCombo);
+    if (textMatch < 28) continue;
     const isFullAlbum = al.album_type === 'album';
-    let s = isFullAlbum ? 44 : 26;
-    if (alNorm === qNorm || combo === qNorm) {
-      s += 62;
-    } else if (qNorm.length >= 4 && (alNorm.startsWith(qNorm) || combo.startsWith(qNorm))) {
-      s += 30;
-    } else if (qTokens.length >= 2 && qTokens.every((tok) => combo.includes(tok))) {
-      s += 36;
-    } else {
-      s -= 12;
-    }
-    if (!queryWantsNoise && SEARCH_NOISE_RE.test(al.name || '')) {
-      s -= 35;
-    }
+    const noisePenalty = (!queryWantsNoise && SEARCH_NOISE_RE.test(al.name || '')) ? 40 : 0;
+    const s = textMatch + (isFullAlbum ? 60 : 24) - noisePenalty;
     if (s > bestAlbumScore) {
       bestAlbumScore = s;
       topAlbum = al;
@@ -3332,7 +3321,10 @@ function computeSearchDirectMatchStrength(query, tracks, artists, albums) {
   let bestScore = -1;
   if (topArtist && bestArtistScore >= bestScore) { bestKind = 'artist'; bestScore = bestArtistScore; }
   if (topTrack && bestTrackScore > bestScore) { bestKind = 'track'; bestScore = bestTrackScore; }
-  if (topAlbum && bestAlbumScore > bestScore + 4) { bestKind = 'album'; bestScore = bestAlbumScore; }
+  if (topAlbum && bestAlbumScore > bestScore + 2) { bestKind = 'album'; bestScore = bestAlbumScore; }
+  if (bestScore < MIN_TOP_RESULT_SCORE) {
+    return { bestKind: 'none', bestScore: -1, topTrack, topArtist, topAlbum, bestTrackScore, bestArtistScore, bestAlbumScore };
+  }
   return { bestKind, bestScore, topTrack, topArtist, topAlbum, bestTrackScore, bestArtistScore, bestAlbumScore };
 }
 

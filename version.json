@@ -1,9 +1,9 @@
 {
-  "version": "2.4.20",
-  "build": "2026.12.22-209",
-  "title": "Coincidencias en letras estilo Apple Music",
+  "version": "2.4.21",
+  "build": "2026.12.22-210",
+  "title": "Mejor resultado solo con coincidencia real de texto",
   "notes": [
-    "Las coincidencias por letra ahora aparecen como lista de hasta 3 canciones con etiqueta «Letra» debajo de Canciones, sin secuestrar «Mejor resultado» ni causar saltos",
-    "Corregido el boost de Tus me gusta en el ranking de búsqueda y el porcentaje + rayo dentro de la batería verde al cargar"
+    "La tarjeta «Mejor resultado» ahora exige coincidencia real con el texto buscado (las canciones populares sin palabras en común ya no aparecen forzadas)",
+    "En búsquedas por frases de letras ahora ves directo Canciones y Coincidencias en letras desde arriba"
   ]
 }
