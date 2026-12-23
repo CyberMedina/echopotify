@@ -1,0 +1,156 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-22",
+  "presets": {
+    "pr_fireworks": {
+      "physics": "fireworks",
+      "symbols": ["🇵🇷", "✨", "⭐"],
+      "colors": ["#EF3340", "#0050F0", "#FFFFFF", "#FFD700"],
+      "burstCount": 14,
+      "ambientRate": 0.25,
+      "maxOpacity": 0.92,
+      "cooldownMs": 4200
+    },
+    "sparkle_stars": {
+      "physics": "sparkle",
+      "symbols": ["✨", "✦", "⭐"],
+      "colors": ["#FFFFFF", "#FFE58F", "#B5E2FF"],
+      "burstCount": 9,
+      "ambientRate": 0.45,
+      "maxOpacity": 0.85,
+      "cooldownMs": 3200
+    },
+    "kiss_float": {
+      "physics": "float_up",
+      "symbols": ["💋", "😘", "✨"],
+      "colors": ["#FF4D79", "#FF85A1", "#FFD1DC"],
+      "burstCount": 7,
+      "ambientRate": 0.35,
+      "maxOpacity": 0.88,
+      "cooldownMs": 3600
+    },
+    "love_hearts": {
+      "physics": "float_up",
+      "symbols": ["❤️", "💖", "✨"],
+      "colors": ["#FF3B5C", "#FF7597", "#FFB3C6"],
+      "burstCount": 8,
+      "ambientRate": 0.38,
+      "maxOpacity": 0.86,
+      "cooldownMs": 3600
+    },
+    "fire_embers": {
+      "physics": "float_up",
+      "symbols": ["🔥", "✨"],
+      "colors": ["#FF6B00", "#FF9E00", "#FFD000"],
+      "burstCount": 9,
+      "ambientRate": 0.4,
+      "maxOpacity": 0.88,
+      "cooldownMs": 3500
+    },
+    "party_confetti": {
+      "physics": "fireworks",
+      "symbols": ["🎉", "✨", "🎊"],
+      "colors": ["#1ED760", "#FF4D79", "#FFD700", "#38BDF8"],
+      "burstCount": 13,
+      "ambientRate": 0.22,
+      "maxOpacity": 0.9,
+      "cooldownMs": 4200
+    },
+    "rain_tears": {
+      "physics": "rain",
+      "symbols": ["💧", "✦"],
+      "colors": ["#7DD3FC", "#BAE6FD", "#E0F2FE"],
+      "burstCount": 8,
+      "ambientRate": 0.42,
+      "maxOpacity": 0.72,
+      "cooldownMs": 3800
+    }
+  },
+  "tracks": [
+    {
+      "matchTitle": "el apagon",
+      "matchArtist": "bad bunny",
+      "ambientPreset": "sparkle_stars",
+      "burstPreset": "pr_fireworks",
+      "triggerWords": ["puerto rico", "boricua", "apagon", "isla", "aqui", "san juan"],
+      "periodicLines": 5
+    },
+    {
+      "matchTitle": "dtmf",
+      "matchArtist": "bad bunny",
+      "ambientPreset": "sparkle_stars",
+      "burstPreset": "pr_fireworks",
+      "triggerWords": ["foto", "fotos", "abrazos", "besos", "puerto rico", "abuelo"],
+      "periodicLines": 6
+    },
+    {
+      "matchTitle": "nuevayol",
+      "matchArtist": "bad bunny",
+      "ambientPreset": "sparkle_stars",
+      "burstPreset": "pr_fireworks",
+      "triggerWords": ["nuevayol", "puerto rico", "boricua", "bandera", "bronx"],
+      "periodicLines": 5
+    },
+    {
+      "matchTitle": "la mudanza",
+      "matchArtist": "bad bunny",
+      "ambientPreset": "sparkle_stars",
+      "burstPreset": "pr_fireworks",
+      "triggerWords": ["puerto rico", "bandera", "aqui", "boricua", "naci"],
+      "periodicLines": 5
+    }
+  ],
+  "artists": [
+    {
+      "match": "bad bunny",
+      "ambientPreset": "sparkle_stars",
+      "burstPreset": "pr_fireworks",
+      "triggerWords": ["puerto rico", "pr", "boricua", "san juan", "isla", "bandera", "perreo", "verano", "sol"],
+      "periodicLines": 7
+    }
+  ],
+  "keywords": [
+    {
+      "id": "puerto_rico",
+      "preset": "pr_fireworks",
+      "minSongHits": 1,
+      "words": ["puerto rico", "boricua", "san juan", "isla del encanto", "bayamon", "carolina"]
+    },
+    {
+      "id": "kiss",
+      "preset": "kiss_float",
+      "minSongHits": 2,
+      "words": ["beso", "besos", "besar", "besarte", "besame", "besito", "besitos", "labios", "boquita", "kiss", "kisses", "kissing"]
+    },
+    {
+      "id": "love",
+      "preset": "love_hearts",
+      "minSongHits": 3,
+      "words": ["amor", "corazon", "te amo", "te quiero", "enamorado", "enamorada", "mi vida", "love", "heart", "darling"]
+    },
+    {
+      "id": "stars",
+      "preset": "sparkle_stars",
+      "minSongHits": 2,
+      "words": ["estrella", "estrellas", "luna", "cielo", "galaxia", "universo", "brillar", "brilla", "star", "stars", "moon", "sky"]
+    },
+    {
+      "id": "fire",
+      "preset": "fire_embers",
+      "minSongHits": 2,
+      "words": ["fuego", "llamas", "quemar", "quema", "ardiendo", "fogon", "fire", "flame", "burn", "burning"]
+    },
+    {
+      "id": "party",
+      "preset": "party_confetti",
+      "minSongHits": 3,
+      "words": ["fiesta", "baile", "bailar", "bailando", "rumba", "perreo", "discoteca", "celebrar", "party", "dance", "dancing"]
+    },
+    {
+      "id": "rain",
+      "preset": "rain_tears",
+      "minSongHits": 2,
+      "words": ["lluvia", "llorar", "llorando", "lagrima", "lagrimas", "triste", "rain", "tears", "cry", "crying"]
+    }
+  ]
+}

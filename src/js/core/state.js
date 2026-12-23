@@ -440,6 +440,7 @@ const state = {
   motionArtworkMode: loadSavedMotionArtworkMode(),
   motionArtworkEnabled: loadSavedMotionArtworkMode() !== 'off',
   spotifyCanvasEnabled: safeStorage.getItem('sp_spotify_canvas') !== 'false',
+  lyricFxEnabled: safeStorage.getItem('sp_lyric_fx') !== 'false',
   devModeEnabled: safeStorage.getItem('sp_dev_mode') === 'true',
   litePerfMode: isLowHwTier
 };

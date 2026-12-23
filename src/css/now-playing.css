@@ -1314,8 +1314,18 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   cursor: grabbing;
 }
 
+.lyrics-fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
 .lyrics-scroll-track {
   position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 22px;

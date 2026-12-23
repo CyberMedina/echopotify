@@ -1903,6 +1903,14 @@ function buildLyricsDOM(lyricsArray) {
   state.lyricsMaxScrollOffset = -1;
   clearActiveWordSparkles();
   activeBgLineIndices.clear();
+  if (typeof LyricFx !== 'undefined' && typeof LyricFx.analyzeTrack === 'function') {
+    LyricFx.analyzeTrack({
+      trackId: state.playingTrackId || '',
+      title: state.playingTrackTitle || '',
+      artist: state.playingArtist || '',
+      lyrics: lyricsArray
+    });
+  }
   const firstLineStart = (lyricsArray[0] && lyricsArray[0].start) || 0;
   const hasIntroInterlude = firstLineStart >= 4.0;
   const introHtml = hasIntroInterlude
@@ -2429,6 +2437,11 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
 
   const lineChanged = forceScroll || newActiveIdx !== prevActiveIdx;
 
+  if (newActiveIdx !== prevActiveIdx && newActiveIdx >= 0 && typeof LyricFx !== 'undefined' && typeof LyricFx.onActiveLine === 'function') {
+    const activeLineData = Array.isArray(state.activeLyrics) ? state.activeLyrics[newActiveIdx] : null;
+    LyricFx.onActiveLine(newActiveIdx, activeLineData);
+  }
+
   if (lineChanged) {
     if (prevActiveIdx >= 0 && cache[prevActiveIdx]) {
       const prevLine = cache[prevActiveIdx];
@@ -2714,6 +2727,9 @@ function updatePlayPauseIcons() {
   if (npCoverStage) npCoverStage.classList.toggle('is-paused', !state.isPlaying);
   if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncNowPlayingPlayback === 'function') {
     MotionArtwork.syncNowPlayingPlayback();
+  }
+  if (typeof LyricFx !== 'undefined' && typeof LyricFx.syncPlayback === 'function') {
+    LyricFx.syncPlayback();
   }
   if (typeof NativeMediaSession !== 'undefined' && typeof NativeMediaSession.syncPlaybackState === 'function') {
     NativeMediaSession.syncPlaybackState();
@@ -3628,6 +3644,9 @@ function updateNowPlayingRightPanelMode() {
   }
   if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncNowPlayingPlayback === 'function') {
     MotionArtwork.syncNowPlayingPlayback();
+  }
+  if (typeof LyricFx !== 'undefined' && typeof LyricFx.syncPlayback === 'function') {
+    LyricFx.syncPlayback();
   }
   if (typeof NativeMediaSession !== 'undefined' && typeof NativeMediaSession.syncPlaybackState === 'function') {
     NativeMediaSession.syncPlaybackState();

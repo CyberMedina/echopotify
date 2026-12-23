@@ -6,8 +6,8 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-version" content="2.4.25" />
-  <meta name="app-build" content="2026.12.22-214" />
+  <meta name="app-version" content="2.4.26" />
+  <meta name="app-build" content="2026.12.22-215" />
   <meta name="theme-color" content="#121212" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -73,7 +73,7 @@
   <link rel="dns-prefetch" href="https://mosaic.scdn.co" />
   <link rel="stylesheet" href="src/css/base.css?v=7.7" />
   <link rel="stylesheet" href="src/css/views.css?v=10.21" />
-  <link rel="stylesheet" href="src/css/now-playing.css?v=13.1" />
+  <link rel="stylesheet" href="src/css/now-playing.css?v=13.2" />
   <link rel="stylesheet" href="src/css/theme-modals.css?v=10.10" />
   <link rel="stylesheet" href="src/css/mobile-base.css?v=3.0" />
   <link rel="stylesheet" href="src/css/mobile-views.css?v=4.6" />
@@ -1097,6 +1097,23 @@
                   </button>
                 </div>
 
+                <div class="settings-row modal-setting-row" id="lyricFxSettingRow">
+                  <span class="settings-row-leading">
+                    <span class="settings-icon-badge badge-pink">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+                        <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z" />
+                      </svg>
+                    </span>
+                    <span class="settings-row-label">Efectos en letras</span>
+                  </span>
+                  <button type="button" class="apple-switch active" id="lyricFxSwitch" role="switch"
+                    aria-checked="true" aria-label="Efectos en letras">
+                    <span class="apple-switch-thumb"></span>
+                  </button>
+                </div>
+
                 <div class="settings-row modal-setting-row" id="hapticsSettingRow">
                   <span class="settings-row-leading">
                     <span class="settings-icon-badge badge-teal">
@@ -1531,6 +1548,7 @@
         <div class="np-right-column" id="npRightColumn">
           <!-- RIGHT COLUMN MODE A: Apple Music Synced Lyrics with Word-by-Word Fill -->
           <div class="np-right-lyrics" id="npRightLyrics">
+            <canvas class="lyrics-fx-canvas" id="lyricsFxCanvas" aria-hidden="true"></canvas>
             <div class="lyrics-scroll-track" id="lyricsScrollTrack"></div>
           </div>
 
@@ -1776,7 +1794,7 @@
   </div>
 
   <!-- Core Architecture -->
-  <script src="src/js/core/state.js?v=11.3"></script>
+  <script src="src/js/core/state.js?v=11.4"></script>
   <script src="src/js/core/dom.js?v=8.3"></script>
   <script src="src/js/core/viewport.js?v=1.4"></script>
   <script src="src/js/core/haptics.js?v=1.6"></script>
@@ -1790,18 +1808,19 @@
   <script src="src/js/services/radio.js?v=8.3"></script>
   <script src="src/js/services/homeFeed.js?v=1.7"></script>
   <script src="src/js/services/lyrics.js?v=8.5"></script>
+  <script src="src/js/services/lyricFx.js?v=1.0"></script>
   <script src="src/js/services/motionArtwork.js?v=5.9"></script>
   <script src="src/js/services/mediaSession.js?v=1.8"></script>
 
   <!-- UI Views & Renderers -->
   <script src="src/js/views/catalog.js?v=9.2"></script>
   <script src="src/js/views/details.js?v=9.1"></script>
-  <script src="src/js/views/player.js?v=16.9"></script>
+  <script src="src/js/views/player.js?v=16.10"></script>
 
   <!-- Controllers & Bootstrap -->
   <script src="src/js/controllers/navigation.js?v=10.3"></script>
   <script src="src/js/controllers/events.js?v=16.10"></script>
-  <script src="src/js/main.js?v=12.12"></script>
+  <script src="src/js/main.js?v=12.13"></script>
 </body>
 
 </html>

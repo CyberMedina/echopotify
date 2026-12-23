@@ -754,6 +754,49 @@ if (spotifyCanvasRowEl) {
 
 syncSpotifyCanvasUI();
 
+function syncLyricFxUI() {
+  const isEnabled = state.lyricFxEnabled !== false;
+  const sw = document.getElementById('lyricFxSwitch');
+  if (sw) {
+    sw.classList.toggle('active', isEnabled);
+    sw.setAttribute('aria-checked', isEnabled ? 'true' : 'false');
+  }
+}
+
+function toggleLyricFx() {
+  const next = state.lyricFxEnabled === false;
+  state.lyricFxEnabled = next;
+  safeStorage.setItem('sp_lyric_fx', next ? 'true' : 'false');
+  syncLyricFxUI();
+  if (typeof Haptics !== 'undefined' && typeof Haptics.toggle === 'function') {
+    Haptics.toggle(next);
+  }
+  if (typeof LyricFx !== 'undefined' && typeof LyricFx.syncPlayback === 'function') {
+    LyricFx.syncPlayback();
+  }
+  if (typeof showToast === 'function') {
+    showToast(next ? 'Efectos en letras activados ✨' : 'Efectos en letras desactivados');
+  }
+}
+
+const lyricFxSwitchEl = document.getElementById('lyricFxSwitch');
+if (lyricFxSwitchEl) {
+  lyricFxSwitchEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleLyricFx();
+  });
+}
+
+const lyricFxRowEl = document.getElementById('lyricFxSettingRow');
+if (lyricFxRowEl) {
+  lyricFxRowEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleLyricFx();
+  });
+}
+
+syncLyricFxUI();
+
 // --------------------------------------------------------------------------
 // MOBILE NATIVE AUDIO ENGINE SETTINGS (Bitrate & Local Audio Cache)
 // --------------------------------------------------------------------------
