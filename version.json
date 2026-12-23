@@ -1,8 +1,8 @@
 {
-  "version": "2.4.31",
-  "build": "2026.12.23-220",
-  "title": "Reconexión estándar Spotify (cola de intención pendiente)",
+  "version": "2.4.32",
+  "build": "2026.12.23-221",
+  "title": "Me gusta cargan a la primera",
   "notes": [
-    "Si tocas Play o Siguiente mientras el audio reconecta tras volver de segundo plano, la canción queda en cola y arranca automáticamente al instante (adiós error 404 sin dispositivo)"
+    "Si la red o el token aún están despertando al abrir la app, la carga de tus Me gusta y playlists se reintenta automáticamente en lugar de quedar vacía"
   ]
 }

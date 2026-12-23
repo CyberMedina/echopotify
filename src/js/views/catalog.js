@@ -43,7 +43,7 @@ async function loadAllRealSpotifyData(opts = {}) {
   }
 
   // Wave 1: Core user & library endpoints (keeps HTTP/2 connection unblocked for playback & SDK)
-  const [
+  let [
     me,
     likedRes,
     plsRes,
@@ -56,6 +56,16 @@ async function loadAllRealSpotifyData(opts = {}) {
     spotifyFetch('/me/albums?limit=32'),
     spotifyFetch('/me/player/recently-played?limit=40')
   ]);
+
+  // Reintento: en el primer arranque (red/token aún despertando) /me/tracks puede fallar y la biblioteca quedaba sin Me gusta.
+  for (const waitMs of [1200, 3000, 6000]) {
+    if (likedRes && typeof likedRes.total === 'number') break;
+    await new Promise(r => setTimeout(r, waitMs));
+    likedRes = await spotifyFetch('/me/tracks?limit=50').catch(() => null);
+  }
+  if (!plsRes || !Array.isArray(plsRes.items)) {
+    plsRes = await spotifyFetch('/me/playlists?limit=50').catch(() => plsRes);
+  }
 
   // Wave 2: Taste/horizon endpoints (staggered so boot never fires 14 simultaneous requests)
   const [
