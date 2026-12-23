@@ -3057,7 +3057,7 @@ function formatTrackDurShort(ms) {
   return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
 }
 
-function buildSearchTrackRowHTML(t) {
+function buildSearchTrackRowHTML(t, lyricSnippet = '') {
   const imgs = (t.album && Array.isArray(t.album.images)) ? t.album.images : [];
   const thumbImg = imgs.length > 0 ? getSpotifyImage(imgs, 'small') : DEFAULT_ALBUM_COVER;
   const coverImg = imgs.length > 0 ? getSpotifyImage(imgs, 'large') : thumbImg;
@@ -3066,8 +3066,11 @@ function buildSearchTrackRowHTML(t) {
   const isLiked = t.id ? liveCatalog.likedTrackIds.has(t.id) : false;
   const safeTitle = (t.name || '').replace(/"/g, '&quot;');
   const safeArtist = artistStr.replace(/"/g, '&quot;');
+  const lyricLineHtml = lyricSnippet
+    ? `<div class="search-track-lyric-sub"><span class="search-lyric-pill">Letra</span> «${escapeHtml(lyricSnippet)}»</div>`
+    : '';
   return `
-    <div class="search-track-row"
+    <div class="search-track-row${lyricSnippet ? ' has-lyric-sub' : ''}"
          data-play-direct-uri="${t.uri}"
          data-search-save="1"
          data-search-type="track"
@@ -3082,8 +3085,9 @@ function buildSearchTrackRowHTML(t) {
          data-duration="${durSec}">
       ${renderOptImg(thumbImg, safeTitle, 'search-track-thumb')}
       <div class="search-track-meta">
-        <div class="search-track-title">${t.name}</div>
-        <div class="search-track-artist">${artistStr}</div>
+        <div class="search-track-title">${escapeHtml(t.name || '')}</div>
+        <div class="search-track-artist">${escapeHtml(artistStr)}</div>
+        ${lyricLineHtml}
       </div>
       <span class="search-track-dur">${formatTrackDurShort(t.duration_ms)}</span>
       <button type="button" class="track-row-like-btn ${isLiked ? 'liked' : ''}" data-track-id="${t.id || ''}" data-track-title="${safeTitle}" data-track-artist="${safeArtist}" data-track-cover="${coverImg}" title="${isLiked ? 'Eliminar de Tus me gusta' : 'Guardar en Tus me gusta'}">
@@ -3237,7 +3241,7 @@ function computeSearchDirectMatchStrength(query, tracks, artists, albums) {
   if (!qNorm) return { bestKind: 'none', bestScore: -1, topTrack: null, topArtist: null, topAlbum: null, bestTrackScore: -1, bestArtistScore: -1, bestAlbumScore: -1 };
   const qTokens = qNorm.split(' ').filter((w) => w.length >= 2);
   const queryWantsNoise = SEARCH_NOISE_RE.test(query);
-  const likedSet = (typeof likedTrackIds !== 'undefined' && likedTrackIds instanceof Set) ? likedTrackIds : null;
+  const likedSet = (typeof liveCatalog !== 'undefined' && liveCatalog && liveCatalog.likedTrackIds instanceof Set) ? liveCatalog.likedTrackIds : null;
 
   const scoreTrackCandidate = (t, idx) => {
     if (!t) return -1;
@@ -3378,11 +3382,7 @@ function buildTopResultCardHTML(query, tracks, artists, albums, playlists, lyric
     `;
   };
 
-  if (lyricMatch && lyricMatch.track) {
-    return renderTrackTopCard(lyricMatch.track, lyricMatch.snippet || query);
-  }
-
-  // Only show "Mejor resultado" when there is a genuinely strong match — never force a weak guess!
+  // Only show "Mejor resultado" when there is a genuinely strong native match — never force a weak guess or hijack with lyrics!
   if (ranked.bestScore < MIN_TOP_RESULT_SCORE) {
     return '';
   }
@@ -3485,12 +3485,29 @@ function buildTopResultCardHTML(query, tracks, artists, albums, playlists, lyric
   `;
 }
 
+function buildLyricsMatchesSectionHTML(lyricMatches) {
+  if (!Array.isArray(lyricMatches) || lyricMatches.length === 0) return '';
+  const rows = lyricMatches
+    .filter((m) => m && m.track)
+    .slice(0, 3)
+    .map((m) => buildSearchTrackRowHTML(m.track, m.snippet || ''))
+    .join('');
+  if (!rows) return '';
+  return `
+    <div class="search-section search-lyrics-section is-lyric-reveal">
+      <h3 class="search-sub-heading">Coincidencias en letras</h3>
+      <div class="search-tracks-list">${rows}</div>
+    </div>
+  `;
+}
+
 function renderSearchResults(payload, filter = 'all') {
   const container = document.getElementById('searchResultsContainer');
   if (!container || !payload) return;
 
-  const { query, tracks, artists, albums, playlists, lyricMatch } = payload;
-  const hasAny = tracks.length > 0 || artists.length > 0 || albums.length > 0 || playlists.length > 0 || Boolean(lyricMatch && lyricMatch.track);
+  const { query, tracks, artists, albums, playlists } = payload;
+  const lyricMatches = Array.isArray(payload.lyricMatches) ? payload.lyricMatches : [];
+  const hasAny = tracks.length > 0 || artists.length > 0 || albums.length > 0 || playlists.length > 0 || lyricMatches.length > 0;
   if (!hasAny) {
     container.innerHTML = `<div class="search-empty-state">No se encontraron resultados para «${escapeHtml(query)}»</div>`;
     return;
@@ -3499,8 +3516,8 @@ function renderSearchResults(payload, filter = 'all') {
   let html = '';
 
   if (filter === 'all') {
-    const topCardHtml = buildTopResultCardHTML(query, tracks, artists, albums, playlists, lyricMatch || null);
-    const songsHtml = tracks.slice(0, 5).map(buildSearchTrackRowHTML).join('');
+    const topCardHtml = buildTopResultCardHTML(query, tracks, artists, albums, playlists);
+    const songsHtml = tracks.slice(0, 5).map((t) => buildSearchTrackRowHTML(t)).join('');
     if (topCardHtml || songsHtml) {
       html += `
         <div class="search-top-grid">
@@ -3509,6 +3526,7 @@ function renderSearchResults(payload, filter = 'all') {
         </div>
       `;
     }
+    html += `<div id="searchLyricsMatchesSlot">${buildLyricsMatchesSectionHTML(lyricMatches)}</div>`;
     if (artists.length > 0) {
       html += `
         <div class="search-section">
@@ -3747,7 +3765,7 @@ async function resolveLyricCandidateOnSpotify(top, reqSeq) {
   return best ? { track: best, snippet: top.snippet || '' } : null;
 }
 
-function startParallelLyricsLookup(q, reqSeq) {
+function startLyricsMatchesLookup(q, reqSeq) {
   const words = q.split(/\s+/).filter(Boolean);
   if (q.length < 10 || words.length < 3) return null;
 
@@ -3762,45 +3780,42 @@ function startParallelLyricsLookup(q, reqSeq) {
         signal: ctrl ? ctrl.signal : undefined
       });
       if (timeoutId) clearTimeout(timeoutId);
-      if (!res || !res.ok || reqSeq !== searchReqSeq) return null;
+      if (!res || !res.ok || reqSeq !== searchReqSeq) return [];
       const data = await res.json().catch(() => null);
-      const matches = (data && Array.isArray(data.matches)) ? data.matches : [];
-      if (matches.length === 0 || reqSeq !== searchReqSeq) return null;
-      return await resolveLyricCandidateOnSpotify(matches[0], reqSeq);
+      const matches = (data && Array.isArray(data.matches)) ? data.matches.slice(0, 3) : [];
+      if (matches.length === 0 || reqSeq !== searchReqSeq) return [];
+      const resolved = await Promise.all(matches.map((m) => resolveLyricCandidateOnSpotify(m, reqSeq)));
+      if (reqSeq !== searchReqSeq) return [];
+      const seenIds = new Set();
+      const out = [];
+      for (const item of resolved) {
+        if (!item || !item.track || !item.track.id) continue;
+        if (seenIds.has(item.track.id)) continue;
+        seenIds.add(item.track.id);
+        out.push(item);
+      }
+      return out;
     } catch (_) {
       if (timeoutId) clearTimeout(timeoutId);
-      return null;
+      return [];
     } finally {
       if (lyricsSearchAbortCtrl === ctrl) lyricsSearchAbortCtrl = null;
     }
   })();
 }
 
-function applyLateLyricMatchToDom(q, reqSeq, lyricMatch) {
-  if (!lyricMatch || !lyricMatch.track || reqSeq !== searchReqSeq) return;
+function applyLyricsMatchesToDom(q, reqSeq, lyricMatches) {
+  if (!Array.isArray(lyricMatches) || lyricMatches.length === 0 || reqSeq !== searchReqSeq) return;
   if (!lastSearchPayload || lastSearchPayload.query !== q) return;
-  lastSearchPayload.lyricMatch = {
-    track: lyricMatch.track,
-    snippet: lyricMatch.snippet || q
-  };
-  if (!lastSearchPayload.tracks.some((t) => t && t.id === lyricMatch.track.id)) {
-    lastSearchPayload.tracks = [lyricMatch.track, ...lastSearchPayload.tracks];
-  }
-  const existingSlot = document.getElementById('searchTopResultSlot');
-  if (activeSearchFilter === 'all' && existingSlot) {
-    const newCardHtml = buildTopResultCardHTML(
-      lastSearchPayload.query,
-      lastSearchPayload.tracks,
-      lastSearchPayload.artists,
-      lastSearchPayload.albums,
-      lastSearchPayload.playlists,
-      lastSearchPayload.lyricMatch
-    );
-    if (newCardHtml) {
-      existingSlot.innerHTML = `<h3 class="search-sub-heading">Mejor resultado</h3>${newCardHtml}`;
-      hydrateImages(existingSlot);
-      return;
+  lastSearchPayload.lyricMatches = lyricMatches;
+  const slot = document.getElementById('searchLyricsMatchesSlot');
+  if (activeSearchFilter === 'all' && slot) {
+    slot.innerHTML = buildLyricsMatchesSectionHTML(lyricMatches);
+    hydrateImages(slot);
+    if (typeof checkAndCacheLikedTracks === 'function') {
+      checkAndCacheLikedTracks(lyricMatches.map((m) => m.track).filter(Boolean));
     }
+    return;
   }
   renderSearchResults(lastSearchPayload, activeSearchFilter);
 }
@@ -3810,7 +3825,7 @@ function executeSpotifySearch(q, reqSeq) {
   abortInFlightLyricsSearch();
 
   return spotifyFetch(`/search?q=${encodeURIComponent(q)}&type=track,album,artist,playlist&limit=10`)
-    .then(async (res) => {
+    .then((res) => {
       if (reqSeq !== searchReqSeq) return;
       inFlightSearchQuery = '';
       if (!res) return;
@@ -3826,45 +3841,27 @@ function executeSpotifySearch(q, reqSeq) {
         dedupTracks.push(t);
       }
 
-      const payload = {
+      lastSearchPayload = {
         query: q,
         tracks: dedupTracks,
         artists: (res.artists && Array.isArray(res.artists.items)) ? res.artists.items.filter(Boolean) : [],
         albums: (res.albums && Array.isArray(res.albums.items)) ? res.albums.items.filter(Boolean) : [],
         playlists: (res.playlists && Array.isArray(res.playlists.items)) ? res.playlists.items.filter(Boolean) : [],
-        lyricMatch: null
+        lyricMatches: []
       };
 
-      const strength = computeSearchDirectMatchStrength(q, payload.tracks, payload.artists, payload.albums);
-      if (strength.bestScore < 92) {
-        // Only touch the Worker when Spotify did NOT find a strong direct title/artist/album match (0 wasted Gemini calls!)
-        const lyricsPromise = startParallelLyricsLookup(q, reqSeq);
-        if (lyricsPromise) {
-          // Hold the existing skeleton briefly (max 1.15s) so lyric match + results paint in ONE clean frame (zero pop-in!)
-          const raced = await Promise.race([
-            lyricsPromise.then((m) => ({ done: true, match: m })),
-            new Promise((resolve) => setTimeout(() => resolve({ done: false, match: null }), 1150))
-          ]);
-          if (reqSeq !== searchReqSeq) return;
-          if (raced && raced.done && raced.match && raced.match.track) {
-            payload.lyricMatch = {
-              track: raced.match.track,
-              snippet: raced.match.snippet || q
-            };
-            if (!payload.tracks.some((t) => t && t.id === raced.match.track.id)) {
-              payload.tracks = [raced.match.track, ...payload.tracks];
-            }
-          } else if (raced && !raced.done) {
-            // If slow cellular, paint Spotify now and smoothly crossfade only the Top Result slot if it arrives
-            lyricsPromise.then((lateMatch) => applyLateLyricMatchToDom(q, reqSeq, lateMatch));
-          }
-        }
-      }
-
-      lastSearchPayload = payload;
       const resultsContainer = document.getElementById('searchResultsContainer');
       if (resultsContainer) delete resultsContainer.dataset.showingSkeleton;
       renderSearchResults(lastSearchPayload, activeSearchFilter);
+
+      // Only ask the Worker for lyrics rows when Spotify did NOT find a strong direct match (0 wasted calls, 0 pop-in!)
+      const strength = computeSearchDirectMatchStrength(q, lastSearchPayload.tracks, lastSearchPayload.artists, lastSearchPayload.albums);
+      if (strength.bestScore < 92) {
+        const lyricsPromise = startLyricsMatchesLookup(q, reqSeq);
+        if (lyricsPromise) {
+          lyricsPromise.then((items) => applyLyricsMatchesToDom(q, reqSeq, items));
+        }
+      }
     })
     .catch(() => {
       if (reqSeq === searchReqSeq) inFlightSearchQuery = '';

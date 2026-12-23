@@ -2348,9 +2348,9 @@ syncLitePerfUI();
           batBodyGroupEl.setAttribute('mask', 'url(#iosSbBatMask)');
         }
       }
-      if (batFgEl) batFgEl.hidden = !useFgLabel;
+      if (batFgEl) batFgEl.toggleAttribute('hidden', !useFgLabel);
       // Real iOS hides the inline bolt at 100% so all three digits fit centered cleanly
-      if (batteryBoltEl) batteryBoltEl.hidden = !showBolt;
+      if (batteryBoltEl) batteryBoltEl.toggleAttribute('hidden', !showBolt);
       if (batteryEl) {
         // Exact iOS fill color precedence: Low Power (yellow) > Low <=20% (red) > Charging (green) > Tint
         batteryEl.classList.toggle('is-full', pct >= 99);

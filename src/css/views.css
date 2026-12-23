@@ -2744,8 +2744,38 @@ body.theme-dark .search-type-badge.is-lyric-match {
   }
 }
 
-.search-top-result-card.is-lyric-reveal {
+.search-top-result-card.is-lyric-reveal,
+.search-lyrics-section.is-lyric-reveal {
   animation: lyricCardReveal 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.search-track-lyric-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-lyric-pill {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1.5px 6px;
+  border-radius: 999px;
+  background: rgba(30, 215, 96, 0.16);
+  color: #169c46;
+  flex-shrink: 0;
+}
+
+body.theme-dark .search-lyric-pill {
+  background: rgba(30, 215, 96, 0.18);
+  color: #1ed760;
 }
 
 .search-top-play-btn {
