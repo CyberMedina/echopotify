@@ -1,9 +1,8 @@
 {
-  "version": "2.4.30",
-  "build": "2026.12.23-219",
-  "title": "Fix cola de Radio al reanudar canción buscada + menos carga de red",
+  "version": "2.4.31",
+  "build": "2026.12.23-220",
+  "title": "Reconexión estándar Spotify (cola de intención pendiente)",
   "notes": [
-    "Al reanudar una canción buscada ahora recarga su Radio relacionada (LOAD_RADIO) en vez de quedar con 0 pistas en cola y saltar a Tus me gusta",
-    "Eliminamos 4 llamadas simultáneas a /me/player/devices al volver de segundo plano para evitar trabas en redes lentas"
+    "Si tocas Play o Siguiente mientras el audio reconecta tras volver de segundo plano, la canción queda en cola y arranca automáticamente al instante (adiós error 404 sin dispositivo)"
   ]
 }

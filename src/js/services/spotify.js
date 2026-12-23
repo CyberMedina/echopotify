@@ -1523,28 +1523,35 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
   }
 
   // Ultra-fast <20ms local IPC path for Android native librespot (zero api.spotify.com round-trip!)
-  // If librespot is mid-reconnect after returning from background, wait up to 7s instead of hitting cloud 404.
-  if (typeof isLocalNativeEngineDirectReady === 'function' && !isLocalNativeEngineDirectReady() && typeof waitForLocalNativeEngineReady === 'function') {
-    const targetingLocalNative = hasMobileNativeAudioEngine() && (
+  // Spotify-standard: if librespot is mid-reconnect after background, wait briefly then queue command
+  // in the native engine so it fires automatically the instant Spirc connects (never fall back to cloud 404!).
+  const targetingLocalNative = Boolean(
+    typeof hasMobileNativeAudioEngine === 'function' &&
+    hasMobileNativeAudioEngine() &&
+    (
       !spotifyAuth.activeDeviceId ||
       !spotifyAuth.engineDeviceId ||
       spotifyAuth.activeDeviceId === spotifyAuth.engineDeviceId
-    );
-    if (targetingLocalNative) {
-      if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(true, 'connecting');
-      if (typeof logAppEvent === 'function') {
-        logAppEvent('NATIVE', 'Motor nativo reconectando -> esperando listo antes de reproducir', { seq: cmdSeq });
-      }
-      const becameReady = await waitForLocalNativeEngineReady(7000, () => cmdSeq !== playbackActionSeq);
-      if (cmdSeq !== playbackActionSeq) return null;
-      if (becameReady && typeof logAppEvent === 'function') {
-        logAppEvent('NATIVE', 'Motor nativo reconectado -> enviando IPC', { seq: cmdSeq });
-      }
+    )
+  );
+  if (targetingLocalNative && typeof isLocalNativeEngineDirectReady === 'function' && !isLocalNativeEngineDirectReady() && typeof waitForLocalNativeEngineReady === 'function') {
+    if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(true, 'connecting');
+    if (typeof logAppEvent === 'function') {
+      logAppEvent('NATIVE', 'Motor nativo reconectando -> esperando listo antes de reproducir', { seq: cmdSeq });
+    }
+    const becameReady = await waitForLocalNativeEngineReady(7000, () => cmdSeq !== playbackActionSeq);
+    if (cmdSeq !== playbackActionSeq) return null;
+    if (becameReady && typeof logAppEvent === 'function') {
+      logAppEvent('NATIVE', 'Motor nativo reconectado -> enviando IPC', { seq: cmdSeq });
     }
   }
-  if (typeof isLocalNativeEngineDirectReady === 'function' && isLocalNativeEngineDirectReady()) {
+  if (
+    (typeof isLocalNativeEngineDirectReady === 'function' && isLocalNativeEngineDirectReady()) ||
+    (targetingLocalNative && typeof sendNativeEngineCommand === 'function')
+  ) {
     const posMs = (playBody && typeof playBody.position_ms === 'number') ? Math.max(0, Math.floor(playBody.position_ms)) : 0;
     const shufStr = (typeof opts.setShuffle === 'boolean') ? (opts.setShuffle ? 'true' : 'false') : '';
+    const isDirectNow = typeof isLocalNativeEngineDirectReady === 'function' && isLocalNativeEngineDirectReady();
     let sent = false;
     if (playBody && playBody.context_uri) {
       let offsetToken = '';
@@ -1571,17 +1578,25 @@ async function executeSpotifyPlay(playBody, cmdSeq, opts = {}) {
       if (cleanList.length > 0) {
         sent = sendNativeEngineCommand(`LOAD_TRACKS|${cleanList.join(',')}|${posMs}`);
       }
-    } else {
+    } else if (isDirectNow) {
       sent = sendNativeEngineCommand('PLAY');
     }
     if (sent) {
       if (typeof opts.setShuffle === 'boolean') {
         spotifyAuth.shuffleState = opts.setShuffle;
       }
-      if (typeof logAppEvent === 'function') {
-        logAppEvent('NATIVE', `IPC play <5ms: ${playPayloadSummary}`);
+      if (!isDirectNow && typeof showToast === 'function') {
+        showToast('Reconectando audio… se reproducirá al instante', true);
       }
-      return { _ok: true, _status: 204, _deviceId: spotifyAuth.engineDeviceId || 'native', _ipc: true };
+      if (typeof logAppEvent === 'function') {
+        logAppEvent('NATIVE', isDirectNow ? `IPC play <5ms: ${playPayloadSummary}` : `IPC queued (reconnecting): ${playPayloadSummary}`);
+      }
+      return { _ok: true, _status: 204, _deviceId: spotifyAuth.engineDeviceId || 'native', _ipc: true, _queued: !isDirectNow };
+    }
+    if (targetingLocalNative && !isDirectNow) {
+      if (typeof setPlaybackBuffering === 'function') setPlaybackBuffering(false);
+      if (typeof showToast === 'function') showToast('Reconectando audio… intenta de nuevo en un segundo', false);
+      return { error: { status: 503, message: 'Native audio engine still reconnecting' } };
     }
   }
 
