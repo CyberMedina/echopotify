@@ -1,8 +1,8 @@
 {
-  "version": "2.4.28",
-  "build": "2026.12.23-217",
-  "title": "Fuegos artificiales de Puerto Rico estilo Super Bowl en letras",
+  "version": "2.4.29",
+  "build": "2026.12.23-218",
+  "title": "Fix OTA: catálogo de efectos en letras empaquetado local",
   "notes": [
-    "Rediseñamos el efecto de Bad Bunny / Puerto Rico inspirado en el Super Bowl: abanico ascendente de estelas en rojo, azul y blanco con bruma tricolor suave y la estrella blanca de 5 puntas coronando el destello"
+    "Corregimos por qué no se veían los colores ni fuegos artificiales de PR en Android: el catálogo ahora se empaqueta directo en la OTA (lyricFxCatalog.js) con carga 0ms y soporte offline"
   ]
 }

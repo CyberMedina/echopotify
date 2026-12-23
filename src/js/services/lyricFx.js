@@ -33,8 +33,7 @@ window.LyricFx = (function createWordSparkleFxEngine() {
     ]
   };
 
-  let rules = null;
-  let rulesLoading = null;
+  let rules = (typeof window !== 'undefined' && window.LYRIC_FX_RULES) ? window.LYRIC_FX_RULES : null;
   let currentTrackSig = '';
   let activeProfile = null;
 
@@ -52,20 +51,11 @@ window.LyricFx = (function createWordSparkleFxEngine() {
     return (typeof state === 'undefined' || state.lyricFxEnabled !== false);
   }
 
-  async function ensureRulesLoaded() {
-    if (rules) return rules;
-    if (rulesLoading) return rulesLoading;
-    rulesLoading = fetch(RULES_URL, { cache: 'default' })
-      .then(r => (r.ok ? r.json() : null))
-      .then(json => {
-        if (json && typeof json === 'object' && json.packs) {
-          rules = json;
-        }
-        return rules;
-      })
-      .catch(() => null)
-      .finally(() => { rulesLoading = null; });
-    return rulesLoading;
+  function getRules() {
+    if (!rules && typeof window !== 'undefined' && window.LYRIC_FX_RULES) {
+      rules = window.LYRIC_FX_RULES;
+    }
+    return rules;
   }
 
   function countWordHits(normBody, words) {
@@ -96,8 +86,9 @@ window.LyricFx = (function createWordSparkleFxEngine() {
   }
 
   function hydratePack(packName) {
-    if (!packName || !rules || !rules.packs || !rules.packs[packName]) return DEFAULT_PACK;
-    const raw = rules.packs[packName];
+    const r = getRules();
+    if (!packName || !r || !r.packs || !r.packs[packName]) return DEFAULT_PACK;
+    const raw = r.packs[packName];
     const items = (Array.isArray(raw.items) ? raw.items : []).map(it => ({
       shape: it.shape || 'star4',
       svg: SHAPE_SVGS[it.shape] || SHAPE_SVGS.star4,
@@ -114,13 +105,13 @@ window.LyricFx = (function createWordSparkleFxEngine() {
     };
   }
 
-  async function analyzeTrack({ trackId = '', title = '', artist = '', lyrics = [] } = {}) {
+  function analyzeTrack({ trackId = '', title = '', artist = '', lyrics = [] } = {}) {
     const sig = `${trackId || ''}|${title || ''}|${artist || ''}|${Array.isArray(lyrics) ? lyrics.length : 0}`;
     if (sig === currentTrackSig && activeProfile) return activeProfile;
     currentTrackSig = sig;
 
-    const loaded = await ensureRulesLoaded();
-    if (!loaded || sig !== currentTrackSig) return null;
+    const loaded = getRules();
+    if (!loaded) return null;
 
     const normTitle = normalizeText(title);
     const normArtist = normalizeText(artist);
@@ -190,30 +181,45 @@ window.LyricFx = (function createWordSparkleFxEngine() {
     return activeProfile;
   }
 
+  function ensureActiveProfile() {
+    if (activeProfile) return activeProfile;
+    if (typeof state !== 'undefined' && (state.playingTrackTitle || state.playingArtist)) {
+      return analyzeTrack({
+        trackId: state.playingTrackId || '',
+        title: state.playingTrackTitle || '',
+        artist: state.playingArtist || '',
+        lyrics: Array.isArray(state.activeLyrics) ? state.activeLyrics : []
+      });
+    }
+    return null;
+  }
+
   function matchDirectPackForWord(wordText, lineText = '') {
-    if (!isEnabled() || !activeProfile) return null;
+    if (!isEnabled()) return null;
+    const profile = ensureActiveProfile();
+    if (!profile) return null;
     const normWord = normalizeText(wordText);
     const normLine = normalizeText(lineText);
     if (!normWord && !normLine) return null;
 
     // 1. Direct match on the completed word against song's keyword packs (e.g. "beso" -> kiss, "amor" -> love)
-    for (let i = 0; i < activeProfile.songKeywords.length; i++) {
-      const kw = activeProfile.songKeywords[i];
+    for (let i = 0; i < profile.songKeywords.length; i++) {
+      const kw = profile.songKeywords[i];
       if (normWord && textMatchesAnyWord(normWord, kw.words)) {
         return kw.pack;
       }
     }
 
     // 2. Signature track/artist trigger word on this word or multi-word phrase (e.g. "Puerto Rico")
-    if (activeProfile.primaryPack && activeProfile.triggerWords.length > 0) {
-      if (normWord && textMatchesAnyWord(normWord, activeProfile.triggerWords)) {
-        return activeProfile.primaryPack;
+    if (profile.primaryPack && profile.triggerWords.length > 0) {
+      if (normWord && textMatchesAnyWord(normWord, profile.triggerWords)) {
+        return profile.primaryPack;
       }
       if (normWord && normLine) {
-        for (let i = 0; i < activeProfile.triggerWords.length; i++) {
-          const phrase = normalizeText(activeProfile.triggerWords[i]);
+        for (let i = 0; i < profile.triggerWords.length; i++) {
+          const phrase = normalizeText(profile.triggerWords[i]);
           if (phrase.includes(' ') && phrase.endsWith(` ${normWord}`) && textMatchesAnyWord(normLine, [phrase])) {
-            return activeProfile.primaryPack;
+            return profile.primaryPack;
           }
         }
       }
@@ -228,25 +234,20 @@ window.LyricFx = (function createWordSparkleFxEngine() {
 
   function resolveWordSparkle(wordText = '', lineText = '') {
     if (!isEnabled()) return DEFAULT_PACK;
-    if (!rules) {
-      ensureRulesLoaded();
-      return DEFAULT_PACK;
-    }
+    if (!getRules()) return DEFAULT_PACK;
+    const profile = ensureActiveProfile();
 
     // 1. Direct word match wins immediately (e.g. "beso" pops a kiss even inside another song!)
     const directPack = matchDirectPackForWord(wordText, lineText);
     if (directPack) return hydratePack(directPack);
 
     // 2. Song/Artist/Dominant-theme profile pack (e.g. Bad Bunny -> pr_fireworks, love song -> love)
-    if (activeProfile && activeProfile.primaryPack) {
-      return hydratePack(activeProfile.primaryPack);
+    if (profile && profile.primaryPack) {
+      return hydratePack(profile.primaryPack);
     }
 
     return DEFAULT_PACK;
   }
-
-  // Preload rules quietly on startup
-  ensureRulesLoaded();
 
   return {
     analyzeTrack,
