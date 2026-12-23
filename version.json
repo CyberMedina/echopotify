@@ -1,8 +1,9 @@
 {
-  "version": "2.4.29",
-  "build": "2026.12.23-218",
-  "title": "Fix OTA: catálogo de efectos en letras empaquetado local",
+  "version": "2.4.30",
+  "build": "2026.12.23-219",
+  "title": "Fix cola de Radio al reanudar canción buscada + menos carga de red",
   "notes": [
-    "Corregimos por qué no se veían los colores ni fuegos artificiales de PR en Android: el catálogo ahora se empaqueta directo en la OTA (lyricFxCatalog.js) con carga 0ms y soporte offline"
+    "Al reanudar una canción buscada ahora recarga su Radio relacionada (LOAD_RADIO) en vez de quedar con 0 pistas en cola y saltar a Tus me gusta",
+    "Eliminamos 4 llamadas simultáneas a /me/player/devices al volver de segundo plano para evitar trabas en redes lentas"
   ]
 }

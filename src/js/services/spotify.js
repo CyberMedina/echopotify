@@ -1153,11 +1153,11 @@ if (typeof document !== 'undefined') {
 
 async function findEngineDeviceId() {
   if (!spotifyAuth.engineDeviceName) return null;
-  const devRes = await spotifyFetch('/me/player/devices');
-  if (devRes && Array.isArray(devRes.devices)) {
-    spotifyAuth.availableDevices = devRes.devices;
+  const devices = await fetchAvailableDevices(false);
+  if (Array.isArray(devices) && devices.length > 0) {
+    spotifyAuth.availableDevices = devices;
     const targetName = spotifyAuth.engineDeviceName.toLowerCase();
-    const echo = devRes.devices.find(d => d && d.name && d.name.toLowerCase() === targetName);
+    const echo = devices.find(d => d && d.name && d.name.toLowerCase() === targetName);
     if (echo && echo.id) {
       spotifyAuth.engineDeviceId = echo.id;
       const isConfirmedExternal = Boolean(
@@ -1262,15 +1262,15 @@ async function resolvePlaybackDeviceId() {
     return readyDevId;
   }
 
-  const devRes = await spotifyFetch('/me/player/devices');
-  if (devRes && Array.isArray(devRes.devices) && devRes.devices.length > 0) {
-    spotifyAuth.availableDevices = devRes.devices;
+  const devices = await fetchAvailableDevices(false);
+  if (Array.isArray(devices) && devices.length > 0) {
+    spotifyAuth.availableDevices = devices;
 
-    const safeActive = devRes.devices.find(d => d.is_active && !isAutoFallbackForbiddenDevice(d));
+    const safeActive = devices.find(d => d.is_active && !isAutoFallbackForbiddenDevice(d));
     // 4. JAMÁS enviar automáticamente a dispositivos tipo 'Speaker' o 'TV'/'CastTV' ni adoptar sesiones fantasma de SpotiEcho
     const safeDev = safeActive
-      || devRes.devices.find(d => !isAutoFallbackForbiddenDevice(d) && !(d.name || '').includes('SpotiEcho'))
-      || devRes.devices.find(d => !isAutoFallbackForbiddenDevice(d));
+      || devices.find(d => !isAutoFallbackForbiddenDevice(d) && !(d.name || '').includes('SpotiEcho'))
+      || devices.find(d => !isAutoFallbackForbiddenDevice(d));
     if (safeDev && safeDev.id) {
       spotifyAuth.activeDeviceId = safeDev.id;
       spotifyAuth.activeDeviceName = safeDev.name || '';

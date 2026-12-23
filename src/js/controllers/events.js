@@ -1547,7 +1547,27 @@ async function tryResumeCloudOrFallbackOnLocalSdk(devId, cmdSeq, preloadedCloudP
       });
       if (ctxRes && !ctxRes.error) return true;
     }
-    await playSpotifyTrackUri(state.playingTrackUri, state.contextUpcomingTracks || [], { positionMs: savedPosMs });
+    const existingUpcoming = Array.isArray(state.contextUpcomingTracks) ? state.contextUpcomingTracks : [];
+    if (
+      existingUpcoming.length === 0 &&
+      !state.activeContextType &&
+      savedPosMs < 5000 &&
+      typeof playSingleTrackWithAutoplay === 'function'
+    ) {
+      await playSingleTrackWithAutoplay({
+        id: state.playingTrackId || cleanTrackId(state.playingTrackUri),
+        uri: state.playingTrackUri,
+        name: state.playingTrackTitle || 'Track',
+        artist: state.playingArtist || '',
+        artists: state.playingArtists,
+        album: state.playingAlbumTitle || '',
+        cover: state.playingCover,
+        thumb: state.playingThumb,
+        duration: durSec || undefined
+      });
+      return true;
+    }
+    await playSpotifyTrackUri(state.playingTrackUri, existingUpcoming, { positionMs: savedPosMs });
     return true;
   }
   return false;
