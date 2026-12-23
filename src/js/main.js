@@ -711,6 +711,49 @@ if (motionSeg) {
 
 syncMotionArtworkUI();
 
+function syncSpotifyCanvasUI() {
+  const isEnabled = state.spotifyCanvasEnabled !== false;
+  const sw = document.getElementById('spotifyCanvasSwitch');
+  if (sw) {
+    sw.classList.toggle('active', isEnabled);
+    sw.setAttribute('aria-checked', isEnabled ? 'true' : 'false');
+  }
+}
+
+function toggleSpotifyCanvas() {
+  const next = state.spotifyCanvasEnabled === false;
+  state.spotifyCanvasEnabled = next;
+  safeStorage.setItem('sp_spotify_canvas', next ? 'true' : 'false');
+  syncSpotifyCanvasUI();
+  if (typeof Haptics !== 'undefined' && typeof Haptics.toggle === 'function') {
+    Haptics.toggle(next);
+  }
+  if (typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncNowPlayingPlayback === 'function') {
+    MotionArtwork.syncNowPlayingPlayback();
+  }
+  if (typeof showToast === 'function') {
+    showToast(next ? 'Spotify Canvas activado' : 'Spotify Canvas desactivado');
+  }
+}
+
+const spotifyCanvasSwitchEl = document.getElementById('spotifyCanvasSwitch');
+if (spotifyCanvasSwitchEl) {
+  spotifyCanvasSwitchEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleSpotifyCanvas();
+  });
+}
+
+const spotifyCanvasRowEl = document.getElementById('spotifyCanvasSettingRow');
+if (spotifyCanvasRowEl) {
+  spotifyCanvasRowEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleSpotifyCanvas();
+  });
+}
+
+syncSpotifyCanvasUI();
+
 // --------------------------------------------------------------------------
 // MOBILE NATIVE AUDIO ENGINE SETTINGS (Bitrate & Local Audio Cache)
 // --------------------------------------------------------------------------

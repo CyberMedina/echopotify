@@ -439,6 +439,7 @@ const state = {
   wordByWordLyrics: safeStorage.getItem('sp_lyrics_word_by_word') !== 'false',
   motionArtworkMode: loadSavedMotionArtworkMode(),
   motionArtworkEnabled: loadSavedMotionArtworkMode() !== 'off',
+  spotifyCanvasEnabled: safeStorage.getItem('sp_spotify_canvas') !== 'false',
   devModeEnabled: safeStorage.getItem('sp_dev_mode') === 'true',
   litePerfMode: isLowHwTier
 };

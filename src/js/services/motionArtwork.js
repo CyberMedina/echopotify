@@ -205,7 +205,12 @@ const MotionArtwork = (() => {
     return Boolean(cleanUrl);
   }
 
+  function isSpotifyCanvasEnabled() {
+    return (typeof state === 'undefined' || state.spotifyCanvasEnabled !== false);
+  }
+
   function requestNativeSpotifyCanvas(trackId) {
+    if (!isSpotifyCanvasEnabled()) return;
     const id = normalizeSpotifyTrackId(trackId);
     if (!id) return;
     const cached = getCachedCanvas(id);
@@ -1167,7 +1172,7 @@ const MotionArtwork = (() => {
       motionLog(`npPlayback mode=${mode} mobile=${isMobilePortrait} open=${Boolean(state && state.isNowPlayingOpen)} playing=${Boolean(state && state.isPlaying)} npMode=${state && state.nowPlayingMode}`);
       bindVideoSource(videoEl, url, shouldNowPlayingPlay, useWideCinema ? 'wide' : mode, { scope: 'album', key: npCurrentKey });
     } else {
-      const canvasEntry = npCurrentTrackId ? getCachedCanvas(npCurrentTrackId) : null;
+      const canvasEntry = (isSpotifyCanvasEnabled() && npCurrentTrackId) ? getCachedCanvas(npCurrentTrackId) : null;
       if (canvasEntry && canvasEntry.canvasUrl) {
         const mode = isMobilePortrait ? 'tall' : 'square';
         videoEl.classList.add('is-spotify-canvas');
