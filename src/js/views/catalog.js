@@ -43,8 +43,11 @@ async function loadAllRealSpotifyData(opts = {}) {
   }
 
   liveCatalog.likedLoading = !(Array.isArray(liveCatalog.likedTracks) && liveCatalog.likedTracks.length > 0);
+  logAppEvent('LIB', `loadAll start | force=${Boolean(opts.force)} offline=${isOfflineNow} metered=${isMeteredNow} cachedPls=${hasHydratedLibrary} likedLoading=${liveCatalog.likedLoading}`);
   if (liveCatalog.likedLoading && typeof renderLibrary === 'function') {
-    try { renderLibrary(liveCatalog.libraryFilter || 'all'); } catch (_) {}
+    try { renderLibrary(liveCatalog.libraryFilter || 'all'); } catch (e) {
+      logAppEvent('LOAD_ERR', `renderLibrary(loading) falló: ${e && e.message ? e.message : e}`);
+    }
   }
 
   // Wave 1: Core user & library endpoints (keeps HTTP/2 connection unblocked for playback & SDK)
@@ -62,14 +65,26 @@ async function loadAllRealSpotifyData(opts = {}) {
     spotifyFetch('/me/player/recently-played?limit=40')
   ]);
 
+  logAppEvent('LIB', `Wave 1 done | me=${Boolean(me && me.id)} liked=${likedRes && typeof likedRes.total === 'number' ? likedRes.total : 'ERR'} pls=${plsRes && Array.isArray(plsRes.items) ? plsRes.items.length : 'ERR'} alb=${albRes && Array.isArray(albRes.items) ? albRes.items.length : 'ERR'} recent=${recentRes && Array.isArray(recentRes.items) ? recentRes.items.length : 'ERR'}`);
+
   // Reintento: en el primer arranque (red/token aún despertando) /me/tracks puede fallar y la biblioteca quedaba sin Me gusta.
+  let likedRetries = 0;
   for (const waitMs of [1200, 3000, 6000]) {
     if (likedRes && typeof likedRes.total === 'number') break;
+    likedRetries++;
+    logAppEvent('LIB', `Reintentando /me/tracks #${likedRetries} en ${waitMs}ms`);
     await new Promise(r => setTimeout(r, waitMs));
     likedRes = await spotifyFetch('/me/tracks?limit=50').catch(() => null);
   }
+  if (!likedRes || typeof likedRes.total !== 'number') {
+    logAppEvent('LOAD_ERR', `No se pudo cargar /me/tracks tras ${likedRetries} reintentos`);
+  }
   if (!plsRes || !Array.isArray(plsRes.items)) {
+    logAppEvent('LIB', 'Reintentando /me/playlists');
     plsRes = await spotifyFetch('/me/playlists?limit=50').catch(() => plsRes);
+    if (!plsRes || !Array.isArray(plsRes.items)) {
+      logAppEvent('LOAD_ERR', 'No se pudo cargar /me/playlists tras reintento');
+    }
   }
 
   liveCatalog.likedLoading = false;

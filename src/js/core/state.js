@@ -871,10 +871,10 @@ function loadHomeCache() {
 // ON-SCREEN & PERSISTENT DIAGNOSTIC LOGGER (PLAYBACK FAILURES + DEV MODE)
 // --------------------------------------------------------------------------
 const DIAG_LOGS_STORAGE_KEY = 'sp_diag_logs_v1';
-const DIAG_LOGS_MAX_PERSISTED = 220;
-const DIAG_LOGS_MAX_MEMORY = 320;
+const DIAG_LOGS_MAX_PERSISTED = 400;
+const DIAG_LOGS_MAX_MEMORY = 500;
 const ALWAYS_PERSIST_TAGS = new Set([
-  'STATE', 'NATIVE', 'NATIVE_ERR', 'CLOCK',
+  'STATE', 'NATIVE', 'NATIVE_ERR', 'CLOCK', 'BOOT', 'NAV', 'HOME', 'NET', 'LIB', 'LOAD_ERR',
   'PLAY', 'PLAY_ERR', 'PLAY_SLOW', 'RESUME', 'SDK', 'SDK_ERR', 'LIFE', 'MEDIA', 'API_SLOW', 'NET_ERR', 'MOTION_ERR', 'LYRICS_ERR', 'ERR'
 ]);
 
@@ -1157,18 +1157,58 @@ const AppLogs = {
 };
 window.AppLogs = AppLogs;
 
-// Captura automática de errores JS no manejados y promesas rechazadas (persisten tras recarga)
+// Captura automática de errores JS no manejados, promesas rechazadas y console.error (persisten tras recarga)
+const _origConsoleError = (typeof console !== 'undefined' && typeof console.error === 'function')
+  ? console.error.bind(console)
+  : null;
+if (_origConsoleError && !window._echoConsoleErrHooked) {
+  window._echoConsoleErrHooked = true;
+  console.error = function (...args) {
+    _origConsoleError(...args);
+    if (window._echoInConsoleCapture) return;
+    try {
+      const first = String(args[0] || '');
+      if (first.startsWith('[EchoDiag]')) return;
+      window._echoInConsoleCapture = true;
+      const msg = args.map(a => {
+        if (a instanceof Error) return a.message || String(a);
+        if (typeof a === 'object' && a !== null) {
+          try { return JSON.stringify(a).slice(0, 180); } catch (_) { return String(a); }
+        }
+        return String(a);
+      }).join(' ').slice(0, 260);
+      if (msg) logAppEvent('ERR', `console.error: ${msg}`);
+    } catch (_) {
+    } finally {
+      window._echoInConsoleCapture = false;
+    }
+  };
+}
+
+function formatCompactStack(err) {
+  if (!err || !err.stack) return '';
+  return String(err.stack)
+    .split('\n')
+    .slice(1, 3)
+    .map(l => l.trim())
+    .filter(Boolean)
+    .join(' <- ')
+    .slice(0, 180);
+}
+
 window.addEventListener('error', (ev) => {
   try {
-    const src = ev.filename ? `${ev.filename.split('/').pop()}:${ev.lineno || 0}` : '';
-    logAppEvent('ERR', ev.message || 'Runtime error', { src });
+    const src = ev.filename ? `${ev.filename.split('/').pop()}:${ev.lineno || 0}:${ev.colno || 0}` : '';
+    const stack = formatCompactStack(ev.error);
+    logAppEvent('ERR', ev.message || 'Runtime error', stack ? { src, stack } : { src });
   } catch (_) { }
 });
 window.addEventListener('unhandledrejection', (ev) => {
   try {
     const reason = ev.reason;
     const msg = (reason && reason.message) ? reason.message : String(reason || 'Unhandled rejection');
-    logAppEvent('ERR', `Unhandled promise: ${msg}`);
+    const stack = formatCompactStack(reason);
+    logAppEvent('ERR', `Unhandled promise: ${msg}`, stack ? { stack } : null);
   } catch (_) { }
 });
 

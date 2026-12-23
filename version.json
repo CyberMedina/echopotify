@@ -1,8 +1,8 @@
 {
-  "version": "2.4.33",
-  "build": "2026.12.23-222",
-  "title": "Skeleton en Me gusta",
+  "version": "2.4.34",
+  "build": "2026.12.23-223",
+  "title": "Diagnóstico y logs de errores siempre activos",
   "notes": [
-    "Mientras cargan tus Me gusta se muestra un skeleton en vez de una lista vacía"
+    "Los logs ahora guardan siempre navegación (NAV), Home (HOME), arranque (BOOT), red (NET), carga de biblioteca (LIB/LOAD_ERR), stack traces de errores y console.error sin necesitar modo dev"
   ]
 }
