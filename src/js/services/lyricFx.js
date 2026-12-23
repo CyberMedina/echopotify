@@ -7,12 +7,14 @@
 'use strict';
 
 window.LyricFx = (function createWordSparkleFxEngine() {
-  const RULES_URL = 'src/data/lyric-fx.json?v=2.0';
+  const RULES_URL = 'src/data/lyric-fx.json?v=2.1';
 
   const SHAPE_SVGS = {
     star4: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.2L14.4 9.6L22.8 12L14.4 14.4L12 22.8L9.6 14.4L1.2 12L9.6 9.6Z"/></svg>',
     star5: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.6l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 16.8 5.9 20.2l1.4-6.8-5.1-4.7 6.9-.8z"/></svg>',
     spark_ray: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.5C13.1 7.2 13.7 9.8 14.8 12C13.7 14.2 13.1 16.8 12 22.5C10.9 16.8 10.3 14.2 9.2 12C10.3 9.8 10.9 7.2 12 1.5Z"/></svg>',
+    plume_streak: '<svg viewBox="0 0 12 36" fill="currentColor" aria-hidden="true"><path d="M6 1.2C7.9 1.2 9.1 3.4 8.6 6.2L6.8 33.8C6.6 35.1 5.4 35.1 5.2 33.8L3.4 6.2C2.9 3.4 4.1 1.2 6 1.2Z" opacity="0.92"/><circle cx="6" cy="4.2" r="2.2" fill="#FFFFFF" opacity="0.95"/></svg>',
+    plume_smoke: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="10" opacity="0.72"/></svg>',
     kiss: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2.2 11.4c2.1-2.5 4.9-4.1 7.1-3.1 1.1.5 1.9 1.2 2.7 1.2s1.6-.7 2.7-1.2c2.2-1 5 .6 7.1 3.1-2.1 1.1-4.8 1.4-9.8 1.4s-7.7-.3-9.8-1.4z"/><path d="M3.1 13.6c2.4.9 5.3 1.2 8.9 1.2s6.5-.3 8.9-1.2c-1.8 3.1-4.9 5-8.9 5s-7.1-1.9-8.9-5z"/></svg>',
     heart: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21.2l-1.4-1.3C5.3 15.1 2 12.1 2 8.4 2 5.4 4.4 3 7.4 3c1.7 0 3.4.8 4.6 2.1C13.2 3.8 14.9 3 16.6 3 19.6 3 22 5.4 22 8.4c0 3.7-3.3 6.7-8.6 11.5L12 21.2z"/></svg>',
     moon: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.8 14.9A8.6 8.6 0 0 1 9.1 4.2a.8.8 0 0 0-1-.95A9.6 9.6 0 1 0 20.75 15.9a.8.8 0 0 0-.95-1z"/></svg>',

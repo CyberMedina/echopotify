@@ -2052,7 +2052,7 @@ const MAX_WORD_WIPE_POOL = 12;
 const wordSparklePool = [];
 const activeWordSparkles = new Set();
 const activeBgLineIndices = new Set();
-const MAX_WORD_SPARKLE_POOL = 18;
+const MAX_WORD_SPARKLE_POOL = 24;
 const SPARKLE_STAR_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.2L14.4 9.6L22.8 12L14.4 14.4L12 22.8L9.6 14.4L1.2 12L9.6 9.6Z"/></svg>';
 const SPARKLE_PRESETS = [
   { px: 0.88, py: 0.10, sx: '10px',  sy: '-20px', sr: '42deg',  sz: '13px',  ss: '1.08', dur: '780ms', del: '0ms' },
@@ -2067,6 +2067,18 @@ const FIREWORK_PRESETS = [
   { px: 0.86, py: 0.12, sx: '28px',  sy: '-4px',  sr: '82deg',  ss: '0.96', dur: '840ms', del: '75ms' },
   { px: 0.80, py: 0.10, sx: '-24px', sy: '-5px',  sr: '-78deg', ss: '0.94', dur: '860ms', del: '85ms' },
   { px: 0.84, py: 0.14, sx: '12px',  sy: '-31px', sr: '36deg',  ss: '0.92', dur: '940ms', del: '110ms' }
+];
+// Super Bowl PR Flag Firework Plume: blue base smoke + red/white upper smoke + rising tricolor fan streaks + PR 5-pt star crown
+const PR_PLUME_PRESETS = [
+  { px: 0.78, py: 0.24, sx: '-4px',  sy: '-16px', sr: '0deg',   rot0: '0deg',   ss: '1.0',  dur: '1120ms', del: '0ms' },
+  { px: 0.80, py: 0.06, sx: '4px',   sy: '-36px', sr: '0deg',   rot0: '0deg',   ss: '1.0',  dur: '1180ms', del: '45ms' },
+  { px: 0.76, py: 0.18, sx: '-24px', sy: '-46px', sr: '-26deg', rot0: '-26deg', ss: '1.08', dur: '980ms',  del: '20ms' },
+  { px: 0.80, py: 0.16, sx: '-9px',  sy: '-52px', sr: '-10deg', rot0: '-10deg', ss: '1.1',  dur: '1020ms', del: '35ms' },
+  { px: 0.82, py: 0.16, sx: '8px',   sy: '-54px', sr: '9deg',   rot0: '9deg',   ss: '1.1',  dur: '1020ms', del: '25ms' },
+  { px: 0.78, py: 0.24, sx: '-16px', sy: '-32px', sr: '-20deg', rot0: '-20deg', ss: '1.0',  dur: '900ms',  del: '0ms' },
+  { px: 0.82, py: 0.24, sx: '16px',  sy: '-32px', sr: '20deg',  rot0: '20deg',  ss: '1.0',  dur: '900ms',  del: '10ms' },
+  { px: 0.84, py: 0.18, sx: '24px',  sy: '-45px', sr: '26deg',  rot0: '26deg',  ss: '1.06', dur: '980ms',  del: '45ms' },
+  { px: 0.80, py: 0.10, sx: '0px',   sy: '-36px', sr: '24deg',  rot0: '0deg',   ss: '1.16', dur: '1060ms', del: '65ms' }
 ];
 let nextSparkleAllowedAt = 0;
 
@@ -2145,29 +2157,37 @@ function spawnWordStardust(wObj, activeLine) {
     ? LyricFx.resolveWordSparkle(wordText, lineText)
     : null;
 
+  const isPrPlume = Boolean(pack && pack.motion === 'pr_plume');
   const isFirework = Boolean(pack && pack.motion === 'firework');
   const isDriftDown = Boolean(pack && pack.motion === 'drift_down');
-  const presets = isFirework ? FIREWORK_PRESETS : SPARKLE_PRESETS;
+  const presets = isPrPlume ? PR_PLUME_PRESETS : (isFirework ? FIREWORK_PRESETS : SPARKLE_PRESETS);
   const packItems = (pack && Array.isArray(pack.items) && pack.items.length > 0) ? pack.items : null;
 
-  const maxCount = isFirework
-    ? Math.min(presets.length, pack.count || 6)
+  const maxCount = (isPrPlume || isFirework)
+    ? Math.min(presets.length, pack.count || presets.length)
     : (wObj.wDur >= 1.45 ? Math.min(presets.length, (pack && pack.count) || 3) : Math.min(presets.length, Math.max(2, ((pack && pack.count) || 3) - 1)));
 
   const jitter = (Math.random() - 0.5) * 6;
-  const recycleMs = isFirework ? 1240 : 1080;
+  const recycleMs = isPrPlume ? 1360 : (isFirework ? 1240 : 1080);
 
   for (let i = 0; i < maxCount; i++) {
     const preset = presets[i % presets.length];
     const item = packItems ? packItems[i % packItems.length] : null;
+    const shape = item ? item.shape : 'star4';
     let spEl = wordSparklePool.length > 0 ? wordSparklePool.pop() : null;
     if (!spEl) {
       spEl = document.createElement('span');
       spEl.setAttribute('aria-hidden', 'true');
     }
-    spEl.className = isFirework
-      ? 'lw-sparkle is-firework'
-      : (isDriftDown ? 'lw-sparkle is-drift-down' : 'lw-sparkle');
+    if (isPrPlume) {
+      if (shape === 'plume_smoke') spEl.className = 'lw-sparkle is-smoke';
+      else if (shape === 'plume_streak') spEl.className = 'lw-sparkle is-plume';
+      else spEl.className = 'lw-sparkle is-firework';
+    } else {
+      spEl.className = isFirework
+        ? 'lw-sparkle is-firework'
+        : (isDriftDown ? 'lw-sparkle is-drift-down' : 'lw-sparkle');
+    }
     spEl.innerHTML = (item && item.svg) ? item.svg : SPARKLE_STAR_SVG;
 
     const leftPx = baseLeft + wordW * preset.px;
@@ -2177,6 +2197,7 @@ function spawnWordStardust(wObj, activeLine) {
     spEl.style.setProperty('--sx', `${(parseFloat(preset.sx) + jitter).toFixed(1)}px`);
     spEl.style.setProperty('--sy', preset.sy);
     spEl.style.setProperty('--sr', preset.sr);
+    spEl.style.setProperty('--srot0', preset.rot0 || '0deg');
     spEl.style.setProperty('--sz', (item && item.size) ? `${item.size}px` : (preset.sz || '12px'));
     spEl.style.setProperty('--ss', preset.ss);
     spEl.style.setProperty('--sdur', preset.dur);

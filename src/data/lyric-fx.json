@@ -12,15 +12,18 @@
       ]
     },
     "pr_fireworks": {
-      "motion": "firework",
-      "count": 6,
+      "motion": "pr_plume",
+      "count": 9,
       "items": [
-        { "shape": "star5", "color": "#FFFFFF", "glow": "rgba(0, 80, 240, 0.98)", "size": 15.5 },
-        { "shape": "star4", "color": "#EF3340", "glow": "rgba(239, 51, 64, 0.95)", "size": 12 },
-        { "shape": "star4", "color": "#1D74FF", "glow": "rgba(29, 116, 255, 0.96)", "size": 11.5 },
-        { "shape": "spark_ray", "color": "#EF3340", "glow": "rgba(239, 51, 64, 0.9)", "size": 10.5 },
-        { "shape": "star4", "color": "#FFFFFF", "glow": "rgba(255, 255, 255, 0.95)", "size": 9.5 },
-        { "shape": "spark_ray", "color": "#3890FF", "glow": "rgba(0, 80, 240, 0.92)", "size": 10 }
+        { "shape": "plume_smoke", "color": "#0084FF", "glow": "rgba(0, 132, 255, 0.95)", "size": 34 },
+        { "shape": "plume_smoke", "color": "#FF243D", "glow": "rgba(255, 36, 61, 0.92)", "size": 42 },
+        { "shape": "plume_streak", "color": "#FF243D", "glow": "rgba(255, 36, 61, 0.98)", "size": 24 },
+        { "shape": "plume_streak", "color": "#FFFFFF", "glow": "rgba(255, 255, 255, 0.98)", "size": 23 },
+        { "shape": "plume_streak", "color": "#FF243D", "glow": "rgba(255, 36, 61, 0.98)", "size": 25 },
+        { "shape": "plume_streak", "color": "#0088FF", "glow": "rgba(0, 136, 255, 0.98)", "size": 20 },
+        { "shape": "plume_streak", "color": "#0095FF", "glow": "rgba(0, 149, 255, 0.98)", "size": 19 },
+        { "shape": "plume_streak", "color": "#FFFFFF", "glow": "rgba(255, 220, 140, 0.95)", "size": 21 },
+        { "shape": "star5", "color": "#FFFFFF", "glow": "rgba(0, 132, 255, 1)", "size": 15.5 }
       ]
     },
     "kiss": {

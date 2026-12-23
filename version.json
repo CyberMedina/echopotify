@@ -1,10 +1,8 @@
 {
-  "version": "2.4.27",
-  "build": "2026.12.22-216",
-  "title": "Estrellitas dinámicas en palabras (PR fireworks, besos, corazones)",
+  "version": "2.4.28",
+  "build": "2026.12.23-217",
+  "title": "Fuegos artificiales de Puerto Rico estilo Super Bowl en letras",
   "notes": [
-    "Las estrellitas que brotan al completar palabras ahora cambian dinámicamente con íconos vectoriales SVG y brillo personalizado",
-    "En Bad Bunny / Puerto Rico brotan fuegos artificiales en rojo, azul y estrella blanca 5 puntas; en besos, labios luminosos; en amor, corazones; más luna, fuego y gotas",
-    "Usa exactamente la misma cadencia orgánica y configuración GPU de las estrellitas originales (sin fondo cargado)"
+    "Rediseñamos el efecto de Bad Bunny / Puerto Rico inspirado en el Super Bowl: abanico ascendente de estelas en rojo, azul y blanco con bruma tricolor suave y la estrella blanca de 5 puntas coronando el destello"
   ]
 }
