@@ -8,6 +8,62 @@
 // --------------------------------------------------------------------------
 let nativePcmStallSinceMs = 0;
 
+// --------------------------------------------------------------------------
+// AUDIO-FIRST PRIORITY GATE
+// Never let animated video MP4 downloads, lyrics, queue or Spotify metadata
+// saturate bandwidth while librespot is still buffering/loading audio!
+// --------------------------------------------------------------------------
+let pendingAudioPriorityMotionArgs = null;
+let pendingAudioPrioritySecondaryWork = null;
+let audioPriorityFallbackTimer = null;
+
+function isAudioLoadingPriorityActive() {
+  if (typeof hasActiveHardwareClock !== 'function' || !hasActiveHardwareClock()) return false;
+  if (typeof state === 'undefined' || !state.isPlaying) return false;
+  if (state.pcmFlowing) return false;
+  const st = state.playbackState || 'idle';
+  const awaitingFresh = Boolean(
+    window.__awaitingNativeTrackId &&
+    (Date.now() - (window.__awaitingNativeTrackSince || 0)) < 10000
+  );
+  return awaitingFresh || st === 'loading' || st === 'buffering' || st === 'connecting';
+}
+
+function scheduleAudioPriorityFallback() {
+  if (audioPriorityFallbackTimer) clearTimeout(audioPriorityFallbackTimer);
+  audioPriorityFallbackTimer = setTimeout(() => {
+    audioPriorityFallbackTimer = null;
+    // Safety net: if playback stayed stalled >5.5s, allow metadata/video anyway
+    flushAudioPriorityDeferredWork('fallback_timeout');
+  }, 5500);
+}
+
+function flushAudioPriorityDeferredWork(reason = 'pcm_flowing') {
+  if (audioPriorityFallbackTimer) {
+    clearTimeout(audioPriorityFallbackTimer);
+    audioPriorityFallbackTimer = null;
+  }
+  const motionArgs = pendingAudioPriorityMotionArgs;
+  pendingAudioPriorityMotionArgs = null;
+  const secondaryWork = pendingAudioPrioritySecondaryWork;
+  pendingAudioPrioritySecondaryWork = null;
+
+  if (motionArgs && typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncNowPlaying === 'function') {
+    const curId = typeof cleanTrackId === 'function'
+      ? cleanTrackId(state.playingTrackId || state.playingTrackUri)
+      : '';
+    if (!motionArgs.trackId || !curId || motionArgs.trackId === curId) {
+      MotionArtwork.syncNowPlaying(motionArgs.artists, motionArgs.album, motionArgs.upc, motionArgs.trackId);
+    }
+  } else if (reason === 'pcm_flowing' && typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.syncNowPlayingPlayback === 'function') {
+    MotionArtwork.syncNowPlayingPlayback();
+  }
+
+  if (typeof secondaryWork === 'function') {
+    secondaryWork();
+  }
+}
+
 function syncClockWithHardware(allowSnap = false) {
   if (typeof hasActiveHardwareClock === 'function' && !hasActiveHardwareClock()) return false;
   const rawClock = (typeof getNativeAudioClockJson === 'function')
@@ -650,8 +706,24 @@ function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = '
     const albumUpc = (trackObj && trackObj.album && trackObj.album.external_ids && trackObj.album.external_ids.upc)
       || (knownAlbumEntity && knownAlbumEntity.upc)
       || null;
-    // Fallback to track title if album name is not yet present (e.g. direct tap from Search/Liked before API poll)
-    MotionArtwork.syncNowPlaying([primaryArtistName], albumName || nextTitle, albumUpc, nextId);
+    // Audio-First Priority: while librespot is still loading/buffering audio for a new track,
+    // clear any previous video immediately and defer Worker + MP4/Canvas fetches until PCM flows!
+    if (trackChanged && isPlaying && isAudioLoadingPriorityActive()) {
+      if (typeof MotionArtwork.deferNowPlayingForAudio === 'function') {
+        MotionArtwork.deferNowPlayingForAudio(nextId);
+      }
+      pendingAudioPriorityMotionArgs = {
+        artists: [primaryArtistName],
+        album: albumName || nextTitle,
+        upc: albumUpc,
+        trackId: nextId
+      };
+      scheduleAudioPriorityFallback();
+    } else {
+      pendingAudioPriorityMotionArgs = null;
+      // Fallback to track title if album name is not yet present (e.g. direct tap from Search/Liked before API poll)
+      MotionArtwork.syncNowPlaying([primaryArtistName], albumName || nextTitle, albumUpc, nextId);
+    }
   }
   state.isCachedPlaceholderTrack = (source === 'cache');
   if (source === 'cache' && trackObj) {
@@ -958,9 +1030,18 @@ function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = '
       }
     };
 
-    if (shouldAnimateTransition && state.isNowPlayingOpen) {
+    if (isPlaying && isAudioLoadingPriorityActive()) {
+      pendingAudioPrioritySecondaryWork = () => {
+        if (state.playingTrackId === nextId) {
+          runSecondaryTrackWork();
+        }
+      };
+      scheduleAudioPriorityFallback();
+    } else if (shouldAnimateTransition && state.isNowPlayingOpen) {
+      pendingAudioPrioritySecondaryWork = null;
       trackWorkDeferTimer = setTimeout(runSecondaryTrackWork, 220);
     } else {
+      pendingAudioPrioritySecondaryWork = null;
       runSecondaryTrackWork();
     }
   } else {
@@ -2512,6 +2593,10 @@ function setPlaybackUIState(nextState, reason = '') {
   if (npPlayPauseBtn) npPlayPauseBtn.classList.toggle('is-buffering', isBusy);
   if (miniPlayer) miniPlayer.classList.toggle('is-buffering', isBusy);
 
+  if (!isBusy && (normalized === 'playing' || normalized === 'paused')) {
+    flushAudioPriorityDeferredWork(reason || normalized);
+  }
+
   if (isBusy) {
     bufferingSafetyTimer = setTimeout(async () => {
       bufferingSafetyTimer = null;
@@ -3063,6 +3148,8 @@ function reorderQueueTrack(fromIdx, toIdx) {
 
 let lastFetchedQueueTrackId = '';
 let lastFetchedQueueAt = 0;
+let queueFetchInFlightPromise = null;
+let queueFetchInFlightTrackId = '';
 
 async function fetchAndRenderQueueForCurrentTrack(trackObj, opts = {}) {
   const forceRefresh = Boolean(opts && opts.force);
@@ -3091,6 +3178,7 @@ async function fetchAndRenderQueueForCurrentTrack(trackObj, opts = {}) {
   // sin saturar la red ni el decodificador de imágenes del Echo Show con 25 descargas simultáneas
   const prewarmUpcomingSlice = (tracksList) => {
     if (!Array.isArray(tracksList) || tracksList.length === 0) return;
+    if (isAudioLoadingPriorityActive()) return;
     const nextThree = tracksList.slice(0, 3);
     prewarmImageUrls(nextThree.map(t => t.cover));
     prewarmImageUrls(nextThree.map(t => t.thumb || t.cover));
@@ -3255,8 +3343,19 @@ async function fetchAndRenderQueueForCurrentTrack(trackObj, opts = {}) {
     return;
   }
 
-  // Priority 1: Check real Spotify Player Queue (/me/player/queue)
-  const qRes = await spotifyFetch('/me/player/queue');
+  // Priority 1: Check real Spotify Player Queue (/me/player/queue) — deduplicated so rapid calls never double-fetch
+  let qRes;
+  if (queueFetchInFlightPromise && queueFetchInFlightTrackId === curCid) {
+    qRes = await queueFetchInFlightPromise;
+  } else {
+    queueFetchInFlightTrackId = curCid;
+    queueFetchInFlightPromise = spotifyFetch('/me/player/queue').finally(() => {
+      if (queueFetchInFlightTrackId === curCid) {
+        queueFetchInFlightPromise = null;
+      }
+    });
+    qRes = await queueFetchInFlightPromise;
+  }
   if (reqActionSeq !== playbackActionSeq || reqTrackId !== state.playingTrackId) return;
 
   const hasCurPlayingField = Boolean(qRes && 'currently_playing' in qRes);

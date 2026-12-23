@@ -4198,10 +4198,17 @@ if (searchClearBtnEl) {
     if (typeof Haptics !== 'undefined' && Haptics.selection) Haptics.selection();
 
     const useNative = hasNativeVoice();
+    const isAndroidNativeApp = Boolean(typeof window !== 'undefined' && window.SpotiEchoNative);
+    if (isAndroidNativeApp && !useNative) {
+      if (typeof showToast === 'function') {
+        showToast('Actualiza al APK v1.3.11 en Ajustes para usar la búsqueda por voz', true);
+      }
+      return;
+    }
     const WebCtor = !useNative ? getWebSpeechCtor() : null;
     if (!useNative && !WebCtor) {
       if (typeof showToast === 'function') {
-        showToast('Actualiza al APK v1.3.11 para usar la búsqueda por voz nativa', true);
+        showToast('Tu navegador no soporta búsqueda por voz', true);
       }
       return;
     }

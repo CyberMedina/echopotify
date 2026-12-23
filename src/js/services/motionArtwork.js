@@ -1137,6 +1137,11 @@ const MotionArtwork = (() => {
       return;
     }
 
+    // Audio-First Priority: NEVER download multi-MB MP4 video while librespot is still buffering audio
+    if (typeof isAudioLoadingPriorityActive === 'function' && isAudioLoadingPriorityActive()) {
+      return;
+    }
+
     // On mobile Lyrics/Queue tab switch: PAUSE (keep decoded frame warm in videoEl) instead of
     // clearing src, so returning to Cover view shows the animated video INSTANTLY (0ms flash)!
     if (isMobilePortrait && state.nowPlayingMode !== 'centered') {
@@ -1172,6 +1177,22 @@ const MotionArtwork = (() => {
         videoEl.classList.remove('is-spotify-canvas');
         clearVideo(videoEl);
       }
+    }
+  }
+
+  function deferNowPlayingForAudio(trackId = null) {
+    const nextTrackId = normalizeSpotifyTrackId(trackId);
+    if (nextTrackId && nextTrackId !== npCurrentTrackId) {
+      npCurrentTrackId = nextTrackId;
+      npPreviewCanvasUrl = '';
+    }
+    npRequestSeq++;
+    npCurrentKey = '';
+    npCurrentData = null;
+    const videoEl = document.getElementById('npCoverVideo');
+    if (videoEl) {
+      videoEl.classList.remove('is-spotify-canvas');
+      clearVideo(videoEl);
     }
   }
 
@@ -1820,6 +1841,7 @@ const MotionArtwork = (() => {
   const prewarmedMp4Urls = new Set();
   async function prewarmNextAlbum(artist, album, upc = null) {
     if (!isEnabled() || !album) return;
+    if (typeof isAudioLoadingPriorityActive === 'function' && isAudioLoadingPriorityActive()) return;
     const isMetered = Boolean(
       (typeof NetworkPolicy !== 'undefined' && typeof NetworkPolicy.isMetered === 'function' && NetworkPolicy.isMetered()) ||
       (typeof navigator !== 'undefined' && navigator.connection && (navigator.connection.saveData || /^(slow-)?2g|3g|4g$/i.test(navigator.connection.effectiveType || '') && navigator.connection.type === 'cellular'))
@@ -1841,6 +1863,7 @@ const MotionArtwork = (() => {
 
   return {
     syncNowPlaying,
+    deferNowPlayingForAudio,
     syncNowPlayingPlayback,
     syncAlbumDetail,
     resetAlbumDetail,
