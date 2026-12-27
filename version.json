@@ -1,8 +1,8 @@
 {
-  "version": "2.4.34",
-  "build": "2026.12.23-223",
-  "title": "Diagnóstico y logs de errores siempre activos",
+  "version": "2.4.35",
+  "build": "2026.12.27-224",
+  "title": "Recuperación automática si el audio se queda en espera",
   "notes": [
-    "Los logs ahora guardan siempre navegación (NAV), Home (HOME), arranque (BOOT), red (NET), carga de biblioteca (LIB/LOAD_ERR), stack traces de errores y console.error sin necesitar modo dev"
+    "Si tras reconectar el motor reporta reproducción pero el audio no arranca en 5.5s, la app dispara una recuperación automática en lugar de quedarse pegada"
   ]
 }

@@ -4346,6 +4346,27 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
     if (typeof setPlaybackUIState === 'function') {
       setPlaybackUIState(hwFlowingNow ? 'playing' : 'loading', hwFlowingNow ? 'librespot_playing' : 'librespot_playing_wait_pcm');
     }
+    if (!hwFlowingNow && typeof sendNativeEngineCommand === 'function') {
+      clearTimeout(window.__pcmStallRecoveryTimer);
+      const stallTrackId = playingTid || state.playingTrackId || '';
+      window.__pcmStallRecoveryTimer = setTimeout(() => {
+        if (!state.isPlaying || state.pcmFlowing) return;
+        if (stallTrackId && state.playingTrackId && state.playingTrackId !== stallTrackId) return;
+        if (typeof NetworkPolicy !== 'undefined' && NetworkPolicy.isOffline()) return;
+        const now = Date.now();
+        if (now - (window.__lastPcmStallRecoveryAt || 0) < 15000) return;
+        window.__lastPcmStallRecoveryAt = now;
+        if (typeof logAppEvent === 'function') {
+          logAppEvent('PLAY_SLOW', `PCM stall >5.5s tras librespot:playing -> recuperando audio`, {
+            trk: (state.playingTrackName || '').slice(0, 24),
+            pos: Number((state.currentTimeSec || 0).toFixed(1))
+          });
+        }
+        try { sendNativeEngineCommand('PLAY'); } catch (_) { }
+      }, 5500);
+    } else if (hwFlowingNow) {
+      clearTimeout(window.__pcmStallRecoveryTimer);
+    }
     if (Math.abs(posSec - (state.currentTimeSec || 0)) > 0.45 && (hwFlowingNow || posSec > 0.5)) {
       state.currentTimeSec = posSec;
     }
