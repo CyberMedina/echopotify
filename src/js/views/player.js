@@ -4252,6 +4252,15 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
       const jsPart = jsMs >= 0 ? `total=${totalMs}ms js=${jsMs}ms ` : '';
       logAppEvent('TTFA', `${jsPart}${evt.name || ''}`);
     }
+    // First real PCM bytes just hit AudioTrack -> exit loading state immediately (saves ~590ms spinner lag!)
+    clearTimeout(window.__pcmStallRecoveryTimer);
+    if (state.isPlaying && !state.pcmFlowing) {
+      state.pcmFlowing = true;
+      if (typeof setPlaybackUIState === 'function') setPlaybackUIState('playing', 'ttfa_pcm_flowing');
+      if (typeof updatePlayPauseIcons === 'function') updatePlayPauseIcons();
+      if (typeof flushAudioPriorityDeferredWork === 'function') flushAudioPriorityDeferredWork('pcm_flowing');
+      if (typeof window.wakeRenderLoop === 'function') window.wakeRenderLoop();
+    }
     return;
   }
 
@@ -4282,7 +4291,7 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
     window.__nativeEngineSessionReset = false;
     window.__lastNativePlayingAt = Date.now();
     const trkId = String(evt.trackId || '').trim();
-    if (trkId && window.__awaitingNativeTrackId && trkId === window.__awaitingNativeTrackId) {
+    if (trkId && window.__awaitingNativeTrackId) {
       window.__awaitingNativeTrackId = '';
     }
     if (trkId && evt.canvasUrl && typeof MotionArtwork !== 'undefined' && typeof MotionArtwork.registerSpotifyCanvas === 'function') {
@@ -4336,7 +4345,10 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
     }
     if (typeof fetchAndRenderQueueForCurrentTrack === 'function') {
       lastFetchedQueueTrackId = '';
-      setTimeout(() => fetchAndRenderQueueForCurrentTrack(null, { force: true }), 450);
+      clearTimeout(window.__nativeQueueRefreshTimer);
+      window.__nativeQueueRefreshTimer = setTimeout(() => {
+        fetchAndRenderQueueForCurrentTrack(null, { force: true });
+      }, 1100);
     }
     return;
   }

@@ -1,8 +1,9 @@
 {
-  "version": "2.4.36",
-  "build": "2026.12.27-225",
-  "title": "Telemetría TTFA de latencia de reproducción",
+  "version": "2.4.37",
+  "build": "2026.12.27-226",
+  "title": "Reproducción y Siguiente nivel Spotify (ultra rápido)",
   "notes": [
-    "Mide en milisegundos el tiempo real desde el toque hasta el primer sonido PCM (js, ipc->load, load->play, play->pcm) en cada canción para optimizar con datos reales"
+    "Siguiente usa el comando nativo NEXT para aprovechar la precarga en RAM del motor (~100–300ms en lugar de recargar 50 canciones)",
+    "La UI sale del estado de carga al milisegundo exacto en que empieza el audio PCM (-590ms de espera visual) y difiere peticiones secundarias de cola"
   ]
 }

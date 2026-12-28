@@ -2347,26 +2347,20 @@ async function skipNextTrack() {
 
   if (spotifyAuth.accessToken) {
     if (typeof isLocalNativeEngineDirectReady === 'function' && isLocalNativeEngineDirectReady()) {
-      // Load the exact visible next track + remaining queue into librespot directly (<20ms IPC)
-      // so UI Queue #1 ALWAYS matches what plays and librespot never stops on an empty queue!
+      const needsExplicitReload = Boolean(wasCustomReordered || wasPollutedCloudQueue || didReRankRadioTail);
+      if (!needsExplicitReload && sendNativeEngineCommand('NEXT')) {
+        // Hits librespot's eagerly preloaded PlayerPreload::Ready track (~100-300ms!) without resetting context.
+        // Queue refresh runs automatically from onNativeLibrespotEvent('track_changed') after audio flows.
+        return;
+      }
       if (pickedNextTrack && pickedNextTrack.uri) {
         const ipcUris = [pickedNextTrack.uri, ...pickedRemaining.slice(0, 49).map(t => t && t.uri).filter(Boolean)];
         const dedupUris = Array.from(new Set(ipcUris.filter(u => typeof u === 'string' && u.startsWith('spotify:track:'))));
         if (dedupUris.length > 0 && sendNativeEngineCommand(`LOAD_TRACKS|${dedupUris.join(',')}|0`)) {
-          setTimeout(() => {
-            if (cmdSeq === playbackActionSeq && typeof fetchAndRenderQueueForCurrentTrack === 'function') {
-              fetchAndRenderQueueForCurrentTrack(null, { force: true });
-            }
-          }, 600);
           return;
         }
       }
       if (sendNativeEngineCommand('NEXT')) {
-        setTimeout(() => {
-          if (cmdSeq === playbackActionSeq && typeof fetchAndRenderQueueForCurrentTrack === 'function') {
-            fetchAndRenderQueueForCurrentTrack(null, { force: true });
-          }
-        }, 500);
         return;
       }
     }
@@ -2557,11 +2551,6 @@ async function skipPrevTrack() {
       } catch (e) { }
     }
     if (typeof sendNativeEngineCommand === 'function' && sendNativeEngineCommand('PREV')) {
-      setTimeout(() => {
-        if (cmdSeq === playbackActionSeq && typeof fetchAndRenderQueueForCurrentTrack === 'function') {
-          fetchAndRenderQueueForCurrentTrack(null, { force: true });
-        }
-      }, 500);
       return;
     }
     const devQ = await getTargetDeviceQuery();
