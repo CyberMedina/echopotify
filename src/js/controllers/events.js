@@ -2290,6 +2290,17 @@ async function skipNextTrack() {
       ((wasCustomReordered || wasLocalContext) ? !canUseSdkDirectLocalSkip : (usingLocalSdk && !hadSdkPreloadedNext))
     );
     if (shouldDirectPutPlay) {
+      if (typeof isLocalNativeEngineDirectReady === 'function' && isLocalNativeEngineDirectReady()) {
+        const needsExplicitReload = Boolean(wasCustomReordered || wasPollutedCloudQueue || didReRankRadioTail);
+        if (!needsExplicitReload && sendNativeEngineCommand('NEXT')) {
+          return;
+        }
+        const ipcUris = [pickedNextTrack.uri, ...pickedRemaining.slice(0, 49).map(t => t && t.uri).filter(Boolean)];
+        const dedupUris = Array.from(new Set(ipcUris.filter(u => typeof u === 'string' && u.startsWith('spotify:track:'))));
+        if (dedupUris.length > 0 && sendNativeEngineCommand(`LOAD_TRACKS|${dedupUris.join(',')}|0`)) {
+          return;
+        }
+      }
       const nextUris = [pickedNextTrack.uri, ...pickedRemaining.slice(0, 19).map(t => t.uri)].filter(Boolean);
       if (nextUris.length > 0) {
         scheduleCoalescedPlayUris(nextUris, pickedRemaining, {

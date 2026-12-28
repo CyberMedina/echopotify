@@ -1,9 +1,8 @@
 {
-  "version": "2.4.37",
-  "build": "2026.12.27-226",
-  "title": "Reproducción y Siguiente nivel Spotify (ultra rápido)",
+  "version": "2.4.38",
+  "build": "2026.12.27-227",
+  "title": "Siguiente instantáneo en Me gusta (-240ms)",
   "notes": [
-    "Siguiente usa el comando nativo NEXT para aprovechar la precarga en RAM del motor (~100–300ms en lugar de recargar 50 canciones)",
-    "La UI sale del estado de carga al milisegundo exacto en que empieza el audio PCM (-590ms de espera visual) y difiere peticiones secundarias de cola"
+    "Eliminado el debounce artificial de 240ms al tocar Siguiente en Me gusta usando NEXT directo sobre el motor nativo (~130ms totales con precarga)"
   ]
 }
