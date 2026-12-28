@@ -1,9 +1,9 @@
 {
-  "version": "2.4.43",
-  "build": "2026.12.28-232",
-  "title": "Blur real en modo claro al hacer scroll y chips de borde a borde en Buscar",
+  "version": "2.4.44",
+  "build": "2026.12.28-233",
+  "title": "Letras AMLL sin parpadeo (ciclo fiel al motor original)",
   "notes": [
-    "Corregido el velo superior del Home en modo claro (se eliminó mask-image que rompía el backdrop-filter en Android WebView) con cristal esmerilado suave acorde al tema claro",
-    "Los chips de Búsquedas recientes y filtros en Buscar ahora fluyen de borde a borde sin cortarse en el margen derecho"
+    "Padding/margen fijo en cada palabra y máscara CSS pre-configurada en lote para toda la línea activa sin desmontar la capa GPU al terminar cada sílaba",
+    "La línea anterior ya no se resetea bruscamente al cambiar de verso: se desliza suavemente hacia arriba y se limpia cuando sale de pantalla"
   ]
 }

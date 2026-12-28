@@ -1649,16 +1649,28 @@ body.hw-tier-low .lyric-line {
   margin-right: 0;
 }
 
-/* AMLL Word/Syllable Base */
+/* AMLL Word/Syllable Base — fixed mask-safe padding/margins so geometry NEVER shifts between pending/singing/sung */
 .lyric-word {
   position: relative;
   display: inline-block;
   vertical-align: bottom;
-  margin-right: 0.27em;
+  padding: 0.18em 0.09em;
+  margin: -0.18em calc(0.27em - 0.09em) -0.18em -0.09em;
   transform-origin: 50% 80%;
 }
 
-.lyric-word.lyric-syl {
+.lyric-word.lyric-syl,
+.lyric-word[data-last="1"] {
+  margin-right: -0.09em;
+}
+
+body.hw-tier-low .lyric-word {
+  padding: 0;
+  margin: 0 0.27em 0 0;
+}
+
+body.hw-tier-low .lyric-word.lyric-syl,
+body.hw-tier-low .lyric-word[data-last="1"] {
   margin-right: 0;
 }
 
@@ -1670,21 +1682,9 @@ body.hw-tier-low .lyric-line {
 .lyric-line.active .lyric-word.amll-active,
 .lyric-bg-wrap.is-open .lyric-word.amll-active {
   color: #ffffff;
-  padding: 0.18em 0.09em;
-  margin-top: -0.18em;
-  margin-bottom: -0.18em;
-  margin-left: -0.09em;
-  margin-right: calc(0.27em - 0.09em);
   transform: none;
   transition: none !important;
   will-change: transform, mask-position;
-}
-
-.lyric-line.active .lyric-word.amll-active.lyric-syl,
-.lyric-line.active .lyric-word.amll-active[data-last="1"],
-.lyric-bg-wrap.is-open .lyric-word.amll-active.lyric-syl,
-.lyric-bg-wrap.is-open .lyric-word.amll-active[data-last="1"] {
-  margin-right: -0.09em;
 }
 
 .lyric-line.active .lyric-word.amll-active .lw-char {
@@ -1693,12 +1693,8 @@ body.hw-tier-low .lyric-line {
   will-change: transform;
 }
 
-.lyric-word[data-last="1"] {
-  margin-right: 0;
-}
-
-/* 1. Pending word: flat color */
-.lyric-line.active .lyric-word.pending {
+/* 1. Pending word: flat color (when AMLL mask is NOT active) */
+.lyric-line.active .lyric-word.pending:not(.amll-active) {
   color: rgba(255, 255, 255, 0.34);
   transform: translate3d(0, 0, 0) scale(1);
 }

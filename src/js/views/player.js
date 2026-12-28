@@ -2477,10 +2477,58 @@ function resetWordListState(words, preserveGlint = false) {
   }
 }
 
+function prepareAmllLineMasks(words) {
+  if (!words || words.length === 0 || typeof AMLLEngine === 'undefined') return;
+  let needsMeasure = false;
+  for (let i = 0; i < words.length; i++) {
+    if (!words[i].maskConfigured) {
+      needsMeasure = true;
+      break;
+    }
+  }
+  if (!needsMeasure) return;
+
+  // Batched DOM read pass first (zero layout thrashing across syllables)
+  for (let i = 0; i < words.length; i++) {
+    const wObj = words[i];
+    if (!wObj.widthPx || !wObj.heightPx) {
+      wObj.widthPx = wObj.el.offsetWidth || 40;
+      wObj.heightPx = wObj.el.offsetHeight || 34;
+    }
+  }
+
+  // Batched DOM write pass: configure mask once for the whole active line
+  for (let i = 0; i < words.length; i++) {
+    const wObj = words[i];
+    if (wObj.maskConfigured || !wObj.el) continue;
+    const fadeW = Math.max(18, wObj.heightPx * 0.55);
+    const m = AMLLEngine.generateFadeMask(fadeW, wObj.widthPx);
+    wObj.maskMinOffset = m.minOffsetPx;
+    wObj.maskFadeW = fadeW;
+    wObj.el.style.webkitMaskImage = m.maskImage;
+    wObj.el.style.maskImage = m.maskImage;
+    wObj.el.style.webkitMaskSize = m.maskSize;
+    wObj.el.style.maskSize = m.maskSize;
+    wObj.el.style.webkitMaskRepeat = 'no-repeat';
+    wObj.el.style.maskRepeat = 'no-repeat';
+    const initPos = `${m.minOffsetPx.toFixed(2)}px 0px`;
+    wObj.el.style.webkitMaskPosition = initPos;
+    wObj.el.style.maskPosition = initPos;
+    wObj.lastMaskPos = m.minOffsetPx;
+    wObj.maskConfigured = true;
+    const sylCls = wObj.isSyl ? ' lyric-syl' : '';
+    wObj.el.className = `lyric-word${sylCls} pending amll-active`;
+  }
+}
+
 function updateWordListWipe(words, lyricTime, lineItem, forceScroll, isBg = false) {
   if (!words || words.length === 0) return;
   const lowHw = typeof isLowHwTier !== 'undefined' && isLowHwTier;
   const useAmll = !lowHw && typeof AMLLEngine !== 'undefined';
+
+  if (useAmll) {
+    prepareAmllLineMasks(words);
+  }
 
   for (let i = 0; i < words.length; i++) {
     const wObj = words[i];
@@ -2496,17 +2544,11 @@ function updateWordListWipe(words, lyricTime, lineItem, forceScroll, isBg = fals
       if (wObj.state !== 'sung') {
         const wasSinging = wObj.state === 'singing';
         clearWordWipeOverlay(wObj);
-        if (wObj.maskConfigured && wObj.el) {
-          wObj.el.style.maskImage = '';
-          wObj.el.style.webkitMaskImage = '';
-          wObj.el.style.maskSize = '';
-          wObj.el.style.webkitMaskSize = '';
-          wObj.el.style.maskRepeat = '';
-          wObj.el.style.webkitMaskRepeat = '';
-          wObj.el.style.maskPosition = '';
-          wObj.el.style.webkitMaskPosition = '';
-          wObj.maskConfigured = false;
-          wObj.lastMaskPos = null;
+        // AMLL faithful: keep mask-image intact and park mask-position at 0px 0px (zero GPU layer teardown flash!)
+        if (useAmll && wObj.maskConfigured && wObj.el && wObj.lastMaskPos !== 0) {
+          wObj.lastMaskPos = 0;
+          wObj.el.style.webkitMaskPosition = '0px 0px';
+          wObj.el.style.maskPosition = '0px 0px';
         }
         wObj.state = 'sung';
         const keepGlint = Boolean(wObj.glintTimer);
@@ -2552,24 +2594,6 @@ function updateWordListWipe(words, lyricTime, lineItem, forceScroll, isBg = fals
           wObj.el.className = `lyric-word${sylCls} singing amll-active${empCls}`;
         }
 
-        if (!wObj.widthPx || !wObj.heightPx) {
-          wObj.widthPx = wObj.el.offsetWidth || 40;
-          wObj.heightPx = wObj.el.offsetHeight || 34;
-        }
-        if (!wObj.maskConfigured) {
-          const fadeW = Math.max(18, wObj.heightPx * 0.55);
-          const m = AMLLEngine.generateFadeMask(fadeW, wObj.widthPx);
-          wObj.maskMinOffset = m.minOffsetPx;
-          wObj.maskFadeW = fadeW;
-          wObj.el.style.webkitMaskImage = m.maskImage;
-          wObj.el.style.maskImage = m.maskImage;
-          wObj.el.style.webkitMaskSize = m.maskSize;
-          wObj.el.style.maskSize = m.maskSize;
-          wObj.el.style.webkitMaskRepeat = 'no-repeat';
-          wObj.el.style.maskRepeat = 'no-repeat';
-          wObj.maskConfigured = true;
-        }
-
         // Sweep AMLL gradient mask smoothly from minOffsetPx -> 0px (no overflow clipping!)
         const posPx = Math.min(0, wObj.maskMinOffset * (1 - maskProg));
         if (wObj.lastMaskPos === null || Math.abs(posPx - wObj.lastMaskPos) >= 0.15) {
@@ -2612,7 +2636,30 @@ function updateWordListWipe(words, lyricTime, lineItem, forceScroll, isBg = fals
         }
       }
     } else {
-      if (wObj.state !== 'pending' || wObj.clipEl || wObj.maskConfigured || wObj.amllAnims || wObj.sparkleEvaluated) {
+      if (useAmll && wObj.maskConfigured) {
+        // Keep prepared mask intact at minOffsetPx (dim); only cancel WAAPI if user sought backwards
+        if (wObj.amllAnims) {
+          for (let k = 0; k < wObj.amllAnims.length; k++) {
+            try { wObj.amllAnims[k].cancel(); } catch (_) { }
+          }
+          wObj.amllAnims = null;
+        }
+        if (wObj.lastMaskPos !== wObj.maskMinOffset) {
+          wObj.lastMaskPos = wObj.maskMinOffset;
+          const resetPos = `${wObj.maskMinOffset.toFixed(2)}px 0px`;
+          wObj.el.style.webkitMaskPosition = resetPos;
+          wObj.el.style.maskPosition = resetPos;
+        }
+        if (wObj.state !== 'pending' || wObj.sparkleEvaluated) {
+          if (wObj.glintTimer) {
+            clearTimeout(wObj.glintTimer);
+            wObj.glintTimer = null;
+          }
+          wObj.sparkleEvaluated = false;
+          wObj.state = 'pending';
+          wObj.el.className = `lyric-word${sylCls} pending amll-active`;
+        }
+      } else if (wObj.state !== 'pending' || wObj.clipEl || wObj.maskConfigured || wObj.amllAnims || wObj.sparkleEvaluated) {
         if (wObj.glintTimer) {
           clearTimeout(wObj.glintTimer);
           wObj.glintTimer = null;
@@ -2777,11 +2824,23 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
   const lineChanged = forceScroll || newActiveIdx !== prevActiveIdx;
 
   if (lineChanged) {
+    const isNaturalAdvance = !forceScroll && prevActiveIdx >= 0 && newActiveIdx === prevActiveIdx + 1;
     if (prevActiveIdx >= 0 && cache[prevActiveIdx]) {
       const prevLine = cache[prevActiveIdx];
-      // Preserve in-flight glints during smooth forward line advance so sparkles/bloom never cut abruptly
-      const isNaturalAdvance = !forceScroll && newActiveIdx === prevActiveIdx + 1;
-      resetWordListState(prevLine.words, isNaturalAdvance);
+      if (isNaturalAdvance) {
+        // AMLL faithful: keep prevLine floated & masked while gliding out as .distance-prev;
+        // clean up the line 2 steps behind (now off-screen .distance-prev-far) instead!
+        const farPrev = cache[prevActiveIdx - 1];
+        if (farPrev) {
+          resetWordListState(farPrev.words, false);
+        }
+      } else {
+        resetWordListState(prevLine.words, false);
+        const farPrev = cache[prevActiveIdx - 1];
+        if (farPrev && (prevActiveIdx - 1) !== newActiveIdx) {
+          resetWordListState(farPrev.words, false);
+        }
+      }
       // If prevLine has NO overlapping background vocal still singing, fold & reset it immediately
       const hasOverlappingBg = isNaturalAdvance && prevLine.bgWrapEl && prevLine.bgWords.length > 0 && lyricTime <= (prevLine.bgEnd + 0.55);
       if (!hasOverlappingBg && prevLine.bgWrapEl) {
