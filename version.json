@@ -1,9 +1,9 @@
 {
-  "version": "2.4.42",
-  "build": "2026.12.27-231",
-  "title": "Biblioteca siempre cargada tras volver de segundo plano o sin conexión",
+  "version": "2.4.43",
+  "build": "2026.12.28-232",
+  "title": "Blur real en modo claro al hacer scroll y chips de borde a borde en Buscar",
   "notes": [
-    "Si la app abrió sin red o en segundo plano y luego recuperó conexión, ahora dispara automáticamente la carga de tu Biblioteca al volver",
-    "Al entrar a la pestaña Library antes de que termine la carga inicial, muestra skeletons al instante y carga tus playlists, álbumes y artistas sin quedarse vacía"
+    "Corregido el velo superior del Home en modo claro (se eliminó mask-image que rompía el backdrop-filter en Android WebView) con cristal esmerilado suave acorde al tema claro",
+    "Los chips de Búsquedas recientes y filtros en Buscar ahora fluyen de borde a borde sin cortarse en el margen derecho"
   ]
 }

@@ -25,7 +25,7 @@
   align-items: center;
   position: sticky;
   top: 0;
-  z-index: 15;
+  z-index: 20;
   margin: -8px -48px 16px -48px;
   padding: 10px 48px 10px 48px;
   background: transparent;
@@ -38,11 +38,11 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: rgba(242, 237, 230, 0.86);
-  backdrop-filter: blur(20px) saturate(135%);
-  -webkit-backdrop-filter: blur(20px) saturate(135%);
-  border-bottom: 1px solid rgba(23, 26, 29, 0.08);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.05);
+  background: rgba(244, 241, 236, 0.74);
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  border-bottom: 1px solid rgba(23, 26, 29, 0.07);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.04);
   opacity: var(--stuck-p, 0);
   pointer-events: none;
   will-change: opacity;

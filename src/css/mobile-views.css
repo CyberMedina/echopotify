@@ -296,8 +296,11 @@ body.layout-mobile .search-clear-btn {
 }
 
 body.layout-mobile .search-filter-pills {
-  margin-top: 10px;
+  width: calc(100% + (var(--mobile-gutter) * 2));
+  margin: 10px calc(var(--mobile-gutter) * -1) 0 calc(var(--mobile-gutter) * -1);
+  padding: 0 var(--mobile-gutter) 2px var(--mobile-gutter);
   gap: 6px;
+  scroll-padding-left: var(--mobile-gutter);
 }
 
 body.layout-mobile .search-filter-pill {
@@ -307,7 +310,12 @@ body.layout-mobile .search-filter-pill {
 }
 
 body.layout-mobile .recent-chips-row {
+  width: calc(100% + (var(--mobile-gutter) * 2));
+  margin-left: calc(var(--mobile-gutter) * -1);
+  margin-right: calc(var(--mobile-gutter) * -1);
+  padding: 2px var(--mobile-gutter) 4px var(--mobile-gutter);
   gap: 8px;
+  scroll-padding-left: var(--mobile-gutter);
 }
 
 body.layout-mobile .recent-chip {
