@@ -1,10 +1,9 @@
 {
-  "version": "2.4.41",
-  "build": "2026.12.27-230",
-  "title": "Radio continua sin error 400, menos datos móviles y Tus me gusta siempre listo",
+  "version": "2.4.42",
+  "build": "2026.12.27-231",
+  "title": "Biblioteca siempre cargada tras volver de segundo plano o sin conexión",
   "notes": [
-    "Eliminado el comando LOAD_RADIO que daba 400 Bad Request en Spotify: ahora al buscar un tema suena al instante y la radio continúa sola (incluso en segundo plano) y el botón Siguiente ya nunca se devuelve",
-    "EchoRadio deduplica peticiones y reduce ~75% las llamadas API en datos móviles",
-    "Abrir 'Tus me gusta' desde el Home antes de terminar la carga inicial ahora muestra skeleton y carga las canciones bajo demanda sin quedar vacío"
+    "Si la app abrió sin red o en segundo plano y luego recuperó conexión, ahora dispara automáticamente la carga de tu Biblioteca al volver",
+    "Al entrar a la pestaña Library antes de que termine la carga inicial, muestra skeletons al instante y carga tus playlists, álbumes y artistas sin quedarse vacía"
   ]
 }

@@ -220,8 +220,19 @@ function switchScreen(screenName, opts = {}) {
   } else {
     document.body.classList.remove('login-view-active', 'settings-view-active');
     if (miniEl && state.playingTrackId) miniEl.style.display = 'flex';
-    if (screenName === 'library' && typeof LiquidGlass !== 'undefined' && typeof LiquidGlass.syncSlidingPills === 'function') {
-      requestAnimationFrame(() => LiquidGlass.syncSlidingPills(document.getElementById('view-library')));
+    if (screenName === 'library') {
+      if (typeof LiquidGlass !== 'undefined' && typeof LiquidGlass.syncSlidingPills === 'function') {
+        requestAnimationFrame(() => LiquidGlass.syncSlidingPills(document.getElementById('view-library')));
+      }
+      const libGrid = document.getElementById('libraryGrid6');
+      const hasPlaylists = typeof liveCatalog !== 'undefined' && Array.isArray(liveCatalog.playlists) && liveCatalog.playlists.length > 0;
+      const isOfflineLib = typeof NetworkPolicy !== 'undefined' && typeof NetworkPolicy.isOffline === 'function' && NetworkPolicy.isOffline();
+      if (!hasPlaylists && !isOfflineLib && typeof loadAllRealSpotifyData === 'function' && !liveCatalog._loadAllInFlight) {
+        loadAllRealSpotifyData();
+      }
+      if (typeof renderLibrary === 'function' && (!libGrid || libGrid.children.length === 0 || !hasPlaylists)) {
+        renderLibrary((typeof liveCatalog !== 'undefined' && liveCatalog.libraryFilter) || 'all');
+      }
     }
   }
 

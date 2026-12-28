@@ -25,6 +25,15 @@ function updateGreeting() {
 
 
 async function loadAllRealSpotifyData(opts = {}) {
+  if (liveCatalog._loadAllInFlight) return liveCatalog._loadAllInFlight;
+  const p = loadAllRealSpotifyDataInner(opts).finally(() => {
+    if (liveCatalog._loadAllInFlight === p) liveCatalog._loadAllInFlight = null;
+  });
+  liveCatalog._loadAllInFlight = p;
+  return p;
+}
+
+async function loadAllRealSpotifyDataInner(opts = {}) {
   updateGreeting();
   if (!spotifyAuth.accessToken) {
     switchScreen('login');
@@ -43,8 +52,9 @@ async function loadAllRealSpotifyData(opts = {}) {
   }
 
   liveCatalog.likedLoading = !(Array.isArray(liveCatalog.likedTracks) && liveCatalog.likedTracks.length > 0);
+  liveCatalog.libraryLoading = !hasHydratedLibrary;
   logAppEvent('LIB', `loadAll start | force=${Boolean(opts.force)} offline=${isOfflineNow} metered=${isMeteredNow} cachedPls=${hasHydratedLibrary} likedLoading=${liveCatalog.likedLoading}`);
-  if (liveCatalog.likedLoading && typeof renderLibrary === 'function') {
+  if ((liveCatalog.likedLoading || liveCatalog.libraryLoading) && typeof renderLibrary === 'function') {
     try { renderLibrary(liveCatalog.libraryFilter || 'all'); } catch (e) {
       logAppEvent('LOAD_ERR', `renderLibrary(loading) falló: ${e && e.message ? e.message : e}`);
     }
@@ -88,6 +98,7 @@ async function loadAllRealSpotifyData(opts = {}) {
   }
 
   liveCatalog.likedLoading = false;
+  liveCatalog.libraryLoading = false;
 
   // Wave 2: Taste/horizon endpoints (staggered so boot never fires 14 simultaneous requests)
   const [
@@ -1335,6 +1346,17 @@ function renderLibrary(filter = 'all') {
 
   if (filter === 'liked' && liveCatalog.likedLoading && !(liveCatalog.likedTracks || []).length) {
     grid.innerHTML = buildSkeletonTracksHTML(9);
+    return;
+  }
+
+  const isLibBootLoading = Boolean(liveCatalog.libraryLoading || liveCatalog._loadAllInFlight);
+  if (
+    isLibBootLoading &&
+    ((filter === 'all' && !(liveCatalog.playlists || []).length) ||
+     (filter === 'albums' && !(liveCatalog.albums || []).length) ||
+     (filter === 'artists' && !(liveCatalog.artists || []).length))
+  ) {
+    grid.innerHTML = buildSkeletonCardsHTML(8, true);
     return;
   }
 

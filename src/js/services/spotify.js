@@ -1084,6 +1084,24 @@ async function handleAppForegroundResume(triggerSource = 'visibility') {
   if (spotifyAuth.accessToken && typeof pollSpotifyCurrentPlayback === 'function' && (typeof document === 'undefined' || !document.hidden)) {
     pollSpotifyCurrentPlayback();
   }
+
+  // 4. If the app booted offline/hidden and never hydrated Library yet, load catalog now that we are online & visible
+  const isOfflineResume = (typeof NetworkPolicy !== 'undefined' && typeof NetworkPolicy.isOffline === 'function' && NetworkPolicy.isOffline());
+  const libraryUnloaded = (typeof liveCatalog !== 'undefined') &&
+    (!Array.isArray(liveCatalog.playlists) || liveCatalog.playlists.length === 0) &&
+    !liveCatalog._loadAllInFlight;
+  if (
+    spotifyAuth.accessToken &&
+    !isOfflineResume &&
+    libraryUnloaded &&
+    typeof loadAllRealSpotifyData === 'function' &&
+    (typeof document === 'undefined' || !document.hidden)
+  ) {
+    if (typeof logAppEvent === 'function') {
+      logAppEvent('LIB', `Resume (${triggerSource}): biblioteca vacía -> lanzando loadAllRealSpotifyData()`);
+    }
+    loadAllRealSpotifyData();
+  }
 }
 
 if (typeof document !== 'undefined') {
