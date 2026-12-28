@@ -1323,8 +1323,8 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   transform: translate3d(0, 0, 0);
   opacity: 1;
   backface-visibility: hidden;
-  transition: transform 0.62s cubic-bezier(0.22, 1.06, 0.36, 1),
-              opacity 0.20s ease;
+  transition: transform 0.68s cubic-bezier(0.19, 1.07, 0.32, 1),
+              opacity 0.22s ease;
   will-change: transform;
 }
 
@@ -1338,8 +1338,8 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
 }
 
 .lyrics-scroll-track.is-snapping-back {
-  transition: transform 0.64s cubic-bezier(0.22, 1.06, 0.36, 1),
-              opacity 0.20s ease;
+  transition: transform 0.68s cubic-bezier(0.19, 1.07, 0.32, 1),
+              opacity 0.22s ease;
 }
 
 .lyrics-scroll-track.lyrics-fade-out {
@@ -1503,33 +1503,38 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
 
 .lyric-line.distance-prev,
 .lyric-line.active {
-  transition: transform 0.48s cubic-bezier(0.22, 1.08, 0.36, 1),
-              opacity 0.32s ease;
+  transition: transform 0.54s cubic-bezier(0.19, 1.09, 0.32, 1),
+              opacity 0.36s ease,
+              filter 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .lyric-line.distance-1 {
-  transition: transform 0.46s cubic-bezier(0.22, 1.04, 0.36, 1) 28ms,
-              opacity 0.32s ease 28ms;
+  transition: transform 0.52s cubic-bezier(0.19, 1.06, 0.32, 1) 34ms,
+              opacity 0.36s ease 34ms,
+              filter 0.44s cubic-bezier(0.22, 1, 0.36, 1) 34ms;
 }
 
 .lyric-line.distance-2 {
-  transition: opacity 0.32s ease 54ms;
+  transition: opacity 0.36s ease 68ms,
+              filter 0.44s cubic-bezier(0.22, 1, 0.36, 1) 68ms;
 }
 
 .lyric-line.distance-3 {
-  transition: opacity 0.32s ease 80ms;
+  transition: opacity 0.36s ease 102ms,
+              filter 0.44s cubic-bezier(0.22, 1, 0.36, 1) 102ms;
 }
 
 .lyric-line.distance-4 {
-  transition: opacity 0.32s ease 106ms;
+  transition: opacity 0.36s ease 136ms,
+              filter 0.44s cubic-bezier(0.22, 1, 0.36, 1) 136ms;
 }
 
 @keyframes lyricCascadeNudge {
   0% {
-    transform: translate3d(0, var(--cascade-y, 9px), 0) scale(var(--line-scale));
+    transform: translate3d(0, var(--cascade-y, 14px), 0) scale(var(--line-scale));
   }
-  62% {
-    transform: translate3d(0, -1.2px, 0) scale(var(--line-scale));
+  58% {
+    transform: translate3d(0, -2px, 0) scale(var(--line-scale));
   }
   100% {
     transform: translate3d(0, 0, 0) scale(var(--line-scale));
@@ -1537,7 +1542,7 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
 }
 
 .lyric-line.lyric-cascade {
-  animation: lyricCascadeNudge 520ms cubic-bezier(0.22, 1.08, 0.36, 1) var(--cascade-delay, 0ms) both;
+  animation: lyricCascadeNudge 600ms cubic-bezier(0.19, 1.09, 0.32, 1) var(--cascade-delay, 0ms) both;
 }
 
 .lyric-line.lyric-offscreen {
@@ -1549,15 +1554,17 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   background-color: rgba(255, 255, 255, 0.10);
 }
 
-/* Distance Fade (natural edge fade without full-panel mask-image RenderPass) */
+/* Apple Music Progressive Depth Blur + Distance Fade (disabled automatically on hw-tier-low) */
 .lyric-line.distance-prev-far {
   opacity: 0;
+  filter: blur(3.5px);
   pointer-events: none;
 }
 
 .lyric-line.distance-prev {
-  --line-scale: 0.95;
-  opacity: 0.24;
+  --line-scale: 0.945;
+  opacity: 0.26;
+  filter: blur(1.8px);
   transform: scale(var(--line-scale));
 }
 
@@ -1565,6 +1572,7 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   --line-scale: 1;
   color: rgba(255, 255, 255, 0.34);
   opacity: 1;
+  filter: blur(0px);
   transform: scale(var(--line-scale));
 }
 
@@ -1584,28 +1592,38 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
 }
 
 .lyric-line.distance-1 {
-  opacity: 0.42;
+  opacity: 0.46;
+  filter: blur(1.05px);
 }
 
 .lyric-line.distance-2 {
-  opacity: 0.26;
+  opacity: 0.30;
+  filter: blur(2.1px);
 }
 
 .lyric-line.distance-3 {
-  opacity: 0.18;
+  opacity: 0.20;
+  filter: blur(3.2px);
 }
 
 .lyric-line.distance-4 {
-  opacity: 0.10;
+  opacity: 0.12;
+  filter: blur(4.2px);
 }
 
 .lyric-line.distance-5 {
-  opacity: 0.05;
+  opacity: 0.06;
+  filter: blur(4.8px);
 }
 
 .lyric-line.distance-far {
   opacity: 0;
+  filter: blur(5px);
   pointer-events: none;
+}
+
+body.hw-tier-low .lyric-line {
+  filter: none !important;
 }
 
 /* AMLL Word-by-Word GPU Composited Wipe + Elastic Active-Line Float (pooled overlay) */
@@ -1618,7 +1636,7 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
 }
 
 .lyric-line.active .lyric-word {
-  transition: transform 0.32s cubic-bezier(0.22, 1.28, 0.36, 1);
+  transition: transform 0.38s cubic-bezier(0.22, 1.32, 0.36, 1);
 }
 
 .lyric-word[data-last="1"] {
@@ -1631,25 +1649,29 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   transform: translate3d(0, 0, 0) scale(1);
 }
 
-/* 2. Actively singing word: base dim glyph + GPU-composited clip/counter-translate fill */
+/* 2. Actively singing word: base dim glyph + GPU-composited liquid wipe & lift */
 .lyric-line.active .lyric-word.singing {
   color: rgba(255, 255, 255, 0.34);
-  transform: translate3d(0, -3px, 0) scale(1.02);
+  transform: translate3d(0, -3.5px, 0) scale(1.028);
+}
+
+.lyric-line.active .lyric-word.singing .lw-fill {
+  text-shadow: 0 0 12px rgba(255, 255, 255, 0.22);
 }
 
 .lw-clip {
   position: absolute;
-  top: -16px;
+  top: -18px;
   left: 0;
-  bottom: -16px;
-  right: -14px;
-  padding-top: 16px;
+  bottom: -18px;
+  right: -28px;
+  padding-top: 18px;
   overflow: hidden;
   pointer-events: none;
   will-change: transform;
   backface-visibility: hidden;
-  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 14px), transparent 100%);
-  mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 14px), transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 28px), transparent 100%);
 }
 
 .lw-fill {
@@ -1673,6 +1695,7 @@ body.hw-tier-low .lw-clip {
   mask-image: none !important;
 }
 
+body.hw-tier-low .lyric-line.active .lyric-word.singing .lw-fill,
 body.hw-tier-low .lyric-line.active .lyric-word.singing.held .lw-fill,
 body.hw-tier-low .lyric-line.active .lyric-word.singing.sustained .lw-fill {
   text-shadow: none;
@@ -1704,49 +1727,49 @@ body.hw-tier-low .lyrics-scroll-track:not(.mode-line) .lyric-line.active .lyric-
   transform: translate3d(0, -3px, 0) scale(1.02);
 }
 
-/* Punchy short rhythmic word: crisp micro-pop */
+/* Punchy short rhythmic word: crisp iOS 26 micro-pop */
 .lyric-line.active .lyric-word.singing.punchy {
-  transform: translate3d(0, -3.5px, 0) scale(1.03);
-  transition: transform 0.22s cubic-bezier(0.22, 1.42, 0.36, 1);
+  transform: translate3d(0, -4.2px, 0) scale(1.045);
+  transition: transform 0.24s cubic-bezier(0.22, 1.46, 0.36, 1);
 }
 
 /* Emphasized / Held singing word (AMLL createEmphasizeAnimation equivalent, GPU-only) */
 .lyric-line.active .lyric-word.singing.held {
-  transform: translate3d(0, -4px, 0) scale(1.045);
+  transform: translate3d(0, -5px, 0) scale(1.065);
 }
 
 .lyric-line.active .lyric-word.singing.held .lw-fill {
-  text-shadow: 0 0 10px rgba(255, 255, 255, 0.24);
+  text-shadow: 0 0 16px rgba(255, 255, 255, 0.36), 0 0 6px rgba(255, 255, 255, 0.20);
 }
 
-/* Sustained long word: Apple Music Sing letter-by-letter floating wave + clean glow */
+/* Sustained long word: Apple Music Sing letter-by-letter floating wave + luminous glow */
 .lyric-line.active .lyric-word.singing.sustained {
-  transform: translate3d(0, -4.5px, 0) scale(1.05);
+  transform: translate3d(0, -6px, 0) scale(1.085);
 }
 
 .lyric-line.active .lyric-word.singing.sustained .lw-fill {
-  text-shadow: 0 0 12px rgba(255, 255, 255, 0.34);
+  text-shadow: 0 0 20px rgba(255, 255, 255, 0.50), 0 0 8px rgba(255, 255, 255, 0.30);
 }
 
 .lw-char {
   display: inline-block;
   transform-origin: 50% 82%;
   transform: translate3d(0, 0, 0) scale(1);
-  transition: transform 0.36s cubic-bezier(0.22, 1.08, 0.36, 1);
+  transition: transform 0.40s cubic-bezier(0.22, 1.12, 0.36, 1);
 }
 
 @keyframes lwCharWave {
   0% {
     transform: translate3d(0, 0, 0) scale(1);
   }
-  42% {
-    transform: translate3d(0, -4.5px, 0) scale(1.05);
+  40% {
+    transform: translate3d(0, -6px, 0) scale(1.075);
   }
   72% {
-    transform: translate3d(0, -2.5px, 0) scale(1.025);
+    transform: translate3d(0, -3px, 0) scale(1.035);
   }
   100% {
-    transform: translate3d(0, -3.5px, 0) scale(1.035);
+    transform: translate3d(0, -4px, 0) scale(1.045);
   }
 }
 
@@ -1760,15 +1783,17 @@ body.hw-tier-low .lyrics-scroll-track:not(.mode-line) .lyric-line.active .lyric-
   transform: none !important;
 }
 
-/* 3. Already sung word in active line: solid white + settles into floated lift */
+/* 3. Already sung word in active line: solid white + settles softly from singing peak */
 .lyric-line.active .lyric-word.sung {
   color: #ffffff;
-  transform: translate3d(0, -2px, 0) scale(1);
+  transform: translate3d(0, -1.5px, 0) scale(1);
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .lyric-line.active .lyric-word.sung.last-word-hold {
   color: #ffffff;
-  transform: translate3d(0, -2.8px, 0) scale(1.025);
+  transform: translate3d(0, -2.5px, 0) scale(1.022);
+  transition: transform 0.46s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Clean crystalline luminance pulse when an earned sustained note completes (no cloudy box) */
@@ -2019,6 +2044,7 @@ body.hw-tier-low .lyrics-scroll-track:not(.mode-line) .lyric-line.active .lyric-
 .np-right-lyrics.is-manual-scroll .lyric-line:not(.active),
 .np-right-lyrics.is-manual-scroll .lyric-line.lyric-offscreen {
   opacity: 0.82;
+  filter: none !important;
   pointer-events: auto;
   transition: none !important;
   animation: none !important;
@@ -2026,6 +2052,7 @@ body.hw-tier-low .lyrics-scroll-track:not(.mode-line) .lyric-line.active .lyric-
 
 .np-right-lyrics.is-manual-scroll .lyric-line.active {
   opacity: 1;
+  filter: none !important;
   transition: none !important;
   animation: none !important;
 }

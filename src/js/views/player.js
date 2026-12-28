@@ -2047,7 +2047,7 @@ function formatTime(sec) {
 
 // Hardware PCM clock already accounts for AudioTrack + AudioFlinger buffer latency
 const LYRIC_SYNC_LEAD_SEC = 0.04;
-const LYRIC_WIPE_FEATHER_PX = 14;
+const LYRIC_WIPE_FEATHER_PX = 28;
 const wordWipePool = [];
 const MAX_WORD_WIPE_POOL = 12;
 
@@ -2550,13 +2550,13 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
           clearTimeout(item.cascadeTimer);
           item.cascadeTimer = null;
         }
-        item.el.style.setProperty('--cascade-delay', `${(rel + 1) * 28}ms`);
-        item.el.style.setProperty('--cascade-y', `${rel <= 0 ? 7 : 10}px`);
+        item.el.style.setProperty('--cascade-delay', `${(rel + 1) * 38}ms`);
+        item.el.style.setProperty('--cascade-y', `${rel <= 0 ? 10 : Math.min(20, 12 + rel * 2.5)}px`);
         item.el.classList.add('lyric-cascade');
         item.cascadeTimer = setTimeout(() => {
           item.cascadeTimer = null;
           if (item.el) item.el.classList.remove('lyric-cascade');
-        }, 760);
+        }, 860);
       }
     }
   }

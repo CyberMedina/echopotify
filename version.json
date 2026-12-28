@@ -1,8 +1,9 @@
 {
-  "version": "2.4.38",
-  "build": "2026.12.27-227",
-  "title": "Siguiente instantáneo en Me gusta (-240ms)",
+  "version": "2.4.39",
+  "build": "2026.12.27-228",
+  "title": "Animación real de letras estilo Apple Music (iOS 26)",
   "notes": [
-    "Eliminado el debounce artificial de 240ms al tocar Siguiente en Me gusta usando NEXT directo sobre el motor nativo (~130ms totales con precarga)"
+    "Desenfoque progresivo (Depth Blur) en líneas inactivas que se enfoca al entrar y se limpia al hacer scroll manual (sin afectar el modo ligero)",
+    "Ola elástica en cascada más fiel entre líneas, barrido líquido de 28px y elevación/glow luminoso en palabras sostenidas manteniendo intactos los efectos personalizados"
   ]
 }
