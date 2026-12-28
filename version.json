@@ -1,8 +1,8 @@
 {
-  "version": "2.4.35",
-  "build": "2026.12.27-224",
-  "title": "Recuperación automática si el audio se queda en espera",
+  "version": "2.4.36",
+  "build": "2026.12.27-225",
+  "title": "Telemetría TTFA de latencia de reproducción",
   "notes": [
-    "Si tras reconectar el motor reporta reproducción pero el audio no arranca en 5.5s, la app dispara una recuperación automática en lugar de quedarse pegada"
+    "Mide en milisegundos el tiempo real desde el toque hasta el primer sonido PCM (js, ipc->load, load->play, play->pcm) en cada canción para optimizar con datos reales"
   ]
 }

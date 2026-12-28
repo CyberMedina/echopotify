@@ -100,7 +100,11 @@ function sendNativeEngineCommand(cmdLine) {
   try {
     if (!isLocalNativeEngineDirectReady()) return false;
     if (typeof window.SpotiEchoNative.sendAudioEngineCommand !== 'function') return false;
-    return Boolean(window.SpotiEchoNative.sendAudioEngineCommand(String(cmdLine || '')));
+    const cmdStr = String(cmdLine || '');
+    if (/^(LOAD_|PLAY$|NEXT$|PREV$)/.test(cmdStr)) {
+      window.__ttfaIpcAtMs = performance.now();
+    }
+    return Boolean(window.SpotiEchoNative.sendAudioEngineCommand(cmdStr));
   } catch (_) {
     return false;
   }
@@ -874,7 +878,7 @@ const DIAG_LOGS_STORAGE_KEY = 'sp_diag_logs_v1';
 const DIAG_LOGS_MAX_PERSISTED = 400;
 const DIAG_LOGS_MAX_MEMORY = 500;
 const ALWAYS_PERSIST_TAGS = new Set([
-  'STATE', 'NATIVE', 'NATIVE_ERR', 'CLOCK', 'BOOT', 'NAV', 'HOME', 'NET', 'LIB', 'LOAD_ERR',
+  'STATE', 'NATIVE', 'NATIVE_ERR', 'CLOCK', 'BOOT', 'NAV', 'HOME', 'NET', 'LIB', 'LOAD_ERR', 'TTFA',
   'PLAY', 'PLAY_ERR', 'PLAY_SLOW', 'RESUME', 'SDK', 'SDK_ERR', 'LIFE', 'MEDIA', 'API_SLOW', 'NET_ERR', 'MOTION_ERR', 'LYRICS_ERR', 'ERR'
 ]);
 

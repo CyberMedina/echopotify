@@ -674,6 +674,9 @@ function updatePreblurredMeshTexture(meshBgEl, sourceUrl) {
 }
 
 function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = 'user') {
+  if (source === 'user' && isPlaying) {
+    window.__ttfaTapAtMs = performance.now();
+  }
   const artistsList = parseArtistsList(trackObj);
   const artistName = artistsList.map(a => a.name).join(', ') || (trackObj.artist || 'Spotify');
   const albumName = trackObj.album ? (trackObj.album.name || trackObj.album) : '';
@@ -4237,6 +4240,19 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
       posMs: evt.positionMs || 0,
       kbps: evt.bitrate || 0
     });
+  }
+
+  if (kind === 'ttfa') {
+    const nativeMs = Number(evt.positionMs) || 0;
+    const tapAt = Number(window.__ttfaTapAtMs) || 0;
+    const ipcAt = Number(window.__ttfaIpcAtMs) || 0;
+    const jsMs = (tapAt > 0 && ipcAt >= tapAt && (ipcAt - tapAt) < 15000) ? Math.round(ipcAt - tapAt) : -1;
+    const totalMs = jsMs >= 0 ? (jsMs + nativeMs) : nativeMs;
+    if (typeof logAppEvent === 'function') {
+      const jsPart = jsMs >= 0 ? `total=${totalMs}ms js=${jsMs}ms ` : '';
+      logAppEvent('TTFA', `${jsPart}${evt.name || ''}`);
+    }
+    return;
   }
 
   if (kind === 'loading') {
