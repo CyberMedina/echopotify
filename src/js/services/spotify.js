@@ -2127,38 +2127,9 @@ async function playSingleTrackWithAutoplay(seedTrack) {
     duration: seedTrack.duration || 210
   });
 
-  // Android native librespot IPC: load official Spotify Song Radio context (spotify:station:track:<id>)!
-  if (typeof isLocalNativeEngineDirectReady === 'function' && isLocalNativeEngineDirectReady()) {
-    state.singleTrackPlayback = false;
-    state.isLocalContextQueue = false;
-    state.isAutoplayQueue = false;
-    state.autoplayLoading = false;
-    state.autoplaySeedTrackId = '';
-    state.autoplaySessionTracks = [];
-    state.autoplaySessionIndex = -1;
-    state.contextUpcomingTracks = [];
-    state.liveQueueTracks = [];
-    state.sdkNextTracks = [];
-    state.discoveryTracks = [];
-    state.queueLoading = true;
-    notifyNativeTrackLoading(cleanId || '');
-    state.pcmFlowing = false;
-    state.currentTimeSec = 0;
-
-    const ipcCmd = cleanId
-      ? `LOAD_RADIO|spotify:track:${cleanId}`
-      : `LOAD_TRACKS|${seedTrack.uri}|0`;
-
-    if (sendNativeEngineCommand(ipcCmd)) {
-      if (typeof fetchAndRenderQueueForCurrentTrack === 'function') {
-        setTimeout(() => fetchAndRenderQueueForCurrentTrack(null, { force: true }), 900);
-        setTimeout(() => fetchAndRenderQueueForCurrentTrack(null, { force: true }), 2400);
-      }
-      setTimeout(pollSpotifyCurrentPlayback, 1200);
-      return { _ok: true, _status: 204, _deviceId: spotifyAuth.engineDeviceId || 'native', _ipc: true };
-    }
-  }
-
+  // Note: Spotify's Spirc radio context (LOAD_RADIO -> spotify:station:track:<id>) returns 400 Bad Request,
+  // leaving librespot with only 1 track and no next song. Instead, play seedTrack immediately via fast
+  // native LOAD_TRACKS IPC below while EchoRadio generates the full radio queue in parallel.
   state.singleTrackPlayback = false;
   state.isLocalContextQueue = false;
   state.activeContextType = '';

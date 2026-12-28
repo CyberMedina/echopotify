@@ -770,6 +770,23 @@ async function openEntityDetail(entityId, opts = {}) {
   const restoreScrollTop = (opts && typeof opts.restoreScrollTop === 'number') ? opts.restoreScrollTop : 0;
   state.selectedEntityId = entityId;
   let entity = liveCatalog.entities[entityId];
+  if (!entity && entityId === 'liked_songs') {
+    entity = {
+      id: 'liked_songs',
+      type: 'liked',
+      uri: null,
+      title: 'Liked Songs',
+      artist: (liveCatalog.user && liveCatalog.user.display_name) ? liveCatalog.user.display_name : 'Tu Biblioteca',
+      meta: liveCatalog.likedTotal ? `Playlist • ${liveCatalog.likedTotal.toLocaleString()} songs` : 'Playlist',
+      cover: LIKED_SONGS_COVER,
+      coverLarge: LIKED_SONGS_COVER,
+      tracks: (Array.isArray(liveCatalog.likedTracks) && liveCatalog.likedTracks.length > 0) ? liveCatalog.likedTracks : null,
+      tracksTotal: liveCatalog.likedTotal || 0,
+      tracksNextOffset: (Array.isArray(liveCatalog.likedTracks) ? liveCatalog.likedTracks.length : 0),
+      hasMoreTracks: true
+    };
+    liveCatalog.entities['liked_songs'] = entity;
+  }
   if (!entity) {
     if (typeof entityId === 'string' && entityId.startsWith('art_')) return openArtistDetail(entityId, null, opts);
     return;
@@ -779,12 +796,15 @@ async function openEntityDetail(entityId, opts = {}) {
     return openArtistDetail(entityId, null, opts);
   }
 
-  if (entityId === 'liked_songs' || entity.type === 'liked') {
+  const isLikedDetail = Boolean(entityId === 'liked_songs' || entity.type === 'liked');
+  if (isLikedDetail) {
     entity.cover = LIKED_SONGS_COVER;
     entity.coverLarge = LIKED_SONGS_COVER;
-    if (Array.isArray(liveCatalog.likedTracks)) {
+    if (Array.isArray(liveCatalog.likedTracks) && liveCatalog.likedTracks.length > 0) {
       entity.tracks = liveCatalog.likedTracks;
       entity.tracks.forEach((t, i) => { t.num = i + 1; });
+    } else if (!Array.isArray(entity.tracks) || entity.tracks.length === 0) {
+      entity.tracks = null;
     }
   } else if (entity.cover === DEFAULT_PLAYLIST_COVER && entity.tracks && entity.tracks.length > 0) {
     const firstWithCover = entity.tracks.find(t => t.cover && t.cover !== DEFAULT_ALBUM_COVER && t.cover !== DEFAULT_PLAYLIST_COVER);
@@ -801,9 +821,10 @@ async function openEntityDetail(entityId, opts = {}) {
   document.getElementById('albumDetailMeta').textContent = entity.meta || '';
 
   const tracklistEl = document.getElementById('albumTracklistContainer');
+  const needsLikedFetch = isLikedDetail && (!Array.isArray(entity.tracks) || entity.tracks.length === 0);
   // Paint skeletons BEFORE switchScreen('album') so previous album's tracks never flash for a frame
-  if (!entity.tracks && entity.spotifyId && tracklistEl) {
-    tracklistEl.innerHTML = buildSkeletonTracksHTML(7);
+  if (((!entity.tracks && entity.spotifyId) || needsLikedFetch) && tracklistEl) {
+    tracklistEl.innerHTML = buildSkeletonTracksHTML(8);
   }
 
   // switchScreen('album') sets state.activeScreen='album' and extracts palette synchronously (0ms) from cached DOM <img> or paletteCache
@@ -830,6 +851,54 @@ async function openEntityDetail(entityId, opts = {}) {
       MotionArtwork.resetAlbumDetail();
     } else if (typeof MotionArtwork.syncAlbumDetail === 'function') {
       MotionArtwork.syncAlbumDetail(entity);
+    }
+  }
+
+  // Fetch Liked Songs on demand if tapped from cached Home before Wave 1 finished
+  if (needsLikedFetch) {
+    let likedRes = await spotifyFetch('/me/tracks?limit=50').catch(() => null);
+    if (openSeq !== entityDetailOpenSeq) return;
+    if (!likedRes || !Array.isArray(likedRes.items)) {
+      await new Promise(r => setTimeout(r, 550));
+      if (openSeq !== entityDetailOpenSeq) return;
+      likedRes = await spotifyFetch('/me/tracks?limit=50').catch(() => null);
+      if (openSeq !== entityDetailOpenSeq) return;
+    }
+    if (likedRes && Array.isArray(likedRes.items)) {
+      const total = (typeof likedRes.total === 'number') ? likedRes.total : likedRes.items.length;
+      const mapped = likedRes.items
+        .filter(i => i && i.track && !i.track.is_local && i.track.is_playable !== false && i.track.uri && !i.track.uri.startsWith('spotify:local:'))
+        .map((i, idx) => {
+          const imgs = (i.track.album && Array.isArray(i.track.album.images)) ? i.track.album.images : [];
+          return {
+            num: idx + 1,
+            id: i.track.id,
+            uri: i.track.uri,
+            title: i.track.name,
+            artist: i.track.artists ? i.track.artists.map(a => a.name).join(', ') : '',
+            album: i.track.album ? i.track.album.name : '',
+            albumId: (i.track.album && i.track.album.id) ? i.track.album.id : null,
+            thumb: imgs.length > 0 ? getSpotifyImage(imgs, 'small') : DEFAULT_ALBUM_COVER,
+            cover: imgs.length > 0 ? getSpotifyImage(imgs, 'medium') : DEFAULT_ALBUM_COVER,
+            coverLarge: imgs.length > 0 ? getSpotifyImage(imgs, 'large') : DEFAULT_ALBUM_COVER,
+            duration: Math.round((i.track.duration_ms || 200000) / 1000),
+            addedAt: i.added_at || '',
+            popular: idx < 3
+          };
+        });
+      liveCatalog.likedTotal = total;
+      liveCatalog.likedTracks = mapped;
+      liveCatalog.likedTrackIds = new Set(mapped.map(t => t.id).filter(Boolean));
+      liveCatalog.likedLoading = false;
+      entity.tracks = mapped;
+      entity.tracksTotal = total;
+      entity.tracksNextOffset = likedRes.items.length;
+      entity.hasMoreTracks = likedRes.items.length < total;
+      entity.meta = `Playlist • ${total.toLocaleString()} songs`;
+      const metaEl = document.getElementById('albumDetailMeta');
+      if (metaEl) metaEl.textContent = entity.meta;
+    } else if (Array.isArray(liveCatalog.likedTracks) && liveCatalog.likedTracks.length > 0) {
+      entity.tracks = liveCatalog.likedTracks;
     }
   }
 

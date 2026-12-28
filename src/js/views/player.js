@@ -4563,6 +4563,8 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
   }
 
   if (kind === 'track_changed') {
+    clearTimeout(window.__nativeEndOfTrackTimer);
+    window.__nativeEndOfTrackTimer = null;
     window.__nativeEngineSessionReset = false;
     window.__lastNativePlayingAt = Date.now();
     const trkId = String(evt.trackId || '').trim();
@@ -4608,8 +4610,23 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
     if (trkId && typeof checkIfTrackLiked === 'function') {
       checkIfTrackLiked(trkId);
     }
-    // Optimistically advance in-memory queue in 0ms when the next track matches
-    if (trkId && Array.isArray(state.liveQueueTracks) && state.liveQueueTracks.length > 0) {
+    // Keep autoplay session index synced when librespot advances natively through queued radio tracks
+    if (trkId && state.isAutoplayQueue && Array.isArray(state.autoplaySessionTracks) && state.autoplaySessionTracks.length > 0) {
+      const matchedAutoIdx = state.autoplaySessionTracks.findIndex(t => t && cleanTrackId(t.id || t.uri) === trkId);
+      if (matchedAutoIdx >= 0) {
+        state.autoplaySessionIndex = matchedAutoIdx;
+        const remaining = state.autoplaySessionTracks.slice(matchedAutoIdx + 1);
+        state.liveQueueTracks = remaining;
+        state.contextUpcomingTracks = remaining;
+        if (state.nowPlayingMode === 'queue' && typeof renderQueuePanelUI === 'function') {
+          renderQueuePanelUI();
+        }
+        if (remaining.length < 5 && typeof replenishAutoplayQueue === 'function') {
+          replenishAutoplayQueue();
+        }
+      }
+    } else if (trkId && Array.isArray(state.liveQueueTracks) && state.liveQueueTracks.length > 0) {
+      // Optimistically advance in-memory queue in 0ms when the next track matches
       const firstQ = state.liveQueueTracks[0];
       if (firstQ && cleanTrackId(firstQ.id || firstQ.uri) === trkId) {
         state.liveQueueTracks = state.liveQueueTracks.slice(1);
@@ -4696,6 +4713,27 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
   }
 
   if (kind === 'end_of_track') {
+    const endedTid = String(evt.trackId || '').trim() || cleanTrackId(state.playingTrackId || state.playingTrackUri);
+    const shouldAutoAdvance = Boolean(
+      (state.isAutoplayQueue || state.hasCustomReorderedQueue || (state.isLocalContextQueue && state.singleTrackPlayback)) &&
+      Array.isArray(state.liveQueueTracks) &&
+      state.liveQueueTracks.length > 0 &&
+      typeof skipNextTrack === 'function'
+    );
+    if (shouldAutoAdvance) {
+      clearTimeout(window.__nativeEndOfTrackTimer);
+      window.__nativeEndOfTrackTimer = setTimeout(() => {
+        window.__nativeEndOfTrackTimer = null;
+        const curTidNow = cleanTrackId(state.playingTrackId || state.playingTrackUri);
+        if (endedTid && curTidNow && curTidNow !== endedTid) return; // librespot already advanced natively
+        if (Array.isArray(state.liveQueueTracks) && state.liveQueueTracks.length > 0 && typeof skipNextTrack === 'function') {
+          if (typeof logAppEvent === 'function') {
+            logAppEvent('PLAY', 'end_of_track -> auto-avanzando cola local/radio', { trk: endedTid, qLen: state.liveQueueTracks.length });
+          }
+          skipNextTrack();
+        }
+      }, 380);
+    }
     return;
   }
 

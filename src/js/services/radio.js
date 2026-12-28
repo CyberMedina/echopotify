@@ -1716,8 +1716,11 @@
       });
     });
 
-    // Live fetch for up to 2 top neighbor artists (gets fresh discovery tracks not in user's library!)
-    const neighborsToFetch = topNeighbors.slice(0, 2);
+    // Live fetch for up to 2 top neighbor artists (capped to 1 on metered/cellular networks)
+    const isMeteredScene = Boolean(
+      typeof NetworkPolicy !== 'undefined' && typeof NetworkPolicy.isMetered === 'function' && NetworkPolicy.isMetered()
+    );
+    const neighborsToFetch = topNeighbors.slice(0, isMeteredScene ? 1 : 2);
     if (neighborsToFetch.length > 0) {
       const nbScenes = await Promise.all(
         neighborsToFetch.map(nb => getArtistSceneData(nb.id, nb.name).catch(() => null))
@@ -2323,7 +2326,21 @@
     return lite;
   }
 
+  const radioGenInFlight = new Map();
+
   async function generateRadioTracks(seedTrack, limit = 12) {
+    const dedupId = cleanId(seedTrack && (seedTrack.id || seedTrack.uri));
+    if (dedupId && radioGenInFlight.has(dedupId)) {
+      return radioGenInFlight.get(dedupId);
+    }
+    const runPromise = generateRadioTracksInner(seedTrack, limit).finally(() => {
+      if (dedupId) radioGenInFlight.delete(dedupId);
+    });
+    if (dedupId) radioGenInFlight.set(dedupId, runPromise);
+    return runPromise;
+  }
+
+  async function generateRadioTracksInner(seedTrack, limit = 12) {
     loadPersistedState();
     if (!spotifyAuth || !spotifyAuth.accessToken || !seedTrack) return [];
 
@@ -2361,14 +2378,33 @@
 
     const contextAnchors = buildContextAnchors(seedLite);
 
-    // Stage 1: Multi-channel Retrieval (Local channels synchronously; Deezer + Compilations + Collab Scene in parallel)
+    // Stage 1: Multi-channel Retrieval
+    // On metered/cellular networks, fetch Deezer graph first and skip heavy Spotify compilation/scene fan-out
+    // when local graph + Deezer already yield a strong pool (>= 10 tracks), avoiding 40+ parallel API spikes.
     const playlistItems = retrievePlaylistCooccurrence(contextAnchors);
     const seqItems = retrieveSessionSequential(contextAnchors);
-    const [deezerRes, compRes, sceneRes] = await Promise.all([
-      retrieveDeezerGraph(seedLite),
-      retrieveTrackCompilations(seedLite),
-      retrieveCollabScene(seedLite, contextAnchors)
-    ]);
+    const isMeteredRadio = Boolean(
+      typeof NetworkPolicy !== 'undefined' && typeof NetworkPolicy.isMetered === 'function' && NetworkPolicy.isMetered()
+    );
+    let deezerRes = null;
+    let compRes = null;
+    let sceneRes = null;
+    if (isMeteredRadio) {
+      deezerRes = await retrieveDeezerGraph(seedLite);
+      const dzCount = (deezerRes && Array.isArray(deezerRes.items)) ? deezerRes.items.length : 0;
+      if ((dzCount + playlistItems.length) < 10) {
+        [compRes, sceneRes] = await Promise.all([
+          retrieveTrackCompilations(seedLite),
+          retrieveCollabScene(seedLite, contextAnchors)
+        ]);
+      }
+    } else {
+      [deezerRes, compRes, sceneRes] = await Promise.all([
+        retrieveDeezerGraph(seedLite),
+        retrieveTrackCompilations(seedLite),
+        retrieveCollabScene(seedLite, contextAnchors)
+      ]);
+    }
     const deezerItems = (deezerRes && deezerRes.items) ? deezerRes.items : [];
     const deezerRelated = (deezerRes && deezerRes.relatedArtists) ? deezerRes.relatedArtists : [];
     const compItems = (compRes && compRes.items) ? compRes.items : [];

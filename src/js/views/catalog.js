@@ -156,6 +156,18 @@ async function loadAllRealSpotifyData(opts = {}) {
       hasMoreTracks: (likedRes.items || []).length < likedRes.total
     };
 
+    if (
+      state.activeScreen === 'album' &&
+      state.selectedEntityId === 'liked_songs' &&
+      tracks.length > 0 &&
+      typeof openEntityDetail === 'function'
+    ) {
+      const tlEl = document.getElementById('albumTracklistContainer');
+      if (!tlEl || !tlEl.querySelector('.track-row')) {
+        openEntityDetail('liked_songs', { isBack: true });
+      }
+    }
+
     const syncActiveLikedContextFromLoadedTracks = (loadedTracks) => {
       if (
         state.activeContextType === 'liked' &&

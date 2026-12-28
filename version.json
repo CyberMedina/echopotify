@@ -1,9 +1,10 @@
 {
-  "version": "2.4.40",
-  "build": "2026.12.27-229",
-  "title": "Motor exacto de letras Apple Music (AMLL)",
+  "version": "2.4.41",
+  "build": "2026.12.27-230",
+  "title": "Radio continua sin error 400, menos datos móviles y Tus me gusta siempre listo",
   "notes": [
-    "Sincronización real sílaba por sílaba (sin colapsar sílabas en palabras completas) con barrido de luz continuo por máscara CSS sin cortes",
-    "Resortes físicos reales por línea (stiffness/damping dinámicos + cascada de 50ms) y animaciones WAAPI exactas de flotación y énfasis por letra, preservando todos los brillitos y efectos personalizados"
+    "Eliminado el comando LOAD_RADIO que daba 400 Bad Request en Spotify: ahora al buscar un tema suena al instante y la radio continúa sola (incluso en segundo plano) y el botón Siguiente ya nunca se devuelve",
+    "EchoRadio deduplica peticiones y reduce ~75% las llamadas API en datos móviles",
+    "Abrir 'Tus me gusta' desde el Home antes de terminar la carga inicial ahora muestra skeleton y carga las canciones bajo demanda sin quedar vacío"
   ]
 }
