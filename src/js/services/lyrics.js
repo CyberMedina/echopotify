@@ -83,19 +83,29 @@ function groupSyllablesIntoWords(syllabusList) {
   let currentWordText = '';
   let currentWordStart = null;
   let currentWordEnd = null;
+  let currentSyls = [];
 
   for (let s = 0; s < syllabusList.length; s++) {
     const syl = syllabusList[s];
     const sylStart = (syl.time || 0) / 1000;
     const sylDur = (syl.duration || 0) / 1000;
-    const sylEnd = sylStart + sylDur;
+    const sylEnd = Math.max(sylStart + 0.04, sylStart + sylDur);
     const sylText = syl.text || '';
 
     if (currentWordStart === null) {
       currentWordStart = sylStart;
     }
     currentWordText += sylText;
-    currentWordEnd = sylEnd;
+    currentWordEnd = Math.max(currentWordEnd || 0, sylEnd);
+
+    const trimmedSyl = sylText.replace(/^\s+|\s+$/g, '');
+    if (trimmedSyl) {
+      currentSyls.push({
+        text: trimmedSyl,
+        start: sylStart,
+        end: sylEnd
+      });
+    }
 
     const endsWithSpace = /\s+$/.test(sylText);
     const isLastSyl = s === syllabusList.length - 1;
@@ -103,15 +113,20 @@ function groupSyllablesIntoWords(syllabusList) {
     if (endsWithSpace || isLastSyl) {
       const trimmed = currentWordText.trim();
       if (trimmed) {
-        out.push({
+        const entry = {
           text: trimmed,
           start: currentWordStart,
           end: Math.max(currentWordStart + 0.08, currentWordEnd)
-        });
+        };
+        if (currentSyls.length >= 2) {
+          entry.syllables = currentSyls;
+        }
+        out.push(entry);
       }
       currentWordText = '';
       currentWordStart = null;
       currentWordEnd = null;
+      currentSyls = [];
     }
   }
   return out;
@@ -535,6 +550,12 @@ async function getLyricsFromDiskCache(cacheKey) {
           resolve(null);
           return;
         }
+        // Upgrade older word-sync cache entries once (when online) so real syllable timings are hydrated
+        const isOnlineNow = !(typeof NetworkPolicy !== 'undefined' && NetworkPolicy.isOffline());
+        if (isOnlineNow && rec.sylV !== 2 && rec.lines[0] && rec.lines[0].isRealWordSync) {
+          resolve(null);
+          return;
+        }
         resolve(rec.lines);
       };
       req.onerror = () => resolve(null);
@@ -551,7 +572,7 @@ function saveLyricsToDiskCache(cacheKey, parsedLines) {
     try {
       const tx = db.transaction(LYRICS_IDB_STORE, 'readwrite');
       const store = tx.objectStore(LYRICS_IDB_STORE);
-      store.put({ key: cacheKey, lines: parsedLines, ts: Date.now() });
+      store.put({ key: cacheKey, lines: parsedLines, ts: Date.now(), sylV: 2 });
       const countReq = store.count();
       countReq.onsuccess = () => {
         const excess = (countReq.result || 0) - LYRICS_IDB_MAX_ENTRIES;

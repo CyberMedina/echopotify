@@ -693,6 +693,10 @@ body.layout-mobile .lyric-line {
     opacity 0.32s ease;
 }
 
+body.layout-mobile .lyrics-scroll-track.amll-spring-active .lyric-line {
+  transition: opacity 0.32s ease !important;
+}
+
 body.layout-mobile .lyric-line.voice-opposite {
   text-align: right;
   transform-origin: 100% 50%;
@@ -731,14 +735,14 @@ body.layout-mobile .lyric-line.distance-prev {
   --line-scale: 0.96;
   opacity: 0.34;
   filter: blur(2.2px);
-  transform: translate3d(0, 0, 0) scale(var(--line-scale));
+  transform: translate3d(0, var(--spring-y, 0px), 0) scale(var(--line-scale));
 }
 
 body.layout-mobile .lyric-line.active {
   --line-scale: 1;
   opacity: 1;
   filter: none;
-  transform: translate3d(0, 0, 0) scale(var(--line-scale));
+  transform: translate3d(0, var(--spring-y, 0px), 0) scale(var(--line-scale));
   text-shadow: 0 2px 20px rgba(255, 255, 255, 0.16);
 }
 
@@ -746,35 +750,35 @@ body.layout-mobile .lyric-line.distance-1 {
   --line-scale: 0.97;
   opacity: 0.54;
   filter: blur(1.2px);
-  transform: translate3d(0, 0, 0) scale(var(--line-scale));
+  transform: translate3d(0, var(--spring-y, 0px), 0) scale(var(--line-scale));
 }
 
 body.layout-mobile .lyric-line.distance-2 {
   --line-scale: 0.96;
   opacity: 0.40;
   filter: blur(2px);
-  transform: translate3d(0, 0, 0) scale(var(--line-scale));
+  transform: translate3d(0, var(--spring-y, 0px), 0) scale(var(--line-scale));
 }
 
 body.layout-mobile .lyric-line.distance-3 {
   --line-scale: 0.95;
   opacity: 0.30;
   filter: blur(2.8px);
-  transform: translate3d(0, 0, 0) scale(var(--line-scale));
+  transform: translate3d(0, var(--spring-y, 0px), 0) scale(var(--line-scale));
 }
 
 body.layout-mobile .lyric-line.distance-4 {
   --line-scale: 0.94;
   opacity: 0.22;
   filter: blur(3.4px);
-  transform: translate3d(0, 0, 0) scale(var(--line-scale));
+  transform: translate3d(0, var(--spring-y, 0px), 0) scale(var(--line-scale));
 }
 
 body.layout-mobile .lyric-line.distance-5 {
   --line-scale: 0.93;
   opacity: 0.15;
   filter: blur(4px);
-  transform: translate3d(0, 0, 0) scale(var(--line-scale));
+  transform: translate3d(0, var(--spring-y, 0px), 0) scale(var(--line-scale));
 }
 
 /* Snap all verses into sharp focus while user scrolls lyrics manually */

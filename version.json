@@ -1,9 +1,9 @@
 {
-  "version": "2.4.39",
-  "build": "2026.12.27-228",
-  "title": "Animación real de letras estilo Apple Music (iOS 26)",
+  "version": "2.4.40",
+  "build": "2026.12.27-229",
+  "title": "Motor exacto de letras Apple Music (AMLL)",
   "notes": [
-    "Desenfoque progresivo (Depth Blur) en líneas inactivas que se enfoca al entrar y se limpia al hacer scroll manual (sin afectar el modo ligero)",
-    "Ola elástica en cascada más fiel entre líneas, barrido líquido de 28px y elevación/glow luminoso en palabras sostenidas manteniendo intactos los efectos personalizados"
+    "Sincronización real sílaba por sílaba (sin colapsar sílabas en palabras completas) con barrido de luz continuo por máscara CSS sin cortes",
+    "Resortes físicos reales por línea (stiffness/damping dinámicos + cascada de 50ms) y animaciones WAAPI exactas de flotación y énfasis por letra, preservando todos los brillitos y efectos personalizados"
   ]
 }

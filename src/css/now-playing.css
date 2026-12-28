@@ -1328,8 +1328,14 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   will-change: transform;
 }
 
-.lyrics-scroll-track.is-dragging {
+.lyrics-scroll-track.is-dragging,
+.lyrics-scroll-track.amll-spring-active {
   transition: opacity 0.20s ease !important;
+}
+
+.lyrics-scroll-track.amll-spring-active .lyric-line {
+  transition: opacity 0.36s ease, filter 0.42s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  will-change: transform, opacity, filter;
 }
 
 .lyrics-scroll-track.is-wheel-scrolling {
@@ -1347,9 +1353,10 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   transition: opacity 0.12s ease;
 }
 
-/* AMLL Line Wrapper (Spring focus pop + subtle staggered cascade — GPU composited) */
+/* AMLL Line Wrapper (Per-line closed-form Spring physics — GPU composited) */
 .lyric-line {
   --line-scale: 0.95;
+  --spring-y: 0px;
   font-size: 29px;
   font-weight: 700;
   line-height: 1.24;
@@ -1362,7 +1369,7 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   margin: -6px -12px;
   border-radius: 12px;
   transform-origin: 0% 50%;
-  transform: scale(var(--line-scale));
+  transform: translate3d(0, var(--spring-y, 0px), 0) scale(var(--line-scale));
   contain: layout style;
 }
 
@@ -1473,15 +1480,19 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   transform: translate3d(0, 0, 0) scale(1);
 }
 
-.lyric-bg-wrap.is-open .lyric-word.singing {
+.lyric-bg-wrap.is-open .lyric-word.singing:not(.amll-active) {
   color: rgba(255, 255, 255, 0.34);
   transform: translate3d(0, -2px, 0) scale(1.015);
   transition: transform 0.26s cubic-bezier(0.22, 1.24, 0.36, 1);
 }
 
-.lyric-bg-wrap.is-open .lyric-word.sung {
+.lyric-bg-wrap.is-open .lyric-word.sung:not(.amll-active) {
   color: rgba(255, 255, 255, 0.92);
   transform: translate3d(0, -1.5px, 0) scale(1);
+}
+
+.lyric-bg-wrap.is-open .lyric-word.sung.amll-active {
+  color: rgba(255, 255, 255, 0.92);
 }
 
 .lyrics-scroll-track.mode-line .lyric-bg-wrap.is-open .lyric-word {
@@ -1565,7 +1576,7 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   --line-scale: 0.945;
   opacity: 0.26;
   filter: blur(1.8px);
-  transform: scale(var(--line-scale));
+  transform: translate3d(0, var(--spring-y, 0px), 0) scale(var(--line-scale));
 }
 
 .lyric-line.active {
@@ -1573,7 +1584,7 @@ body:not(.layout-mobile) .np-main-grid.centered-layout.has-wide-motion .np-contr
   color: rgba(255, 255, 255, 0.34);
   opacity: 1;
   filter: blur(0px);
-  transform: scale(var(--line-scale));
+  transform: translate3d(0, var(--spring-y, 0px), 0) scale(var(--line-scale));
 }
 
 /* Modo de letras tradicional / lineal (Línea activa al unísono) */
@@ -1626,7 +1637,19 @@ body.hw-tier-low .lyric-line {
   filter: none !important;
 }
 
-/* AMLL Word-by-Word GPU Composited Wipe + Elastic Active-Line Float (pooled overlay) */
+/* Multi-syllable word wrapper: keeps syllables indivisible on line wrap */
+.lyric-word-group {
+  display: inline-block;
+  white-space: nowrap;
+  vertical-align: bottom;
+  margin-right: 0.27em;
+}
+
+.lyric-word-group[data-last="1"] {
+  margin-right: 0;
+}
+
+/* AMLL Word/Syllable Base */
 .lyric-word {
   position: relative;
   display: inline-block;
@@ -1635,8 +1658,39 @@ body.hw-tier-low .lyric-line {
   transform-origin: 50% 80%;
 }
 
+.lyric-word.lyric-syl {
+  margin-right: 0;
+}
+
 .lyric-line.active .lyric-word {
   transition: transform 0.38s cubic-bezier(0.22, 1.32, 0.36, 1);
+}
+
+/* AMLL WAAPI + Continuous Gradient Mask mode: WAAPI owns transform & text-shadow with zero CSS fight */
+.lyric-line.active .lyric-word.amll-active,
+.lyric-bg-wrap.is-open .lyric-word.amll-active {
+  color: #ffffff;
+  padding: 0.18em 0.09em;
+  margin-top: -0.18em;
+  margin-bottom: -0.18em;
+  margin-left: -0.09em;
+  margin-right: calc(0.27em - 0.09em);
+  transform: none;
+  transition: none !important;
+  will-change: transform, mask-position;
+}
+
+.lyric-line.active .lyric-word.amll-active.lyric-syl,
+.lyric-line.active .lyric-word.amll-active[data-last="1"],
+.lyric-bg-wrap.is-open .lyric-word.amll-active.lyric-syl,
+.lyric-bg-wrap.is-open .lyric-word.amll-active[data-last="1"] {
+  margin-right: -0.09em;
+}
+
+.lyric-line.active .lyric-word.amll-active .lw-char {
+  animation: none !important;
+  transition: none !important;
+  will-change: transform;
 }
 
 .lyric-word[data-last="1"] {
@@ -1649,8 +1703,8 @@ body.hw-tier-low .lyric-line {
   transform: translate3d(0, 0, 0) scale(1);
 }
 
-/* 2. Actively singing word: base dim glyph + GPU-composited liquid wipe & lift */
-.lyric-line.active .lyric-word.singing {
+/* 2. Actively singing word (fallback when AMLL WAAPI mode is inactive) */
+.lyric-line.active .lyric-word.singing:not(.amll-active) {
   color: rgba(255, 255, 255, 0.34);
   transform: translate3d(0, -3.5px, 0) scale(1.028);
 }
@@ -1727,14 +1781,14 @@ body.hw-tier-low .lyrics-scroll-track:not(.mode-line) .lyric-line.active .lyric-
   transform: translate3d(0, -3px, 0) scale(1.02);
 }
 
-/* Punchy short rhythmic word: crisp iOS 26 micro-pop */
-.lyric-line.active .lyric-word.singing.punchy {
+/* Punchy short rhythmic word: crisp iOS 26 micro-pop (fallback when AMLL inactive) */
+.lyric-line.active .lyric-word.singing.punchy:not(.amll-active) {
   transform: translate3d(0, -4.2px, 0) scale(1.045);
   transition: transform 0.24s cubic-bezier(0.22, 1.46, 0.36, 1);
 }
 
-/* Emphasized / Held singing word (AMLL createEmphasizeAnimation equivalent, GPU-only) */
-.lyric-line.active .lyric-word.singing.held {
+/* Emphasized / Held singing word (fallback when AMLL inactive) */
+.lyric-line.active .lyric-word.singing.held:not(.amll-active) {
   transform: translate3d(0, -5px, 0) scale(1.065);
 }
 
@@ -1742,8 +1796,8 @@ body.hw-tier-low .lyrics-scroll-track:not(.mode-line) .lyric-line.active .lyric-
   text-shadow: 0 0 16px rgba(255, 255, 255, 0.36), 0 0 6px rgba(255, 255, 255, 0.20);
 }
 
-/* Sustained long word: Apple Music Sing letter-by-letter floating wave + luminous glow */
-.lyric-line.active .lyric-word.singing.sustained {
+/* Sustained long word (fallback when AMLL inactive) */
+.lyric-line.active .lyric-word.singing.sustained:not(.amll-active) {
   transform: translate3d(0, -6px, 0) scale(1.085);
 }
 
@@ -1773,7 +1827,7 @@ body.hw-tier-low .lyrics-scroll-track:not(.mode-line) .lyric-line.active .lyric-
   }
 }
 
-.lyric-line.active .lyric-word.singing.sustained .lw-char {
+.lyric-line.active .lyric-word.singing.sustained:not(.amll-active) .lw-char {
   animation: lwCharWave var(--wave-dur, 1.15s) cubic-bezier(0.25, 0.9, 0.35, 1) calc(var(--ci, 0) * 38ms) forwards;
   will-change: transform;
 }
@@ -1783,17 +1837,21 @@ body.hw-tier-low .lyrics-scroll-track:not(.mode-line) .lyric-line.active .lyric-
   transform: none !important;
 }
 
-/* 3. Already sung word in active line: solid white + settles softly from singing peak */
-.lyric-line.active .lyric-word.sung {
+/* 3. Already sung word in active line: solid white (AMLL keeps float via WAAPI without dropping) */
+.lyric-line.active .lyric-word.sung:not(.amll-active) {
   color: #ffffff;
   transform: translate3d(0, -1.5px, 0) scale(1);
   transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.lyric-line.active .lyric-word.sung.last-word-hold {
+.lyric-line.active .lyric-word.sung.last-word-hold:not(.amll-active) {
   color: #ffffff;
   transform: translate3d(0, -2.5px, 0) scale(1.022);
   transition: transform 0.46s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lyric-line.active .lyric-word.sung.amll-active {
+  color: #ffffff;
 }
 
 /* Clean crystalline luminance pulse when an earned sustained note completes (no cloudy box) */
