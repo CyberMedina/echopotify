@@ -2391,7 +2391,7 @@ syncLitePerfUI();
       const netType = String(st.netType || 'wifi');
       if (netType === 'wifi') {
         if (wifiEl) {
-          wifiEl.hidden = false;
+          wifiEl.removeAttribute('hidden');
           const wLvl = Math.max(0, Math.min(3, Number(st.wifiLevel) || 0));
           wifiEl.querySelectorAll('[data-arc]').forEach((el) => {
             const idx = Number(el.getAttribute('data-arc')) || 0;
@@ -2399,14 +2399,14 @@ syncLitePerfUI();
           });
         }
         if (netLabelEl) netLabelEl.hidden = true;
-      } else if (netType === '5G' || netType === 'LTE' || netType === '4G' || netType === '3G') {
-        if (wifiEl) wifiEl.hidden = true;
+      } else if (netType === '5G' || netType === 'LTE' || netType === '4G' || netType === '3G' || netType === 'E') {
+        if (wifiEl) wifiEl.setAttribute('hidden', '');
         if (netLabelEl) {
           netLabelEl.textContent = netType;
           netLabelEl.hidden = false;
         }
       } else {
-        if (wifiEl) wifiEl.hidden = true;
+        if (wifiEl) wifiEl.setAttribute('hidden', '');
         if (netLabelEl) netLabelEl.hidden = true;
       }
 
@@ -2518,6 +2518,9 @@ syncLitePerfUI();
   });
   window.addEventListener('online', () => { if (enabled) renderTelemetry(); });
   window.addEventListener('offline', () => { if (enabled) renderTelemetry(); });
+  if (typeof NetworkPolicy !== 'undefined' && typeof NetworkPolicy.subscribe === 'function') {
+    NetworkPolicy.subscribe(() => { if (enabled) renderTelemetry(); });
+  }
 
   applyEnabled(enabled);
 })();

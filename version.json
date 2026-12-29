@@ -1,8 +1,9 @@
 {
-  "version": "2.4.45",
-  "build": "2026.12.28-234",
-  "title": "Sincronización exacta sílaba a sílaba (sin adelanto artificial)",
+  "version": "2.4.46",
+  "build": "2026.12.28-235",
+  "title": "Status bar iOS en datos móviles (oculta Wi-Fi al instante)",
   "notes": [
-    "Eliminado el adelanto artificial (preLeadSec) entre palabras: ahora cada sílaba y palabra respeta exactamente su inicio y fin real (wStart → wEnd) igual que AMLL y Apple Music"
+    "Corregido el bug por el que el icono SVG de Wi-Fi seguía visible al 100% con datos móviles (SVGSVGElement ignoraba .hidden; ahora usa el atributo [hidden] real)",
+    "El status bar ahora se actualiza al instante al cambiar entre Wi-Fi y datos móviles vía NetworkPolicy"
   ]
 }

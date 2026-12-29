@@ -665,10 +665,12 @@ body.layout-mobile.ios-status-bar-enabled {
 }
 
 .ios-sb-net-label {
-  font-size: 12.2px;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', sans-serif;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.03em;
   line-height: 1;
+  transform: translateY(0.25px);
 }
 
 .ios-sb-battery {
