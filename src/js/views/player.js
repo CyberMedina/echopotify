@@ -4638,6 +4638,18 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
   const kind = String(evt.event || '');
   if (!kind) return;
 
+  // Never let trailing local librespot events overwrite track/play/pause state while an external Connect device is active
+  const externalActiveOrTransferring = Boolean(
+    isExternalConnectDeviceActive() ||
+    (window.__transferringToExternalUntil && Date.now() < window.__transferringToExternalUntil)
+  );
+  if (externalActiveOrTransferring && kind !== 'native_error' && kind !== 'canvas') {
+    if (typeof logAppEvent === 'function' && (kind === 'track_changed' || kind === 'playing' || kind === 'paused')) {
+      logAppEvent('NATIVE', `librespot:${kind} ignorado (dispositivo externo activo)`);
+    }
+    return;
+  }
+
   if (typeof logAppEvent === 'function' && (kind === 'track_changed' || kind === 'playing' || kind === 'paused')) {
     logAppEvent('NATIVE', `librespot:${kind} ${evt.name || evt.trackId || ''}`, {
       posMs: evt.positionMs || 0,

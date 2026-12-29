@@ -1,9 +1,9 @@
 {
-  "version": "2.4.49",
-  "build": "2026.12.28-238",
-  "title": "Pausa en dispositivos externos y estabilidad del Inicio",
+  "version": "2.4.50",
+  "build": "2026.12.28-239",
+  "title": "Transferencia limpia a dispositivos externos sin saltar canción",
   "notes": [
-    "Corregido un bug donde pausar un dispositivo externo (bocina/TV) tras reabrir la app olvidaba el dispositivo activo y al darle de nuevo reproducía en el celular",
-    "Eliminado el parpadeo/cambio brusco del listado de accesos rápidos en Inicio al abrir la app mientras termina de cargar tu biblioteca"
+    "Al transferir a una bocina/TV externa, el motor local ya no drena la pista a velocidad acelerada antes de que Spotify complete la transferencia (evita que salte a la siguiente canción en 0:00)",
+    "Ignorados eventos residuales del motor local cuando un dispositivo externo de Spotify Connect está activo"
   ]
 }

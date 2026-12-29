@@ -1398,11 +1398,8 @@ async function transferPlaybackToDevice(deviceId, play = true, options = {}) {
     spotifyAuth.engineDeviceId &&
     deviceId !== spotifyAuth.engineDeviceId
   );
-  if (isTransferringToExternal && typeof sendNativeEngineCommand === 'function') {
-    sendNativeEngineCommand('TRANSFER_AWAY');
-    if (typeof logAppEvent === 'function') {
-      logAppEvent('PLAY', `Transfiriendo a dispositivo externo (${String(deviceId).slice(0, 8)}) -> standby local`);
-    }
+  if (isTransferringToExternal) {
+    window.__transferringToExternalUntil = Date.now() + 5000;
   }
   try {
     const keepPlaying = (typeof play === 'boolean') ? play : Boolean(state.isPlaying);
@@ -1414,11 +1411,18 @@ async function transferPlaybackToDevice(deviceId, play = true, options = {}) {
       })
     });
     if (!res || res.error) {
+      if (isTransferringToExternal) window.__transferringToExternalUntil = 0;
       console.warn('[Spotify Devices] Transfer failed:', res && res.error ? res.error : 'no response');
       return false;
     }
     spotifyAuth.activeDeviceId = deviceId;
     state.lastConfirmedApiDeviceId = deviceId;
+    if (isTransferringToExternal && window.SpotiEchoNative && typeof window.SpotiEchoNative.sendAudioEngineCommand === 'function') {
+      try { window.SpotiEchoNative.sendAudioEngineCommand('TRANSFER_AWAY'); } catch (_) { }
+      if (typeof logAppEvent === 'function') {
+        logAppEvent('PLAY', `Transferido a dispositivo externo (${String(deviceId).slice(0, 8)}) -> standby local`);
+      }
+    }
     if (deviceId === webPlayerDeviceId) {
       webPlayerTransferredOnce = true;
       spotifyAuth.activeDeviceName = getLocalWebPlayerName();
