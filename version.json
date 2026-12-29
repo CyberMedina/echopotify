@@ -1,9 +1,10 @@
 {
-  "version": "2.4.50",
-  "build": "2026.12.28-239",
-  "title": "Transferencia limpia a dispositivos externos sin saltar canción",
+  "version": "2.4.51",
+  "build": "2026.12.28-240",
+  "title": "Volumen remoto serializado y sin saltos en el modal",
   "notes": [
-    "Al transferir a una bocina/TV externa, el motor local ya no drena la pista a velocidad acelerada antes de que Spotify complete la transferencia (evita que salte a la siguiente canción en 0:00)",
-    "Ignorados eventos residuales del motor local cuando un dispositivo externo de Spotify Connect está activo"
+    "Los cambios de volumen hacia dispositivos externos (Spotify Connect) ahora van serializados de a 1 petición a la vez, evitando peticiones desordenadas cuando la API tarda",
+    "Protección extendida contra valores viejos del poll de Spotify tanto al arrastrar la barra del modal como al usar botones físicos +/- (evita que la barra brinque o vuelva al tope al llegar a 0%)",
+    "Deduplicación de pulsaciones repetidas en 0% y 100% para no saturar la API de Spotify"
   ]
 }

@@ -1206,7 +1206,7 @@ async function pollSpotifyCurrentPlayback(opts = {}) {
           ...pb.device,
           name: spotifyAuth.activeDeviceName
         });
-        if (typeof pb.device.volume_percent === 'number' && typeof syncActiveDeviceVolumeUI === 'function' && Date.now() >= __remoteVolLockUntil) {
+        if (typeof pb.device.volume_percent === 'number' && typeof syncActiveDeviceVolumeUI === 'function' && !__remoteVolInFlight && Date.now() >= __remoteVolLockUntil) {
           syncActiveDeviceVolumeUI(pb.device.volume_percent);
         }
         if (typeof syncNativeRemoteVolumeState === 'function') {
@@ -4384,6 +4384,9 @@ function renderDevicesList(devices = []) {
     }
 
     let initVol = typeof activeDev.volume_percent === 'number' ? activeDev.volume_percent : 50;
+    if (!isLocalActiveDev && (__remoteVolInFlight || Date.now() < __remoteVolLockUntil)) {
+      initVol = __lastKnownRemoteVolPct;
+    }
     if (isLocalActiveDev && nativeVolGet) {
       try {
         const hwVol = Number(nativeVolGet());
@@ -4479,8 +4482,7 @@ function renderDevicesList(devices = []) {
         try { webPlayer.setVolume(clamped / 100); } catch (_) {}
       }
       if (spotifyAuth && spotifyAuth.accessToken && typeof spotifyFetch === 'function') {
-        const q = activeDev.id ? `&device_id=${encodeURIComponent(activeDev.id)}` : '';
-        spotifyFetch(`/me/player/volume?volume_percent=${clamped}${q}`, { method: 'PUT' });
+        scheduleRemoteVolumePut(clamped, activeDev.id);
         if (typeof syncNativeRemoteVolumeState === 'function') {
           syncNativeRemoteVolumeState({ id: activeDev.id, volume_percent: clamped }, true);
         }
@@ -4565,6 +4567,57 @@ let __lastNativeRemoteVolState = { isRemote: null, pct: null };
 let __lastKnownRemoteVolPct = 50;
 let __remoteVolCommitTimer = null;
 let __remoteVolLockUntil = 0;
+let __remoteVolInFlight = false;
+let __remoteVolPending = null; // { pct, deviceId }
+let __remoteVolLastSentKey = '';
+
+async function flushRemoteVolumePutQueue() {
+  if (__remoteVolInFlight || !__remoteVolPending) return;
+  if (!spotifyAuth || !spotifyAuth.accessToken || typeof spotifyFetch !== 'function') {
+    __remoteVolPending = null;
+    return;
+  }
+  const job = __remoteVolPending;
+  __remoteVolPending = null;
+  const targetId = job.deviceId || spotifyAuth.activeDeviceId || '';
+  const dedupeKey = `${targetId}:${job.pct}`;
+  if (dedupeKey === __remoteVolLastSentKey) {
+    return;
+  }
+  __remoteVolInFlight = true;
+  __remoteVolLockUntil = Math.max(__remoteVolLockUntil, Date.now() + 4500);
+  try {
+    const q = targetId ? `&device_id=${encodeURIComponent(targetId)}` : '';
+    const res = await spotifyFetch(`/me/player/volume?volume_percent=${job.pct}${q}`, { method: 'PUT' });
+    if (res && !res.error) {
+      __remoteVolLastSentKey = dedupeKey;
+    }
+    __remoteVolLockUntil = Math.max(__remoteVolLockUntil, Date.now() + 3500);
+  } catch (_) {
+  } finally {
+    __remoteVolInFlight = false;
+    if (__remoteVolPending) {
+      flushRemoteVolumePutQueue();
+    }
+  }
+}
+
+function scheduleRemoteVolumePut(pct, deviceIdOverride = '') {
+  const clamped = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+  const targetId = deviceIdOverride || spotifyAuth.activeDeviceId || '';
+  __lastKnownRemoteVolPct = clamped;
+  __remoteVolLockUntil = Date.now() + 4500;
+  if (`${targetId}:${clamped}` === __remoteVolLastSentKey && !__remoteVolInFlight) {
+    return;
+  }
+  __remoteVolPending = { pct: clamped, deviceId: targetId };
+  if (__remoteVolInFlight) return;
+  clearTimeout(__remoteVolCommitTimer);
+  __remoteVolCommitTimer = setTimeout(() => {
+    __remoteVolCommitTimer = null;
+    flushRemoteVolumePutQueue();
+  }, 140);
+}
 
 function isExternalConnectDeviceActive(devIdOverride) {
   const id = String(devIdOverride || spotifyAuth.activeDeviceId || '').trim();
@@ -4580,8 +4633,16 @@ function syncNativeRemoteVolumeState(deviceObj, force = false) {
   const devId = (deviceObj && deviceObj.id) ? deviceObj.id : spotifyAuth.activeDeviceId;
   const isRemote = isExternalConnectDeviceActive(devId);
   if (deviceObj && typeof deviceObj.volume_percent === 'number' && Number.isFinite(deviceObj.volume_percent)) {
-    if (Date.now() >= __remoteVolLockUntil || force) {
-      __lastKnownRemoteVolPct = Math.max(0, Math.min(100, Math.round(deviceObj.volume_percent)));
+    const reported = Math.max(0, Math.min(100, Math.round(deviceObj.volume_percent)));
+    if (force) {
+      __lastKnownRemoteVolPct = reported;
+    } else if (!__remoteVolInFlight && Date.now() >= __remoteVolLockUntil) {
+      __lastKnownRemoteVolPct = reported;
+      __remoteVolLastSentKey = `${devId || ''}:${reported}`;
+    } else if (!__remoteVolInFlight && Math.abs(reported - __lastKnownRemoteVolPct) <= 2) {
+      // Poll caught up to our requested volume -> release lock early
+      __remoteVolLockUntil = 0;
+      __lastKnownRemoteVolPct = reported;
     }
   }
   const pct = __lastKnownRemoteVolPct;
@@ -4618,17 +4679,8 @@ window.onNativeRemoteVolumeRequested = function onNativeRemoteVolumeRequested(pc
   const clamped = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
   __lastKnownRemoteVolPct = clamped;
   __lastNativeRemoteVolState = { isRemote: true, pct: clamped };
-  __remoteVolLockUntil = Date.now() + 2500;
   syncActiveDeviceVolumeUI(clamped);
-
-  clearTimeout(__remoteVolCommitTimer);
-  __remoteVolCommitTimer = setTimeout(() => {
-    __remoteVolCommitTimer = null;
-    if (!spotifyAuth.accessToken) return;
-    const targetId = spotifyAuth.activeDeviceId || '';
-    const q = targetId ? `&device_id=${encodeURIComponent(targetId)}` : '';
-    spotifyFetch(`/me/player/volume?volume_percent=${clamped}${q}`, { method: 'PUT' }).catch(() => { });
-  }, 110);
+  scheduleRemoteVolumePut(clamped);
 };
 
 // Real-time 0ms native event bridge from Android ARM64 librespot (--onevent)
