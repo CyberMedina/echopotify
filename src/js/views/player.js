@@ -4762,16 +4762,26 @@ window.onNativeLibrespotEvent = function onNativeLibrespotEvent(evt) {
 
   if (kind === 'end_of_track') {
     const endedTid = String(evt.trackId || '').trim() || cleanTrackId(state.playingTrackId || state.playingTrackUri);
+    const isExternalActive = Boolean(
+      spotifyAuth.activeDeviceId &&
+      spotifyAuth.engineDeviceId &&
+      spotifyAuth.activeDeviceId !== spotifyAuth.engineDeviceId
+    );
     const shouldAutoAdvance = Boolean(
+      !isExternalActive &&
       (state.isAutoplayQueue || state.hasCustomReorderedQueue || (state.isLocalContextQueue && state.singleTrackPlayback)) &&
       Array.isArray(state.liveQueueTracks) &&
       state.liveQueueTracks.length > 0 &&
       typeof skipNextTrack === 'function'
     );
     if (shouldAutoAdvance) {
+      const endedAtMs = Date.now();
       clearTimeout(window.__nativeEndOfTrackTimer);
       window.__nativeEndOfTrackTimer = setTimeout(() => {
         window.__nativeEndOfTrackTimer = null;
+        // Ignore stale timers frozen by Android Doze that wake up minutes later on foreground resume
+        if ((Date.now() - endedAtMs) > 4000) return;
+        if (spotifyAuth.activeDeviceId && spotifyAuth.engineDeviceId && spotifyAuth.activeDeviceId !== spotifyAuth.engineDeviceId) return;
         const curTidNow = cleanTrackId(state.playingTrackId || state.playingTrackUri);
         if (endedTid && curTidNow && curTidNow !== endedTid) return; // librespot already advanced natively
         if (Array.isArray(state.liveQueueTracks) && state.liveQueueTracks.length > 0 && typeof skipNextTrack === 'function') {

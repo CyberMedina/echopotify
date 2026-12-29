@@ -1390,6 +1390,20 @@ async function fetchAvailableDevices(force = false) {
 async function transferPlaybackToDevice(deviceId, play = true, options = {}) {
   activateWebPlayerAudio();
   if (!spotifyAuth.accessToken || !deviceId) return false;
+  // If transferring away from our local Android librespot engine to an external Spotify Connect device,
+  // immediately put the local engine in standby so it NEVER auto-resumes or steals playback back!
+  const isTransferringToExternal = Boolean(
+    typeof hasMobileNativeAudioEngine === 'function' &&
+    hasMobileNativeAudioEngine() &&
+    spotifyAuth.engineDeviceId &&
+    deviceId !== spotifyAuth.engineDeviceId
+  );
+  if (isTransferringToExternal && typeof sendNativeEngineCommand === 'function') {
+    sendNativeEngineCommand('TRANSFER_AWAY');
+    if (typeof logAppEvent === 'function') {
+      logAppEvent('PLAY', `Transfiriendo a dispositivo externo (${String(deviceId).slice(0, 8)}) -> standby local`);
+    }
+  }
   try {
     const keepPlaying = (typeof play === 'boolean') ? play : Boolean(state.isPlaying);
     const res = await spotifyFetch('/me/player', {
