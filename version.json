@@ -1,9 +1,9 @@
 {
-  "version": "2.4.47",
-  "build": "2026.12.28-236",
-  "title": "Transferencia limpia a otros dispositivos Spotify Connect",
+  "version": "2.4.48",
+  "build": "2026.12.28-237",
+  "title": "Control de volumen físico para dispositivos externos (Spotify Connect)",
   "notes": [
-    "Al transferir audio a otro dispositivo, el motor local entra en standby (TRANSFER_AWAY) para no robarse la música de vuelta ni reiniciar desde 0:00",
-    "Protegido el temporizador de fin de pista contra despertares tardíos de Android Doze para evitar que se dispare una canción sola al volver a la app"
+    "Los botones físicos +/- del celular ahora controlan el volumen del dispositivo externo activo (bocina/TV) tanto dentro de la app como en segundo plano y pantalla bloqueada",
+    "Con el modal de Dispositivos abierto, +/- mueven el slider directamente con háptica y ocultan el popup de volumen de Android; al cerrarlo vuelve la barra normal"
   ]
 }

@@ -40,7 +40,8 @@ function handleAppBackAction() {
     return true;
   }
   if (typeof devicesModal !== 'undefined' && devicesModal && devicesModal.classList.contains('open')) {
-    devicesModal.classList.remove('open');
+    if (typeof closeDevicesModal === 'function') closeDevicesModal();
+    else devicesModal.classList.remove('open');
     return true;
   }
   // 2. Minimize Now Playing overlay

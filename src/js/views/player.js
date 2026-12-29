@@ -1206,8 +1206,11 @@ async function pollSpotifyCurrentPlayback(opts = {}) {
           ...pb.device,
           name: spotifyAuth.activeDeviceName
         });
-        if (typeof pb.device.volume_percent === 'number' && typeof syncActiveDeviceVolumeUI === 'function') {
+        if (typeof pb.device.volume_percent === 'number' && typeof syncActiveDeviceVolumeUI === 'function' && Date.now() >= __remoteVolLockUntil) {
           syncActiveDeviceVolumeUI(pb.device.volume_percent);
+        }
+        if (typeof syncNativeRemoteVolumeState === 'function') {
+          syncNativeRemoteVolumeState(pb.device);
         }
       }
     }
@@ -4269,6 +4272,11 @@ async function openDevicesModal() {
   }
 
   modal.classList.add('open');
+  try {
+    if (window.SpotiEchoNative && typeof window.SpotiEchoNative.setDevicesModalOpen === 'function') {
+      window.SpotiEchoNative.setDevicesModalOpen(true);
+    }
+  } catch (_) { }
   container.innerHTML = `
     <div class="devices-loading-shimmer">
       <div class="devices-spinner"></div>
@@ -4283,6 +4291,11 @@ async function openDevicesModal() {
 function closeDevicesModal() {
   const modal = document.getElementById('devicesModal');
   if (modal) modal.classList.remove('open');
+  try {
+    if (window.SpotiEchoNative && typeof window.SpotiEchoNative.setDevicesModalOpen === 'function') {
+      window.SpotiEchoNative.setDevicesModalOpen(false);
+    }
+  } catch (_) { }
 }
 
 function renderDevicesList(devices = []) {
@@ -4311,6 +4324,9 @@ function renderDevicesList(devices = []) {
     || devices.find(d => d.is_active)
     || devices[0];
   const otherDevs = devices.filter(d => d.id !== activeDev.id);
+  if (typeof syncNativeRemoteVolumeState === 'function') {
+    syncNativeRemoteVolumeState(activeDev);
+  }
 
   let html = '';
   const nativeVolSet =
@@ -4465,6 +4481,9 @@ function renderDevicesList(devices = []) {
       if (spotifyAuth && spotifyAuth.accessToken && typeof spotifyFetch === 'function') {
         const q = activeDev.id ? `&device_id=${encodeURIComponent(activeDev.id)}` : '';
         spotifyFetch(`/me/player/volume?volume_percent=${clamped}${q}`, { method: 'PUT' });
+        if (typeof syncNativeRemoteVolumeState === 'function') {
+          syncNativeRemoteVolumeState({ id: activeDev.id, volume_percent: clamped }, true);
+        }
       }
     };
 
@@ -4524,6 +4543,9 @@ function renderDevicesList(devices = []) {
         if (typeof showToast === 'function') showToast(`Reproduciendo en ${devName}`, true);
         spotifyAuth.activeDeviceName = devName;
         updateActiveDeviceBadgeUI({ id: devId, name: devName, is_active: true });
+        if (typeof syncNativeRemoteVolumeState === 'function') {
+          syncNativeRemoteVolumeState({ id: devId }, true);
+        }
         setTimeout(async () => {
           const freshDevs = await fetchAvailableDevices();
           renderDevicesList(freshDevs);
@@ -4539,6 +4561,42 @@ function renderDevicesList(devices = []) {
 window.updateActiveDeviceBadgeUI = updateActiveDeviceBadgeUI;
 window.closeDevicesModal = closeDevicesModal;
 
+let __lastNativeRemoteVolState = { isRemote: null, pct: null };
+let __lastKnownRemoteVolPct = 50;
+let __remoteVolCommitTimer = null;
+let __remoteVolLockUntil = 0;
+
+function isExternalConnectDeviceActive(devIdOverride) {
+  const id = String(devIdOverride || spotifyAuth.activeDeviceId || '').trim();
+  const localEngineId = String(spotifyAuth.engineDeviceId || '').trim();
+  const localWebId = String(webPlayerDeviceId || '').trim();
+  if (!id) return false;
+  if (localEngineId && id === localEngineId) return false;
+  if (localWebId && id === localWebId) return false;
+  return Boolean(localEngineId || localWebId);
+}
+
+function syncNativeRemoteVolumeState(deviceObj, force = false) {
+  const devId = (deviceObj && deviceObj.id) ? deviceObj.id : spotifyAuth.activeDeviceId;
+  const isRemote = isExternalConnectDeviceActive(devId);
+  if (deviceObj && typeof deviceObj.volume_percent === 'number' && Number.isFinite(deviceObj.volume_percent)) {
+    if (Date.now() >= __remoteVolLockUntil || force) {
+      __lastKnownRemoteVolPct = Math.max(0, Math.min(100, Math.round(deviceObj.volume_percent)));
+    }
+  }
+  const pct = __lastKnownRemoteVolPct;
+  if (!force && __lastNativeRemoteVolState.isRemote === isRemote && __lastNativeRemoteVolState.pct === pct) {
+    return;
+  }
+  __lastNativeRemoteVolState = { isRemote, pct };
+  try {
+    if (window.SpotiEchoNative && typeof window.SpotiEchoNative.setRemoteVolumeState === 'function') {
+      window.SpotiEchoNative.setRemoteVolumeState(isRemote, pct);
+    }
+  } catch (_) { }
+}
+window.syncNativeRemoteVolumeState = syncNativeRemoteVolumeState;
+
 function syncActiveDeviceVolumeUI(pct) {
   const n = Number(pct);
   if (!Number.isFinite(n)) return;
@@ -4548,8 +4606,30 @@ function syncActiveDeviceVolumeUI(pct) {
   }
 }
 window.syncActiveDeviceVolumeUI = syncActiveDeviceVolumeUI;
-// Standard native bridge callback when Android hardware +/- volume keys change system volume
-window.onNativeVolumeChanged = syncActiveDeviceVolumeUI;
+
+// Standard native bridge callback when Android hardware +/- volume keys change local STREAM_MUSIC
+window.onNativeVolumeChanged = function onNativeVolumeChanged(pct) {
+  if (isExternalConnectDeviceActive()) return; // Do not overwrite remote speaker slider with local phone volume
+  syncActiveDeviceVolumeUI(pct);
+};
+
+// Native bridge callback when Android MediaSession VolumeProviderCompat or Devices modal +/- keys adjust remote Connect speaker
+window.onNativeRemoteVolumeRequested = function onNativeRemoteVolumeRequested(pct) {
+  const clamped = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+  __lastKnownRemoteVolPct = clamped;
+  __lastNativeRemoteVolState = { isRemote: true, pct: clamped };
+  __remoteVolLockUntil = Date.now() + 2500;
+  syncActiveDeviceVolumeUI(clamped);
+
+  clearTimeout(__remoteVolCommitTimer);
+  __remoteVolCommitTimer = setTimeout(() => {
+    __remoteVolCommitTimer = null;
+    if (!spotifyAuth.accessToken) return;
+    const targetId = spotifyAuth.activeDeviceId || '';
+    const q = targetId ? `&device_id=${encodeURIComponent(targetId)}` : '';
+    spotifyFetch(`/me/player/volume?volume_percent=${clamped}${q}`, { method: 'PUT' }).catch(() => { });
+  }, 110);
+};
 
 // Real-time 0ms native event bridge from Android ARM64 librespot (--onevent)
 // Keeps UI, scrubber, lyrics, play/pause, shuffle/repeat & queue instantly synced without HTTP polling lag.
