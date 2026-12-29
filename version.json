@@ -1,9 +1,8 @@
 {
-  "version": "2.4.44",
-  "build": "2026.12.28-233",
-  "title": "Letras AMLL sin parpadeo (ciclo fiel al motor original)",
+  "version": "2.4.45",
+  "build": "2026.12.28-234",
+  "title": "Sincronización exacta sílaba a sílaba (sin adelanto artificial)",
   "notes": [
-    "Padding/margen fijo en cada palabra y máscara CSS pre-configurada en lote para toda la línea activa sin desmontar la capa GPU al terminar cada sílaba",
-    "La línea anterior ya no se resetea bruscamente al cambiar de verso: se desliza suavemente hacia arriba y se limpia cuando sale de pantalla"
+    "Eliminado el adelanto artificial (preLeadSec) entre palabras: ahora cada sílaba y palabra respeta exactamente su inicio y fin real (wStart → wEnd) igual que AMLL y Apple Music"
   ]
 }

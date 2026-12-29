@@ -2533,12 +2533,6 @@ function updateWordListWipe(words, lyricTime, lineItem, forceScroll, isBg = fals
   for (let i = 0; i < words.length; i++) {
     const wObj = words[i];
     const sylCls = wObj.isSyl ? ' lyric-syl' : '';
-    const prevWord = i > 0 ? words[i - 1] : null;
-    // Continuous line-wide beam bleed: start soft gradient entry slightly before wStart when adjacent to prev word
-    const gapFromPrev = prevWord ? Math.max(0, wObj.wStart - prevWord.wEnd) : 99;
-    const preLeadSec = (useAmll && prevWord && gapFromPrev <= 0.12)
-      ? Math.min(0.14, prevWord.wDur * 0.28)
-      : 0;
 
     if (lyricTime >= wObj.wEnd) {
       if (wObj.state !== 'sung') {
@@ -2564,7 +2558,7 @@ function updateWordListWipe(words, lyricTime, lineItem, forceScroll, isBg = fals
       if (useAmll) {
         syncAmllWordAnims(wObj, lyricTime, isBg);
       }
-    } else if (lyricTime >= (wObj.wStart - preLeadSec)) {
+    } else if (lyricTime >= wObj.wStart) {
       if (lowHw) {
         if (wObj.clipEl) clearWordWipeOverlay(wObj);
         if (wObj.state !== 'singing') {
@@ -2582,10 +2576,7 @@ function updateWordListWipe(words, lyricTime, lineItem, forceScroll, isBg = fals
         continue;
       }
 
-      const effStart = wObj.wStart - preLeadSec;
-      const effDur = Math.max(0.06, wObj.wEnd - effStart);
       const rawProg = Math.min(1, Math.max(0, (lyricTime - wObj.wStart) / wObj.wDur));
-      const maskProg = Math.min(1, Math.max(0, (lyricTime - effStart) / effDur));
 
       if (useAmll) {
         if (wObj.state !== 'singing') {
@@ -2594,8 +2585,8 @@ function updateWordListWipe(words, lyricTime, lineItem, forceScroll, isBg = fals
           wObj.el.className = `lyric-word${sylCls} singing amll-active${empCls}`;
         }
 
-        // Sweep AMLL gradient mask smoothly from minOffsetPx -> 0px (no overflow clipping!)
-        const posPx = Math.min(0, wObj.maskMinOffset * (1 - maskProg));
+        // Sweep AMLL gradient mask strictly from wStart -> wEnd (minOffsetPx -> 0px)
+        const posPx = Math.min(0, wObj.maskMinOffset * (1 - rawProg));
         if (wObj.lastMaskPos === null || Math.abs(posPx - wObj.lastMaskPos) >= 0.15) {
           wObj.lastMaskPos = posPx;
           const posVal = `${posPx.toFixed(2)}px 0px`;
@@ -2603,9 +2594,7 @@ function updateWordListWipe(words, lyricTime, lineItem, forceScroll, isBg = fals
           wObj.el.style.maskPosition = posVal;
         }
 
-        if (lyricTime >= wObj.wStart) {
-          syncAmllWordAnims(wObj, lyricTime, isBg);
-        }
+        syncAmllWordAnims(wObj, lyricTime, isBg);
       } else {
         const attackThreshold = wObj.isPunchy ? 0.78 : 0.90;
         const normProg = rawProg < attackThreshold ? (rawProg / attackThreshold) : 1.0;
