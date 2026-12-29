@@ -83,12 +83,16 @@ function isLocalNativeEngineDirectReady() {
     if (!hasMobileNativeAudioEngine()) return false;
     if (!window.SpotiEchoNative || typeof window.SpotiEchoNative.isAudioEngineReady !== 'function') return false;
     if (!window.SpotiEchoNative.isAudioEngineReady()) return false;
-    if (
-      spotifyAuth.activeDeviceId &&
-      spotifyAuth.engineDeviceId &&
-      spotifyAuth.activeDeviceId !== spotifyAuth.engineDeviceId
-    ) {
-      return false;
+    if (spotifyAuth.activeDeviceId) {
+      if (spotifyAuth.engineDeviceId) {
+        if (spotifyAuth.activeDeviceId !== spotifyAuth.engineDeviceId) return false;
+      } else if (
+        spotifyAuth.activeDeviceName &&
+        spotifyAuth.engineDeviceName &&
+        spotifyAuth.activeDeviceName.toLowerCase() !== spotifyAuth.engineDeviceName.toLowerCase()
+      ) {
+        return false;
+      }
     }
     return true;
   } catch (_) {

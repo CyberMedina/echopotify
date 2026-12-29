@@ -1153,14 +1153,17 @@
     const target = allowed.includes(nextFilter) ? nextFilter : 'all';
     if (homeFeedState.activeFilter === target) return;
     homeFeedState.activeFilter = target;
-    if (typeof renderDynamicHome === 'function') {
+    if (homeFeedState.hasLoadedLiveCatalog && typeof renderDynamicHome === 'function') {
       renderDynamicHome();
+    } else if (typeof applyHomeFilterOrdering === 'function') {
+      applyHomeFilterOrdering(target);
     }
     const homeEl = document.getElementById('view-home');
     if (homeEl) homeEl.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function shuffleFeed() {
+    if (!homeFeedState.hasLoadedLiveCatalog) return;
     homeFeedState.shuffleSalt += 1;
     if (typeof renderDynamicHome === 'function') {
       renderDynamicHome();
@@ -1213,9 +1216,12 @@
       });
     }
 
-    if (typeof state !== 'undefined' && state.activeScreen === 'home' && typeof renderDynamicHome === 'function') {
-      renderDynamicHome();
-    }
+    // Do NOT re-render Home mid-view on track change:
+    // 1. Before loadAllRealSpotifyData finishes, liveCatalog.playlists/albums are still empty,
+    //    so re-composing overwrites the cached 6-tile Quick Access grid with a partial list
+    //    until Wave 1+2 finishes seconds later.
+    // 2. Even after load, rearranging Home tiles while the user is looking at Home feels jarring;
+    //    onReturnToHome() refreshes Home cleanly on the next visit.
   }
 
   // Refresh recently-played from Spotify silently when returning to Home after >2 minutes
@@ -1283,6 +1289,7 @@
     onReturnToHome,
     refreshNewReleasesInBackground,
     getActiveFilter: () => homeFeedState.activeFilter,
+    isReady: () => Boolean(homeFeedState.hasLoadedLiveCatalog),
     clearOnLogout
   };
 })(typeof window !== 'undefined' ? window : globalThis);

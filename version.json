@@ -1,9 +1,9 @@
 {
-  "version": "2.4.48",
-  "build": "2026.12.28-237",
-  "title": "Control de volumen físico para dispositivos externos (Spotify Connect)",
+  "version": "2.4.49",
+  "build": "2026.12.28-238",
+  "title": "Pausa en dispositivos externos y estabilidad del Inicio",
   "notes": [
-    "Los botones físicos +/- del celular ahora controlan el volumen del dispositivo externo activo (bocina/TV) tanto dentro de la app como en segundo plano y pantalla bloqueada",
-    "Con el modal de Dispositivos abierto, +/- mueven el slider directamente con háptica y ocultan el popup de volumen de Android; al cerrarlo vuelve la barra normal"
+    "Corregido un bug donde pausar un dispositivo externo (bocina/TV) tras reabrir la app olvidaba el dispositivo activo y al darle de nuevo reproducía en el celular",
+    "Eliminado el parpadeo/cambio brusco del listado de accesos rápidos en Inicio al abrir la app mientras termina de cargar tu biblioteca"
   ]
 }

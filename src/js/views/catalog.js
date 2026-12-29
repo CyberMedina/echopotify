@@ -1189,6 +1189,10 @@ function renderHomeFromModel(model) {
 
 function renderDynamicHome() {
   if (typeof HomeFeed === 'undefined' || typeof HomeFeed.composeHomeModel !== 'function') return;
+  if (typeof HomeFeed.isReady === 'function' && !HomeFeed.isReady()) {
+    const qaGrid = document.getElementById('homeQuickAccessGrid');
+    if (qaGrid && qaGrid.dataset.sig) return;
+  }
   const model = HomeFeed.composeHomeModel();
   renderHomeFromModel(model);
 }

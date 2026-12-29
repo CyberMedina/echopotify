@@ -1182,7 +1182,7 @@ async function findEngineDeviceId() {
         spotifyAuth.activeDeviceId &&
         spotifyAuth.activeDeviceId !== echo.id &&
         (
-          (state.lastConfirmedApiDeviceId === spotifyAuth.activeDeviceId && state.isPlaying) ||
+          (state.lastConfirmedApiDeviceId && state.lastConfirmedApiDeviceId === spotifyAuth.activeDeviceId) ||
           state.userSelectedDeviceId === spotifyAuth.activeDeviceId
         )
       );
@@ -1212,8 +1212,8 @@ async function resolvePlaybackDeviceId() {
     const isLocalSdk = Boolean(webPlayerDeviceId && spotifyAuth.activeDeviceId === webPlayerDeviceId);
     const isNativeEngine = Boolean(spotifyAuth.engineDeviceId && spotifyAuth.activeDeviceId === spotifyAuth.engineDeviceId);
     const isUserPicked = Boolean(state.userSelectedDeviceId && spotifyAuth.activeDeviceId === state.userSelectedDeviceId);
-    const isConfirmedPlaying = Boolean(state.isPlaying && state.lastConfirmedApiDeviceId === spotifyAuth.activeDeviceId);
-    if (isLocalSdk || isNativeEngine || isUserPicked || isConfirmedPlaying) {
+    const isConfirmedApiDevice = Boolean(state.lastConfirmedApiDeviceId && spotifyAuth.activeDeviceId === state.lastConfirmedApiDeviceId);
+    if (isLocalSdk || isNativeEngine || isUserPicked || isConfirmedApiDevice) {
       return spotifyAuth.activeDeviceId;
     }
     spotifyAuth.activeDeviceId = null;
@@ -1332,7 +1332,7 @@ async function fetchAvailableDevices(force = false) {
             (webPlayerDeviceId && active.id === webPlayerDeviceId) ||
             (spotifyAuth.engineDeviceId && active.id === spotifyAuth.engineDeviceId) ||
             (state.userSelectedDeviceId && active.id === state.userSelectedDeviceId) ||
-            (state.isPlaying && state.lastConfirmedApiDeviceId === active.id)
+            (state.lastConfirmedApiDeviceId && state.lastConfirmedApiDeviceId === active.id)
           )
         );
         if (shouldAdoptActive) {
