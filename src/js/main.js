@@ -166,18 +166,48 @@ function checkHashToken() {
 })();
 
 // Adaptive Battery- & Network-Aware Playback Poller
-// - Background (document.hidden): 0 HTTP polls & 0 cellular radio wakeups (handleAppForegroundResume syncs on return)
+// - Background (document.hidden):
+//     * Local phone playback or paused: 0 HTTP polls (native librespot updates notification in 0ms)
+//     * Active playback on external Spotify Connect device: low-power poll (~18s, or +1.2s after track end)
+//       so Android Now Playing notification advances to the next track instead of sticking at 04:04/04:04
 // - Active & Playing: 4s | Active & Paused: 12s (3x fewer idle requests)
 let adaptivePollTimer = null;
+let lastPlaybackPollCompletedAt = Date.now();
 function scheduleNextPlaybackPoll() {
   clearTimeout(adaptivePollTimer);
-  const delayMs = (typeof document !== 'undefined' && document.hidden)
-    ? 15000
-    : ((typeof state !== 'undefined' && state.isPlaying) ? 4000 : 12000);
+  const isHidden = (typeof document !== 'undefined' && document.hidden);
+  const isExternalPlaying = Boolean(
+    typeof state !== 'undefined' &&
+    state.isPlaying &&
+    typeof isExternalConnectDeviceActive === 'function' &&
+    isExternalConnectDeviceActive()
+  );
+  let delayMs;
+  if (isHidden) {
+    if (isExternalPlaying) {
+      const dur = Number(state.durationSec) || 0;
+      const elapsedSec = Math.max(0, (Date.now() - lastPlaybackPollCompletedAt) / 1000);
+      const estPos = (Number(state.currentTimeSec) || 0) + elapsedSec;
+      const remainingMs = dur > 0 ? Math.max(0, (dur - estPos) * 1000) : 18000;
+      delayMs = Math.min(18000, Math.max(2500, Math.round(remainingMs + 1200)));
+    } else {
+      delayMs = 15000;
+    }
+  } else {
+    delayMs = (typeof state !== 'undefined' && state.isPlaying) ? 4000 : 12000;
+  }
   adaptivePollTimer = setTimeout(async () => {
-    if (typeof document === 'undefined' || !document.hidden) {
+    const hiddenNow = (typeof document !== 'undefined' && document.hidden);
+    const shouldPoll = !hiddenNow || Boolean(
+      typeof state !== 'undefined' &&
+      state.isPlaying &&
+      typeof isExternalConnectDeviceActive === 'function' &&
+      isExternalConnectDeviceActive()
+    );
+    if (shouldPoll) {
       try {
         await pollSpotifyCurrentPlayback();
+        lastPlaybackPollCompletedAt = Date.now();
       } catch (_) { }
     }
     scheduleNextPlaybackPoll();

@@ -1,10 +1,9 @@
 {
-  "version": "2.4.51",
-  "build": "2026.12.28-240",
-  "title": "Volumen remoto serializado y sin saltos en el modal",
+  "version": "2.4.52",
+  "build": "2026.12.28-241",
+  "title": "Actualización del Now Playing nativo en segundo plano para dispositivos externos",
   "notes": [
-    "Los cambios de volumen hacia dispositivos externos (Spotify Connect) ahora van serializados de a 1 petición a la vez, evitando peticiones desordenadas cuando la API tarda",
-    "Protección extendida contra valores viejos del poll de Spotify tanto al arrastrar la barra del modal como al usar botones físicos +/- (evita que la barra brinque o vuelva al tope al llegar a 0%)",
-    "Deduplicación de pulsaciones repetidas en 0% y 100% para no saturar la API de Spotify"
+    "Cuando reproduces en un dispositivo externo (bocina/TV) con la app en segundo plano, ahora se sincroniza automáticamente al terminar cada canción (y cada ~18s) para que el Now Playing de Android siempre muestre la pista actual en vez de quedarse pegado en el final",
+    "En reproducción local del celular o en pausa se mantiene en 0 peticiones HTTP en segundo plano para cuidar batería"
   ]
 }
