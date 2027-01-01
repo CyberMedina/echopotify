@@ -743,7 +743,7 @@ body.layout-mobile .lyric-line.active {
   opacity: 1;
   filter: none;
   transform: translate3d(0, var(--spring-y, 0px), 0) scale(var(--line-scale));
-  text-shadow: 0 2px 20px rgba(255, 255, 255, 0.16);
+  text-shadow: none;
 }
 
 body.layout-mobile .lyric-line.distance-1 {

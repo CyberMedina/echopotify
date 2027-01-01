@@ -1,9 +1,9 @@
 {
-  "version": "2.4.57",
-  "build": "2026.12.31-246",
-  "title": "Fix salto de escala en móvil y switch de Efectos en letras",
+  "version": "2.4.58",
+  "build": "2026.12.31-247",
+  "title": "Letras nítidas sin sombra blanca recortada",
   "notes": [
-    "Corregido el crecimiento/brinco de la línea anterior en móvil (scaleSpring ahora usa los valores exactos de mobile-now-playing.css 0.96/0.97..0.93)",
-    "Nuevo switch en Ajustes → 'Efectos en letras' para activar o desactivar destellos, fuegos artificiales de PR y animaciones temáticas cuando quieras"
+    "Eliminada la sombra blanca fija en las letras activas en móvil que se recortaba contra la máscara de barrido",
+    "Ampliado el margen interno de la máscara en cada palabra y suavizado el resplandor del énfasis para un brillo limpio estilo Apple Music"
   ]
 }

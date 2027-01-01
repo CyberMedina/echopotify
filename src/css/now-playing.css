@@ -1654,14 +1654,14 @@ body.hw-tier-low .lyric-line {
   position: relative;
   display: inline-block;
   vertical-align: bottom;
-  padding: 0.18em 0.09em;
-  margin: -0.18em calc(0.27em - 0.09em) -0.18em -0.09em;
+  padding: 0.28em 0.16em;
+  margin: -0.28em calc(0.27em - 0.16em) -0.28em -0.16em;
   transform-origin: 50% 80%;
 }
 
 .lyric-word.lyric-syl,
 .lyric-word[data-last="1"] {
-  margin-right: -0.09em;
+  margin-right: -0.16em;
 }
 
 body.hw-tier-low .lyric-word {

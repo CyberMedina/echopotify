@@ -246,18 +246,18 @@
     let blur = du / 2600;
     blur = blur > 1 ? Math.sqrt(blur) : Math.pow(blur, 1.85);
 
-    // Ensure 1.0s-1.4s held vocal words have a clearly perceptible Apple Music swell
+    // Ensure 1.0s-1.4s held vocal words have a clearly perceptible Apple Music swell with a clean, subtle halo
     amount = Math.max(0.36, amount * 0.72);
-    blur = Math.max(0.28, blur * 0.58);
+    blur = Math.max(0.14, blur * 0.28);
 
     if (isLastWord) {
       amount *= 1.45;
-      blur *= 1.38;
+      blur *= 1.25;
       du *= 1.18;
     }
 
     amount = Math.min(1.25, amount);
-    blur = Math.min(0.88, blur);
+    blur = Math.min(0.34, blur);
 
     return {
       amount,
@@ -300,7 +300,7 @@
           // AMLL horizontal push outward from word center + vertical wave lift
           const offsetX = -transX * 0.036 * params.amount * (totalChars / 2 - i);
           const offsetY = -transX * 0.038 * params.amount;
-          const glowRadius = Math.min(0.36, 0.14 + params.blur * 0.28);
+          const glowRadius = Math.min(0.22, 0.08 + params.blur * 0.36);
 
           glowFrames.push({
             offset: x,
