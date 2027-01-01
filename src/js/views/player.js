@@ -4305,6 +4305,9 @@ function updateLyricsTranslateButtonUI() {
       });
     }
   }
+  if (typeof updateKaraokeSingUI === 'function') {
+    updateKaraokeSingUI();
+  }
 }
 
 function applyLyricsTranslationsToDOM(show) {
@@ -5206,3 +5209,263 @@ if (spotifyAuth.activeDeviceName) {
     is_active: true
   });
 }
+
+// --------------------------------------------------------------------------
+// APPLE MUSIC SING — REAL-TIME ON-DEVICE AI KARAOKE (Band-SCNet ONNX + DSP)
+// --------------------------------------------------------------------------
+const karaokeUiState = {
+  supported: false,
+  enabled: false,
+  vocalLevel: 0.20,
+  modelReady: false,
+  downloading: false,
+  progress: 0,
+  activeEngine: 'off',
+  rtf: 0,
+  sliderOpen: false,
+  sliderTimer: null,
+  isDragging: false,
+  lastHapticBucket: -1
+};
+
+function isNativeKaraokeBridgeAvailable() {
+  return Boolean(
+    typeof window !== 'undefined' &&
+    window.SpotiEchoNative &&
+    typeof window.SpotiEchoNative.isKaraokeSupported === 'function' &&
+    window.SpotiEchoNative.isKaraokeSupported()
+  );
+}
+
+function scheduleKaraokeSliderAutoHide() {
+  if (karaokeUiState.sliderTimer) {
+    clearTimeout(karaokeUiState.sliderTimer);
+    karaokeUiState.sliderTimer = null;
+  }
+  if (!karaokeUiState.sliderOpen || karaokeUiState.isDragging) return;
+  karaokeUiState.sliderTimer = setTimeout(() => {
+    karaokeUiState.sliderTimer = null;
+    if (karaokeUiState.isDragging) return;
+    karaokeUiState.sliderOpen = false;
+    const ctrl = document.getElementById('npSingControl');
+    if (ctrl) ctrl.classList.remove('slider-open');
+  }, 4600);
+}
+
+function updateKaraokeSingUI() {
+  const ctrl = document.getElementById('npSingControl');
+  const btn = document.getElementById('npSingBtn');
+  const fill = document.getElementById('npSingFill');
+  const pctEl = document.getElementById('npSingPct');
+  const badge = document.getElementById('npSingBadge');
+  const track = document.getElementById('npSingTrack');
+  if (!ctrl || !btn) return;
+
+  karaokeUiState.supported = isNativeKaraokeBridgeAvailable();
+  const isLyricsMode = state.nowPlayingMode === 'lyrics';
+  const showControl = Boolean(karaokeUiState.supported && isLyricsMode);
+
+  ctrl.classList.toggle('hidden', !showControl);
+  const translateVisible = Boolean(npToggleTranslateBtn && !npToggleTranslateBtn.classList.contains('hidden'));
+  ctrl.classList.toggle('has-translate-below', translateVisible);
+  ctrl.classList.toggle('slider-open', Boolean(showControl && karaokeUiState.enabled && karaokeUiState.sliderOpen));
+
+  btn.classList.toggle('active', Boolean(karaokeUiState.enabled));
+  btn.classList.toggle('is-loading', Boolean(karaokeUiState.enabled && karaokeUiState.downloading));
+  btn.setAttribute('aria-pressed', karaokeUiState.enabled ? 'true' : 'false');
+
+  const pct = Math.round(Math.max(0, Math.min(1, karaokeUiState.vocalLevel)) * 100);
+  if (fill) fill.style.height = `${pct}%`;
+  if (pctEl) pctEl.textContent = `${pct}%`;
+  if (track) track.setAttribute('aria-valuenow', String(pct));
+
+  if (badge) {
+    if (karaokeUiState.downloading) {
+      badge.textContent = `${karaokeUiState.progress}%`;
+      badge.classList.remove('is-ai');
+    } else if (karaokeUiState.activeEngine === 'ai') {
+      badge.textContent = 'IA';
+      badge.classList.add('is-ai');
+    } else {
+      badge.textContent = 'DSP';
+      badge.classList.remove('is-ai');
+    }
+  }
+}
+
+function applyKaraokeVocalLevel(level, fromUserDrag = false) {
+  const clamped = Math.max(0, Math.min(1, Number(level) || 0));
+  karaokeUiState.vocalLevel = clamped;
+  if (isNativeKaraokeBridgeAvailable() && typeof window.SpotiEchoNative.setKaraokeVocalLevel === 'function') {
+    try { window.SpotiEchoNative.setKaraokeVocalLevel(clamped); } catch (_) { }
+  }
+  const pct = Math.round(clamped * 100);
+  const fill = document.getElementById('npSingFill');
+  const pctEl = document.getElementById('npSingPct');
+  const track = document.getElementById('npSingTrack');
+  if (fill) fill.style.height = `${pct}%`;
+  if (pctEl) pctEl.textContent = `${pct}%`;
+  if (track) track.setAttribute('aria-valuenow', String(pct));
+
+  if (fromUserDrag && typeof Haptics !== 'undefined') {
+    const bucket = pct === 0 ? 0 : (pct === 100 ? 2 : (Math.abs(pct - 20) <= 2 ? 1 : -1));
+    if (bucket !== -1 && bucket !== karaokeUiState.lastHapticBucket) {
+      karaokeUiState.lastHapticBucket = bucket;
+      try { Haptics.light(); } catch (_) { }
+    } else if (bucket === -1) {
+      karaokeUiState.lastHapticBucket = -1;
+    }
+  }
+}
+
+function toggleKaraokeSing() {
+  if (!isNativeKaraokeBridgeAvailable()) {
+    if (typeof showToast === 'function') showToast('Karaoke IA requiere la app Android actualizada');
+    return;
+  }
+  const playingOnExternal = Boolean(
+    spotifyAuth.activeDeviceId &&
+    typeof isLocalNativeEngineDirectReady === 'function' &&
+    !isLocalNativeEngineDirectReady()
+  );
+  if (!karaokeUiState.enabled && playingOnExternal) {
+    if (typeof showToast === 'function') showToast('Karaoke solo funciona cuando el audio suena en este teléfono');
+    return;
+  }
+
+  if (typeof Haptics !== 'undefined') {
+    try { Haptics.medium(); } catch (_) { }
+  }
+
+  if (!karaokeUiState.enabled) {
+    karaokeUiState.enabled = true;
+    karaokeUiState.sliderOpen = true;
+    if (karaokeUiState.vocalLevel > 0.85) karaokeUiState.vocalLevel = 0.20;
+    try {
+      window.SpotiEchoNative.setKaraokeEnabled(true, karaokeUiState.vocalLevel);
+    } catch (_) { }
+    if (!karaokeUiState.modelReady && !karaokeUiState.downloading && typeof showToast === 'function') {
+      showToast('Descargando modelo Karaoke IA (4.7 MB)…');
+    }
+    updateKaraokeSingUI();
+    scheduleKaraokeSliderAutoHide();
+    return;
+  }
+
+  if (!karaokeUiState.sliderOpen) {
+    karaokeUiState.sliderOpen = true;
+    updateKaraokeSingUI();
+    scheduleKaraokeSliderAutoHide();
+    return;
+  }
+
+  karaokeUiState.enabled = false;
+  karaokeUiState.sliderOpen = false;
+  if (karaokeUiState.sliderTimer) {
+    clearTimeout(karaokeUiState.sliderTimer);
+    karaokeUiState.sliderTimer = null;
+  }
+  try {
+    window.SpotiEchoNative.setKaraokeEnabled(false, karaokeUiState.vocalLevel);
+  } catch (_) { }
+  updateKaraokeSingUI();
+}
+
+window.onNativeKaraokeEvent = function (payload) {
+  if (!payload || typeof payload !== 'object') return;
+  const prevEngine = karaokeUiState.activeEngine;
+  if (typeof payload.enabled === 'boolean') karaokeUiState.enabled = payload.enabled;
+  if (typeof payload.vocalLevel === 'number' && !karaokeUiState.isDragging) {
+    karaokeUiState.vocalLevel = payload.vocalLevel;
+  }
+  if (typeof payload.modelReady === 'boolean') karaokeUiState.modelReady = payload.modelReady;
+  if (typeof payload.downloading === 'boolean') karaokeUiState.downloading = payload.downloading;
+  if (typeof payload.progress === 'number') karaokeUiState.progress = payload.progress;
+  if (typeof payload.activeEngine === 'string') karaokeUiState.activeEngine = payload.activeEngine;
+  if (typeof payload.rtf === 'number') karaokeUiState.rtf = payload.rtf;
+
+  if (payload.event === 'engine_ai' && prevEngine !== 'ai' && typeof showToast === 'function') {
+    showToast('Karaoke IA activo (Band-SCNet)');
+  } else if (payload.event === 'ai_fallback_slow' && typeof showToast === 'function') {
+    showToast('Karaoke en modo DSP rápido para evitar cortes');
+  } else if (payload.event === 'download_error' && typeof showToast === 'function') {
+    showToast('Sin red para modelo IA — usando Karaoke DSP');
+  }
+  updateKaraokeSingUI();
+};
+
+(function initKaraokeSingControls() {
+  const btn = document.getElementById('npSingBtn');
+  const track = document.getElementById('npSingTrack');
+  if (btn) {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleKaraokeSing();
+    });
+  }
+  if (track) {
+    const updateFromClientY = (clientY) => {
+      const rect = track.getBoundingClientRect();
+      if (!rect || rect.height <= 0) return;
+      const ratio = 1 - ((clientY - rect.top) / rect.height);
+      applyKaraokeVocalLevel(ratio, true);
+    };
+    const startDrag = (clientY) => {
+      karaokeUiState.isDragging = true;
+      if (karaokeUiState.sliderTimer) {
+        clearTimeout(karaokeUiState.sliderTimer);
+        karaokeUiState.sliderTimer = null;
+      }
+      updateFromClientY(clientY);
+    };
+    const endDrag = () => {
+      if (!karaokeUiState.isDragging) return;
+      karaokeUiState.isDragging = false;
+      scheduleKaraokeSliderAutoHide();
+    };
+
+    track.addEventListener('touchstart', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      if (e.touches && e.touches[0]) startDrag(e.touches[0].clientY);
+    }, { passive: false });
+    track.addEventListener('touchmove', (e) => {
+      if (!karaokeUiState.isDragging) return;
+      e.stopPropagation();
+      e.preventDefault();
+      if (e.touches && e.touches[0]) updateFromClientY(e.touches[0].clientY);
+    }, { passive: false });
+    track.addEventListener('touchend', (e) => {
+      e.stopPropagation();
+      endDrag();
+    }, { passive: true });
+    track.addEventListener('touchcancel', endDrag, { passive: true });
+
+    track.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') return;
+      e.stopPropagation();
+      e.preventDefault();
+      try { track.setPointerCapture(e.pointerId); } catch (_) { }
+      startDrag(e.clientY);
+    });
+    track.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch' || !karaokeUiState.isDragging) return;
+      e.stopPropagation();
+      updateFromClientY(e.clientY);
+    });
+    track.addEventListener('pointerup', (e) => {
+      if (e.pointerType === 'touch') return;
+      e.stopPropagation();
+      endDrag();
+    });
+  }
+
+  if (isNativeKaraokeBridgeAvailable() && typeof window.SpotiEchoNative.getKaraokeStatus === 'function') {
+    try {
+      const raw = window.SpotiEchoNative.getKaraokeStatus();
+      if (raw) window.onNativeKaraokeEvent(JSON.parse(raw));
+    } catch (_) { }
+  }
+  updateKaraokeSingUI();
+})();
+

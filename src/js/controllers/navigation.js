@@ -575,8 +575,8 @@ function closeNowPlaying(opts = {}) {
     if (el.closest('.np-scrubber-wrap') || el.closest('#npScrubberTrack') || el.closest('#npVolumeTrack')) return true;
     // 2. Botones de transporte y metadata interactiva
     if (el.closest('button, .np-transport-btn, .np-transport-row, .np-meta-actions, #npMetaTextCol')) return true;
-    // 3. Botones dock inferiores (Letra / Cola / Traducir), favoritos y selector de dispositivo
-    if (el.closest('.np-dock-btn, .np-dock-controls, .np-dock-cluster, .np-translate-fab, .np-circle-btn, #npDeviceIndicatorRow')) return true;
+    // 3. Botones dock inferiores (Letra / Cola / Traducir / Sing), favoritos y selector de dispositivo
+    if (el.closest('.np-dock-btn, .np-dock-controls, .np-dock-cluster, .np-translate-fab, .np-sing-control, .np-circle-btn, #npDeviceIndicatorRow')) return true;
     // 4. Lista de cola scrolleada hacia abajo: permitir scroll interno de la cola
     const queueList = el.closest('#npQueueListContainer');
     if (queueList && queueList.scrollTop > 5) return true;

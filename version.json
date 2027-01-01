@@ -1,9 +1,9 @@
 {
-  "version": "2.4.59",
-  "build": "2026.12.31-248",
-  "title": "Barra de búsqueda estilo iOS (✕ limpia reemplaza al micrófono)",
+  "version": "2.4.60",
+  "build": "2026.12.31-249",
+  "title": "Modo Karaoke IA (estilo Apple Music Sing)",
   "notes": [
-    "Al escribir en Buscar, el botón de limpiar (✕) reemplaza al micrófono en el borde derecho igual que en iOS / Apple Music",
-    "Rediseñado el botón ✕ como pastilla circular compacta de 20px sin borde grueso y con área táctil amplia"
+    "Nuevo botón de micrófono Sing con slider vertical Liquid Glass en la vista de Letras para bajar o silenciar al cantante en tiempo real (0% a 100%)",
+    "Separación vocal local con red neuronal Band-SCNet (ONNX, descarga automática de 4.7 MB la primera vez) y fallback automático a DSP multibanda (requiere APK v1.3.22)"
   ]
 }

@@ -6,8 +6,8 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-version" content="2.4.59" />
-  <meta name="app-build" content="2026.12.31-248" />
+  <meta name="app-version" content="2.4.60" />
+  <meta name="app-build" content="2026.12.31-249" />
   <meta name="theme-color" content="#121212" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -73,11 +73,11 @@
   <link rel="dns-prefetch" href="https://mosaic.scdn.co" />
   <link rel="stylesheet" href="src/css/base.css?v=7.7" />
   <link rel="stylesheet" href="src/css/views.css?v=10.23" />
-  <link rel="stylesheet" href="src/css/now-playing.css?v=13.10" />
+  <link rel="stylesheet" href="src/css/now-playing.css?v=13.11" />
   <link rel="stylesheet" href="src/css/theme-modals.css?v=10.11" />
   <link rel="stylesheet" href="src/css/mobile-base.css?v=3.2" />
   <link rel="stylesheet" href="src/css/mobile-views.css?v=4.7" />
-  <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=4.11" />
+  <link rel="stylesheet" href="src/css/mobile-now-playing.css?v=4.12" />
   <link rel="stylesheet" href="src/css/liquid-glass.css?v=4.2" />
   <script>
     // Load Alexa HTML SDK & Spotify Web Playback SDK only outside native AndroidBridge (Echo Show 1st Gen uses native librespot)
@@ -1634,6 +1634,33 @@
         </span>
       </button>
 
+      <!-- Apple Music Sing (Real-Time AI Karaoke Vocal Control) -->
+      <div class="np-sing-control hidden" id="npSingControl">
+        <div class="np-sing-slider-panel" id="npSingSliderPanel" aria-label="Volumen de voz">
+          <span class="np-sing-badge" id="npSingBadge">IA</span>
+          <div class="np-sing-track" id="npSingTrack" role="slider" aria-label="Nivel de voz del cantante"
+            aria-valuemin="0" aria-valuemax="100" aria-valuenow="20">
+            <div class="np-sing-fill" id="npSingFill" style="height: 20%;"></div>
+          </div>
+          <span class="np-sing-pct" id="npSingPct">20%</span>
+        </div>
+        <button class="np-sing-fab" id="npSingBtn" type="button" title="Modo Karaoke (Apple Music Sing)"
+          aria-label="Modo Karaoke" aria-pressed="false">
+          <span class="np-sing-icon-wrap" aria-hidden="true">
+            <svg class="np-sing-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="8.5" y="3" width="5.5" height="10.2" rx="2.75"></rect>
+              <path d="M5.5 10.5a5.75 5.75 0 0 0 11.5 0"></path>
+              <line x1="11.25" y1="16.3" x2="11.25" y2="20.5"></line>
+              <line x1="8.5" y1="20.5" x2="14" y2="20.5"></line>
+              <path d="M19 3.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" fill="currentColor" stroke="none"></path>
+              <path d="M19.8 11.2l.45 1.15 1.15.45-1.15.45-.45 1.15-.45-1.15-1.15-.45 1.15-.45z" fill="currentColor" stroke="none"></path>
+            </svg>
+            <span class="np-sing-spinner"></span>
+          </span>
+        </button>
+      </div>
+
       <!-- Bottom-Right Apple Music Dual Pill Controls (Letras / Cola) -->
       <div class="np-dock-controls" id="npDockControls">
         <button class="np-dock-btn" id="npToggleLyricsBtn" type="button" title="Letras sincronizadas">
@@ -1831,10 +1858,10 @@
   <!-- UI Views & Renderers -->
   <script src="src/js/views/catalog.js?v=9.8"></script>
   <script src="src/js/views/details.js?v=9.2"></script>
-  <script src="src/js/views/player.js?v=16.29"></script>
+  <script src="src/js/views/player.js?v=16.30"></script>
 
   <!-- Controllers & Bootstrap -->
-  <script src="src/js/controllers/navigation.js?v=10.5"></script>
+  <script src="src/js/controllers/navigation.js?v=10.6"></script>
   <script src="src/js/controllers/events.js?v=16.15"></script>
   <script src="src/js/main.js?v=12.16"></script>
 </body>
