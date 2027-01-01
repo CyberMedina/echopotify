@@ -1,9 +1,10 @@
 {
-  "version": "2.4.52",
-  "build": "2026.12.28-241",
-  "title": "Actualización del Now Playing nativo en segundo plano para dispositivos externos",
+  "version": "2.4.53",
+  "build": "2026.12.31-242",
+  "title": "Letras enriquecidas TTML (sílabas, coros, duetos) con caché D1 en Cloudflare",
   "notes": [
-    "Cuando reproduces en un dispositivo externo (bocina/TV) con la app en segundo plano, ahora se sincroniza automáticamente al terminar cada canción (y cada ~18s) para que el Now Playing de Android siempre muestre la pista actual en vez de quedarse pegado en el final",
-    "En reproducción local del celular o en pausa se mantiene en 0 peticiones HTTP en segundo plano para cuidar batería"
+    "Nuevo motor multi-proveedor en el Worker con Cloudflare D1 + Edge Cache: busca por ISRC exacto (lrc.red), BetterLyrics TTML, Paxsenix Apple Music y LyricsPlus eligiendo siempre la versión más enriquecida",
+    "Parser TTML nativo completo con sílabas sub-palabra, coros secundarios reales (x-bg), voces de dueto (v1/v2) y soporte de traducciones oficiales embebidas",
+    "Actualización automática única de la caché local IndexedDB (v3) al estar en línea para hidratar canciones anteriores con sincronización palabra por palabra"
   ]
 }

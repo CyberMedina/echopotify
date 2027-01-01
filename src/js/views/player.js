@@ -808,6 +808,10 @@ function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = '
     }
   }
 
+  const nextIsrc = (trackObj && trackObj.external_ids && trackObj.external_ids.isrc)
+    ? String(trackObj.external_ids.isrc).trim().toUpperCase()
+    : (trackObj && trackObj.isrc ? String(trackObj.isrc).trim().toUpperCase() : '');
+  state.playingTrackIsrc = trackChanged ? nextIsrc : (nextIsrc || state.playingTrackIsrc || '');
   state.playingTrackId = nextId;
   state.playingTrackUri = trackObj.uri || (nextId ? `spotify:track:${nextId}` : null);
   state.playingTrackTitle = nextTitle;
@@ -1006,7 +1010,8 @@ function applyTrackToUI(trackObj, progressSec = 0, isPlaying = false, source = '
         state.playingTrackTitle,
         primaryArtistForLyrics,
         albumName,
-        hasRealDuration ? durationSec : 0
+        hasRealDuration ? durationSec : 0,
+        { spotifyId: nextId || '', isrc: state.playingTrackIsrc || '' }
       );
       fetchAndRenderQueueForCurrentTrack(trackObj);
       if (isValidSpotifyId) {

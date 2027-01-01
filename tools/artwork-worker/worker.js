@@ -24,11 +24,12 @@
  *   - GEMINI_MODEL: defaults to "gemini-3.1-flash-lite"
  *   - DAILY_TRANSLATE_LIMIT: defaults to "150" fresh Gemini calls/day per edge isolate
  *   - TRANSLATE_APP_TOKEN: optional shared secret header X-SpotiEcho-Token
- * Optional KV Binding:
- *   - LYRICS_CACHE: persistent global KV namespace for 90-day cached translations
+ * Optional KV / D1 Bindings:
+ *   - LYRICS_DB (or DB): Cloudflare D1 SQLite database for permanent enriched TTML/word-sync lyrics & per-track offsets
+ *   - LYRICS_CACHE: persistent global KV namespace for cached translations & fallback lyrics cache
  */
 
-const WORKER_VERSION = 9;
+const WORKER_VERSION = 10;
 const CACHE_SCHEMA_VER = '13';
 
 const ALLOWED_ORIGINS = [
@@ -1879,6 +1880,653 @@ async function handleLyricsSearchRequest(request, env, ctx, reqUrl, corsHeaders,
 }
 
 // ---------------------------------------------------------------------------
+// ENRICHED SYNCED LYRICS AGGREGATOR + CLOUDFLARE D1 + EDGE CACHE (/lyrics)
+// Providers: lrc.red (ISRC exact TTML) + BetterLyrics (Apple TTML) + Paxsenix
+//            (Apple Syllable) + LyricsPlus (multi-source fallback)
+// ---------------------------------------------------------------------------
+const LYRICS_EDGE_SCHEMA_VER = '2';
+const LYRICS_D1_RICH_TTL_MS = 90 * 24 * 60 * 60 * 1000;  // 90 days for word/syllable hits
+const LYRICS_D1_LINE_TTL_MS = 7 * 24 * 60 * 60 * 1000;   // 7 days for line-only hits (auto-upgrades)
+const LYRICS_KV_FALLBACK_TTL_SEC = 2592000;              // 30 days KV fallback if D1 not bound
+const LYRICS_UA = 'Echopotify/2.5 (https://github.com/CyberMedina/echopotify)';
+
+let lyricsD1SchemaPromise = null;
+
+function getLyricsD1(env) {
+  if (env && env.LYRICS_DB && typeof env.LYRICS_DB.prepare === 'function') return env.LYRICS_DB;
+  if (env && env.DB && typeof env.DB.prepare === 'function') return env.DB;
+  return null;
+}
+
+async function ensureLyricsD1Schema(db) {
+  if (!db) return false;
+  if (!lyricsD1SchemaPromise) {
+    lyricsD1SchemaPromise = (async () => {
+      await db.prepare(
+        `CREATE TABLE IF NOT EXISTS lyrics_cache (
+          track_key TEXT PRIMARY KEY,
+          spotify_id TEXT,
+          isrc TEXT,
+          title TEXT,
+          artist TEXT,
+          album TEXT,
+          duration_sec INTEGER DEFAULT 0,
+          provider TEXT,
+          format TEXT,
+          richness_score INTEGER DEFAULT 0,
+          has_word_sync INTEGER DEFAULT 0,
+          has_bg_vocals INTEGER DEFAULT 0,
+          has_duet INTEGER DEFAULT 0,
+          offset_ms INTEGER DEFAULT 0,
+          is_custom INTEGER DEFAULT 0,
+          payload TEXT NOT NULL,
+          updated_at INTEGER NOT NULL
+        )`
+      ).run();
+      await db.prepare(`CREATE INDEX IF NOT EXISTS idx_lyrics_spotify ON lyrics_cache(spotify_id)`).run();
+      await db.prepare(`CREATE INDEX IF NOT EXISTS idx_lyrics_isrc ON lyrics_cache(isrc)`).run();
+      return true;
+    })().catch((err) => {
+      lyricsD1SchemaPromise = null;
+      console.warn('[D1 schema init]', err && err.message ? err.message : err);
+      return false;
+    });
+  }
+  return lyricsD1SchemaPromise;
+}
+
+function normalizeLyricsKeyPart(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function buildLyricsTrackKey(artist, title) {
+  const a = normalizeLyricsKeyPart(artist);
+  const t = normalizeLyricsKeyPart(title);
+  if (!t) return '';
+  return a ? `${a}::${t}` : t;
+}
+
+function parseWorkerMetaDurationSec(str) {
+  if (!str) return 0;
+  const m = String(str).match(/(?:(\d+):)?(\d+(?:\.\d+)?)/);
+  if (!m) return 0;
+  if (m[1]) return parseInt(m[1], 10) * 60 + parseFloat(m[2]);
+  return parseFloat(m[2]) || 0;
+}
+
+function parseWorkerTtmlTimeSec(ts) {
+  if (!ts) return 0;
+  const s = String(ts).trim();
+  const parts = s.split(':');
+  if (parts.length === 3) return (parseFloat(parts[0]) || 0) * 3600 + (parseFloat(parts[1]) || 0) * 60 + (parseFloat(parts[2]) || 0);
+  if (parts.length === 2) return (parseFloat(parts[0]) || 0) * 60 + (parseFloat(parts[1]) || 0);
+  return parseFloat(s.replace(/s$/i, '')) || 0;
+}
+
+function inspectTtmlCandidate(ttml, provider, expectedDurationSec, isExactIsrc = false) {
+  if (!ttml || typeof ttml !== 'string' || !ttml.includes('<tt')) return null;
+  const pMatches = ttml.match(/<p\b[^>]*>/gi) || [];
+  const lineCount = pMatches.length;
+  // Reject 1-2 line Apple Music "Track by Track Commentary" spoken tracks
+  if (lineCount < 3) return null;
+
+  const spanMatches = ttml.match(/<span\b[^>]*\bbegin=/gi) || [];
+  const spanCount = spanMatches.length;
+  const hasWordSync = spanCount >= Math.max(8, lineCount * 2);
+  const subwordMatches = ttml.match(/<\/span><span\b[^>]*\bbegin=/gi) || [];
+  const hasSubword = subwordMatches.length >= 6;
+  const hasBg = /ttm:role=["']x-bg["']/i.test(ttml);
+  const agentSet = new Set();
+  const agentRe = /ttm:agent=["'](v[1-9]\d?)["']/gi;
+  let am;
+  while ((am = agentRe.exec(ttml)) !== null) agentSet.add(am[1].toLowerCase());
+  const hasDuet = agentSet.size >= 2;
+  const hasTranslations = /<translations\b/i.test(ttml);
+
+  // Duration sanity check using <body dur="..."> or last <p end="...">
+  if (expectedDurationSec > 25) {
+    const durAttr = ttml.match(/<body\b[^>]*\bdur=["']([^"']+)["']/i);
+    const bodyDur = durAttr ? parseWorkerTtmlTimeSec(durAttr[1]) : 0;
+    if (bodyDur > 15 && Math.abs(bodyDur - expectedDurationSec) > (isExactIsrc ? 10 : 6.5)) {
+      return null;
+    }
+    const endMatches = ttml.match(/<p\b[^>]*\bend=["']([^"']+)["']/gi);
+    if (endMatches && endMatches.length > 0) {
+      const lastEndAttr = endMatches[endMatches.length - 1].match(/\bend=["']([^"']+)["']/i);
+      const lastEnd = lastEndAttr ? parseWorkerTtmlTimeSec(lastEndAttr[1]) : 0;
+      if (lastEnd > 0 && lastEnd < expectedDurationSec * 0.45) {
+        return null;
+      }
+    }
+  }
+
+  let score = hasWordSync ? 72 : 24;
+  if (isExactIsrc) score += 26;
+  if (hasSubword) score += 20;
+  if (hasBg) score += 14;
+  if (hasDuet) score += 10;
+  if (hasTranslations) score += 4;
+  if (provider === 'lrc.red' || provider === 'betterlyrics' || provider === 'paxsenix') score += 10;
+
+  return {
+    provider,
+    format: 'ttml',
+    payload: ttml,
+    richnessScore: score,
+    hasWordSync,
+    hasBgVocals: hasBg,
+    hasDuet,
+    lineCount
+  };
+}
+
+function inspectLyricsPlusCandidate(lpData, expectedDurationSec, playingTitle, playingArtist) {
+  if (!lpData || !Array.isArray(lpData.lyrics) || lpData.lyrics.length < 3) return null;
+  const meta = lpData.metadata || {};
+  const metaTitle = String(meta.title || '').toLowerCase();
+  const metaArtist = String(meta.artist || '').toLowerCase();
+  const metaAlbum = String(meta.album || '').toLowerCase();
+  const metaSource = String(meta.source || '').toLowerCase();
+  const playTitleLow = String(playingTitle || '').toLowerCase();
+  const firstText = String((lpData.lyrics[0] && lpData.lyrics[0].text) || '').toLowerCase();
+
+  // Reject Apple Music spoken "Track by Track Commentary"
+  if (metaAlbum.includes('commentary') || (metaTitle.includes(' on ') && !playTitleLow.includes(' on '))) {
+    return null;
+  }
+  const isPlayingMix = /mix|remix|edit/i.test(playTitleLow);
+  if (!isPlayingMix && /mixed|dj mix|radio edit/i.test(metaTitle)) return null;
+  const isPlayingDemo = /\bdemo\b/i.test(playTitleLow);
+  if (!isPlayingDemo && (/(?:\b|[\(（])demo(?:[\)）]|\b)/i.test(metaTitle) || /(?:\b|[\(（])demo(?:[\)）]|\b)/i.test(firstText))) {
+    return null;
+  }
+
+  if (metaArtist && playingArtist) {
+    const wantTokens = normalizeLyricsKeyPart(playingArtist).split(/\s+/).filter((t) => t.length >= 2);
+    const gotNorm = normalizeLyricsKeyPart(metaArtist);
+    if (wantTokens.length > 0 && gotNorm && !wantTokens.some((t) => gotNorm.includes(t))) {
+      return null;
+    }
+  }
+
+  const metaDur = parseWorkerMetaDurationSec(meta.totalDuration);
+  if (expectedDurationSec > 20 && metaDur > 15 && Math.abs(metaDur - expectedDurationSec) > 5.5) {
+    return null;
+  }
+
+  const lines = lpData.lyrics;
+  const hasWordSync = lines.some((l) => Array.isArray(l && l.syllabus) && l.syllabus.length > 0);
+  if (!hasWordSync) return null;
+
+  // Reject suspicious QQ Music anonymous returns with tiny line count or too-early end
+  const isTrustedMeta = metaSource.includes('apple') || metaSource.includes('lrc.red') || metaSource.includes('musixmatch') || metaSource.includes('spotify');
+  if (!isTrustedMeta && !metaTitle && lines.length < 6) return null;
+
+  const lastLine = lines[lines.length - 1];
+  const lastEndSec = ((lastLine.time || 0) + (lastLine.duration || 0)) / 1000;
+  if (expectedDurationSec > 30 && lastEndSec > 0 && lastEndSec < expectedDurationSec * 0.55) {
+    return null;
+  }
+
+  let bgCount = 0;
+  let subwordCount = 0;
+  const singers = new Set();
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (l && l.element && l.element.singer && /^v[1-9]\d?$/i.test(l.element.singer)) {
+      singers.add(l.element.singer.toLowerCase());
+    }
+    const syls = Array.isArray(l && l.syllabus) ? l.syllabus : [];
+    for (let s = 0; s < syls.length; s++) {
+      if (syls[s] && syls[s].isBackground) bgCount++;
+      const tx = String((syls[s] && syls[s].text) || '');
+      if (tx && !/\s$/.test(tx) && s < syls.length - 1) subwordCount++;
+    }
+  }
+  const hasBg = bgCount > 0;
+  const hasDuet = singers.size >= 2;
+  const hasSubword = subwordCount >= 10;
+
+  let score = 62;
+  if (isTrustedMeta) score += 16;
+  if (hasSubword) score += 16;
+  if (hasBg) score += 14;
+  if (hasDuet) score += 10;
+
+  return {
+    provider: `lyricsplus:${meta.source || 'auto'}`,
+    format: 'lp-json',
+    payload: JSON.stringify(lpData),
+    richnessScore: score,
+    hasWordSync: true,
+    hasBgVocals: hasBg,
+    hasDuet,
+    lineCount: lines.length
+  };
+}
+
+function inspectPaxsenixCandidate(pxData, expectedDurationSec) {
+  if (!pxData || typeof pxData !== 'object') return null;
+  // Prefer official raw TTML when Paxsenix includes it (unified Apple TTML parser!)
+  if (typeof pxData.ttmlContent === 'string' && pxData.ttmlContent.includes('<tt')) {
+    const ttmlCand = inspectTtmlCandidate(pxData.ttmlContent, 'paxsenix', expectedDurationSec, false);
+    if (ttmlCand) return ttmlCand;
+  }
+  const cont = Array.isArray(pxData.content) ? pxData.content : [];
+  if (cont.length < 3) return null;
+  const hasWordSync = cont.some((c) => Array.isArray(c && c.text) && c.text.length > 0);
+  if (!hasWordSync) return null;
+
+  let hasBg = false;
+  let subword = 0;
+  const agents = new Set();
+  for (let i = 0; i < cont.length; i++) {
+    const c = cont[i];
+    if (!c) continue;
+    if (c.background || (Array.isArray(c.backgroundText) && c.backgroundText.length > 0)) hasBg = true;
+    if (c.agent && /^v[1-9]\d?$/i.test(c.agent)) agents.add(c.agent.toLowerCase());
+    if (Array.isArray(c.text)) {
+      for (let j = 0; j < c.text.length; j++) {
+        if (c.text[j] && c.text[j].part) subword++;
+        if (c.text[j] && c.text[j].background) hasBg = true;
+      }
+    }
+  }
+  const hasDuet = agents.size >= 2;
+  const compact = {
+    type: pxData.type || 'Syllable',
+    content: cont
+  };
+  let score = 74;
+  if (subword >= 6) score += 18;
+  if (hasBg) score += 14;
+  if (hasDuet) score += 10;
+
+  return {
+    provider: 'paxsenix',
+    format: 'paxsenix-json',
+    payload: JSON.stringify(compact),
+    richnessScore: score,
+    hasWordSync: true,
+    hasBgVocals: hasBg,
+    hasDuet,
+    lineCount: cont.length
+  };
+}
+
+async function fetchLrcRedByIsrc(isrc, expectedDurationSec) {
+  const cleanIsrc = String(isrc || '').trim().toUpperCase();
+  if (!/^[A-Z]{2}[A-Z0-9]{10}$/.test(cleanIsrc)) return null;
+  try {
+    const res = await fetchWithTimeout(`https://lrc.red/s/${encodeURIComponent(cleanIsrc)}.ttml`, {
+      headers: { 'User-Agent': LYRICS_UA, 'Accept': 'application/xml,text/xml,*/*' }
+    }, 2200);
+    if (!res.ok) return null;
+    const ttml = await res.text();
+    return inspectTtmlCandidate(ttml, 'lrc.red', expectedDurationSec, true);
+  } catch (_) {
+    return null;
+  }
+}
+
+async function fetchBetterLyricsTtml({ title, artist, album, durationSec }) {
+  try {
+    const qs = new URLSearchParams({ s: title, a: artist });
+    if (album) qs.set('al', album);
+    if (durationSec > 0) qs.set('d', String(Math.round(durationSec)));
+    const res = await fetchWithTimeout(`https://api.betterlyrics.org/getLyrics?${qs.toString()}`, {
+      headers: { 'User-Agent': LYRICS_UA, 'Accept': 'application/json' }
+    }, 2500);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data || typeof data.ttml !== 'string') return null;
+    return inspectTtmlCandidate(data.ttml, 'betterlyrics', durationSec, false);
+  } catch (_) {
+    return null;
+  }
+}
+
+async function fetchPaxsenixAppleLyrics({ title, artist, durationSec }) {
+  try {
+    const searchUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(`${title} ${artist}`)}&entity=song&limit=6`;
+    const itRes = await fetchWithTimeout(searchUrl, { headers: { 'User-Agent': LYRICS_UA } }, 1800);
+    if (!itRes.ok) return null;
+    const itData = await itRes.json();
+    const results = Array.isArray(itData && itData.results) ? itData.results : [];
+    if (results.length === 0) return null;
+
+    const wantArtistTokens = normalizeLyricsKeyPart(artist).split(/\s+/).filter((t) => t.length >= 2);
+    const wantTitleNorm = normalizeLyricsKeyPart(title);
+    let best = null;
+    let bestScore = -999;
+    for (let i = 0; i < results.length; i++) {
+      const r = results[i];
+      if (!r || !r.trackId) continue;
+      const rDur = (r.trackTimeMillis || 0) / 1000;
+      const durDiff = durationSec > 0 && rDur > 0 ? Math.abs(rDur - durationSec) : 0;
+      if (durationSec > 0 && durDiff > 5.0) continue;
+      const rArt = normalizeLyricsKeyPart(r.artistName || '');
+      const rTit = normalizeLyricsKeyPart(r.trackName || '');
+      if (wantArtistTokens.length > 0 && !wantArtistTokens.some((t) => rArt.includes(t))) continue;
+      if (wantTitleNorm && !rTit.includes(wantTitleNorm) && !wantTitleNorm.includes(rTit)) continue;
+      const sc = 10 - durDiff;
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = r;
+      }
+    }
+    if (!best) return null;
+
+    const pxRes = await fetchWithTimeout(`https://lyrics.paxsenix.org/apple-music/lyrics?id=${encodeURIComponent(String(best.trackId))}`, {
+      headers: { 'User-Agent': LYRICS_UA, 'Accept': 'application/json' }
+    }, 2600);
+    if (!pxRes.ok) return null;
+    const pxData = await pxRes.json();
+    return inspectPaxsenixCandidate(pxData, durationSec);
+  } catch (_) {
+    return null;
+  }
+}
+
+async function fetchLyricsPlusUpstream({ title, artist, album, durationSec }) {
+  try {
+    const qs = new URLSearchParams({ title, artist });
+    if (album) qs.set('album', album);
+    if (durationSec > 0) qs.set('duration', String(Math.round(durationSec)));
+    const res = await fetchWithTimeout(`https://lyricsplus.binimum.org/v2/lyrics/get?${qs.toString()}`, {
+      headers: { 'User-Agent': LYRICS_UA, 'Accept': 'application/json' }
+    }, 2600);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return inspectLyricsPlusCandidate(data, durationSec, title, artist);
+  } catch (_) {
+    return null;
+  }
+}
+
+async function resolveEnrichedLyricsUpstream({ isrc, title, artist, album, durationSec }) {
+  // Stage A (fast, ~200ms): exact ISRC lrc.red TTML + BetterLyrics TTML in parallel
+  const stageATasks = [fetchBetterLyricsTtml({ title, artist, album, durationSec })];
+  if (isrc) stageATasks.unshift(fetchLrcRedByIsrc(isrc, durationSec));
+  const stageAResults = (await Promise.all(stageATasks)).filter(Boolean);
+  stageAResults.sort((a, b) => b.richnessScore - a.richnessScore);
+
+  // Fast exit: if Stage A already got a rich Apple Music word/syllable TTML, return immediately (~200ms!)
+  if (stageAResults.length > 0 && stageAResults[0].hasWordSync && stageAResults[0].richnessScore >= 82) {
+    return stageAResults[0];
+  }
+
+  // Stage B (fallback / enrichment): Paxsenix Apple Music + LyricsPlus in parallel
+  const stageBResults = (await Promise.all([
+    fetchPaxsenixAppleLyrics({ title, artist, durationSec }),
+    fetchLyricsPlusUpstream({ title, artist, album, durationSec })
+  ])).filter(Boolean);
+
+  const all = [...stageAResults, ...stageBResults];
+  if (all.length === 0) return null;
+  all.sort((a, b) => b.richnessScore - a.richnessScore);
+  return all[0];
+}
+
+async function handleLyricsGetRequest(request, env, ctx, reqUrl, corsHeaders, allowedOrigin) {
+  const spotifyId = (reqUrl.searchParams.get('spotifyId') || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 32);
+  const isrc = (reqUrl.searchParams.get('isrc') || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 16);
+  const title = (reqUrl.searchParams.get('title') || '').trim().slice(0, 180);
+  const artist = (reqUrl.searchParams.get('artist') || '').trim().slice(0, 140);
+  const album = (reqUrl.searchParams.get('album') || '').trim().slice(0, 160);
+  const durationSec = Math.max(0, Math.min(7200, Math.round(Number(reqUrl.searchParams.get('duration')) || 0)));
+  const forceRefresh = reqUrl.searchParams.get('force') === '1';
+
+  const trackKey = buildLyricsTrackKey(artist, title) || (spotifyId ? `sp:${spotifyId}` : (isrc ? `isrc:${isrc}` : ''));
+  if (!trackKey) {
+    return new Response(JSON.stringify({ ok: false, found: false, error: 'Missing title/artist or spotifyId' }), {
+      status: 400,
+      headers: corsHeaders
+    });
+  }
+
+  const cache = caches.default;
+  const edgeCacheUrl = new URL(reqUrl.origin);
+  edgeCacheUrl.pathname = '/__cache/lyrics';
+  edgeCacheUrl.searchParams.set('v', LYRICS_EDGE_SCHEMA_VER);
+  edgeCacheUrl.searchParams.set('k', spotifyId || isrc || trackKey);
+  const edgeCacheKey = new Request(edgeCacheUrl.toString(), { method: 'GET' });
+
+  // Layer 1: Cloudflare Edge Cache (~20ms)
+  if (!forceRefresh) {
+    const edgeHit = await cache.match(edgeCacheKey);
+    if (edgeHit) return respondWithCached(edgeHit, allowedOrigin, 'EDGE-HIT');
+  }
+
+  // Layer 2: Cloudflare D1 persistent SQLite database (env.LYRICS_DB or env.DB)
+  const db = getLyricsD1(env);
+  if (db && !forceRefresh) {
+    try {
+      const schemaOk = await ensureLyricsD1Schema(db);
+      if (schemaOk) {
+        const row = await db.prepare(
+          `SELECT * FROM lyrics_cache
+           WHERE (spotify_id = ?1 AND ?1 != '')
+              OR (isrc = ?2 AND ?2 != '')
+              OR track_key = ?3
+           ORDER BY is_custom DESC, richness_score DESC
+           LIMIT 1`
+        ).bind(spotifyId, isrc, trackKey).first();
+
+        if (row && row.payload) {
+          const ageMs = Date.now() - (Number(row.updated_at) || 0);
+          const isFresh = Boolean(row.is_custom)
+            || (row.has_word_sync ? ageMs < LYRICS_D1_RICH_TTL_MS : ageMs < LYRICS_D1_LINE_TTL_MS);
+
+          if (isFresh) {
+            // Backfill spotify_id / isrc if newly learned
+            if ((spotifyId && !row.spotify_id) || (isrc && !row.isrc)) {
+              ctx.waitUntil(
+                db.prepare(
+                  `UPDATE lyrics_cache
+                   SET spotify_id = CASE WHEN spotify_id = '' OR spotify_id IS NULL THEN ?1 ELSE spotify_id END,
+                       isrc = CASE WHEN isrc = '' OR isrc IS NULL THEN ?2 ELSE isrc END
+                   WHERE track_key = ?3`
+                ).bind(spotifyId, isrc, row.track_key).run().catch(() => { })
+              );
+            }
+            const body = JSON.stringify({
+              ok: true,
+              found: true,
+              version: WORKER_VERSION,
+              source: 'd1',
+              provider: row.provider || 'd1',
+              format: row.format || 'ttml',
+              richnessScore: Number(row.richness_score) || 0,
+              hasWordSync: Boolean(row.has_word_sync),
+              hasBgVocals: Boolean(row.has_bg_vocals),
+              hasDuet: Boolean(row.has_duet),
+              offsetMs: Number(row.offset_ms) || 0,
+              isCustom: Boolean(row.is_custom),
+              payload: row.payload
+            });
+            const edgeTtl = row.has_word_sync ? 604800 : 86400;
+            const resp = new Response(body, {
+              status: 200,
+              headers: {
+                ...corsHeaders,
+                'Cache-Control': `public, max-age=${edgeTtl}`,
+                'X-Worker-Cache': 'D1-HIT'
+              }
+            });
+            ctx.waitUntil(cache.put(edgeCacheKey, resp.clone()));
+            return resp;
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('[D1 lyrics read]', err && err.message ? err.message : err);
+    }
+  } else if (!db && !forceRefresh && env && env.LYRICS_CACHE && typeof env.LYRICS_CACHE.get === 'function') {
+    // Fallback persistent layer: KV if D1 is not bound yet
+    try {
+      const kvRaw = await env.LYRICS_CACHE.get(`lyr:v${LYRICS_EDGE_SCHEMA_VER}:${spotifyId || trackKey}`);
+      if (kvRaw) {
+        const resp = new Response(kvRaw, {
+          status: 200,
+          headers: {
+            ...corsHeaders,
+            'Cache-Control': 'public, max-age=604800',
+            'X-Worker-Cache': 'KV-HIT'
+          }
+        });
+        ctx.waitUntil(cache.put(edgeCacheKey, resp.clone()));
+        return resp;
+      }
+    } catch (_) { }
+  }
+
+  // Layer 3: Enriched multi-provider upstream race
+  const best = await resolveEnrichedLyricsUpstream({ isrc, title, artist, album, durationSec });
+  if (!best) {
+    const missResp = new Response(JSON.stringify({ ok: true, found: false, version: WORKER_VERSION }), {
+      status: 200,
+      headers: {
+        ...corsHeaders,
+        'Cache-Control': 'public, max-age=1800',
+        'X-Worker-Cache': 'MISS'
+      }
+    });
+    ctx.waitUntil(cache.put(edgeCacheKey, missResp.clone()));
+    return missResp;
+  }
+
+  const nowMs = Date.now();
+  const responseBody = JSON.stringify({
+    ok: true,
+    found: true,
+    version: WORKER_VERSION,
+    source: 'upstream',
+    provider: best.provider,
+    format: best.format,
+    richnessScore: best.richnessScore,
+    hasWordSync: best.hasWordSync,
+    hasBgVocals: best.hasBgVocals,
+    hasDuet: best.hasDuet,
+    offsetMs: 0,
+    isCustom: false,
+    payload: best.payload
+  });
+
+  // Persist to D1 (never overwrites custom user entries or higher-richness rows)
+  if (db) {
+    ctx.waitUntil((async () => {
+      try {
+        const schemaOk = await ensureLyricsD1Schema(db);
+        if (!schemaOk) return;
+        await db.prepare(
+          `INSERT INTO lyrics_cache (
+            track_key, spotify_id, isrc, title, artist, album, duration_sec,
+            provider, format, richness_score, has_word_sync, has_bg_vocals, has_duet,
+            offset_ms, is_custom, payload, updated_at
+          ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 0, 0, ?14, ?15)
+          ON CONFLICT(track_key) DO UPDATE SET
+            spotify_id = CASE WHEN excluded.spotify_id != '' THEN excluded.spotify_id ELSE lyrics_cache.spotify_id END,
+            isrc = CASE WHEN excluded.isrc != '' THEN excluded.isrc ELSE lyrics_cache.isrc END,
+            album = CASE WHEN excluded.album != '' THEN excluded.album ELSE lyrics_cache.album END,
+            duration_sec = CASE WHEN excluded.duration_sec > 0 THEN excluded.duration_sec ELSE lyrics_cache.duration_sec END,
+            provider = excluded.provider,
+            format = excluded.format,
+            richness_score = excluded.richness_score,
+            has_word_sync = excluded.has_word_sync,
+            has_bg_vocals = excluded.has_bg_vocals,
+            has_duet = excluded.has_duet,
+            payload = excluded.payload,
+            updated_at = excluded.updated_at
+          WHERE lyrics_cache.is_custom = 0
+            AND (?16 = 1 OR excluded.richness_score >= lyrics_cache.richness_score)`
+        ).bind(
+          trackKey, spotifyId, isrc, title, artist, album, durationSec,
+          best.provider, best.format, best.richnessScore,
+          best.hasWordSync ? 1 : 0, best.hasBgVocals ? 1 : 0, best.hasDuet ? 1 : 0,
+          best.payload, nowMs, forceRefresh ? 1 : 0
+        ).run();
+      } catch (err) {
+        console.warn('[D1 lyrics write]', err && err.message ? err.message : err);
+      }
+    })());
+  } else if (env && env.LYRICS_CACHE && typeof env.LYRICS_CACHE.put === 'function') {
+    ctx.waitUntil(
+      env.LYRICS_CACHE.put(`lyr:v${LYRICS_EDGE_SCHEMA_VER}:${spotifyId || trackKey}`, responseBody, {
+        expirationTtl: LYRICS_KV_FALLBACK_TTL_SEC
+      }).catch(() => { })
+    );
+  }
+
+  const edgeTtl = best.hasWordSync ? 604800 : 86400;
+  const resp = new Response(responseBody, {
+    status: 200,
+    headers: {
+      ...corsHeaders,
+      'Cache-Control': `public, max-age=${edgeTtl}`,
+      'X-Worker-Cache': db ? 'D1-STORED' : 'EDGE-STORED'
+    }
+  });
+  ctx.waitUntil(cache.put(edgeCacheKey, resp.clone()));
+  return resp;
+}
+
+async function handleLyricsOffsetUpdate(request, env, ctx, reqUrl, corsHeaders) {
+  const db = getLyricsD1(env);
+  if (!db) {
+    return new Response(JSON.stringify({ ok: false, error: 'LYRICS_DB (D1) binding not configured' }), {
+      status: 503,
+      headers: corsHeaders
+    });
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch (_) {
+    return new Response(JSON.stringify({ ok: false, error: 'Invalid JSON body' }), { status: 400, headers: corsHeaders });
+  }
+  const spotifyId = String((body && body.spotifyId) || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 32);
+  const isrc = String((body && body.isrc) || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 16);
+  const title = String((body && body.title) || '').trim().slice(0, 180);
+  const artist = String((body && body.artist) || '').trim().slice(0, 140);
+  const offsetMs = Math.max(-10000, Math.min(10000, Math.round(Number(body && body.offsetMs) || 0)));
+  const trackKey = buildLyricsTrackKey(artist, title) || (spotifyId ? `sp:${spotifyId}` : '');
+  if (!trackKey && !spotifyId) {
+    return new Response(JSON.stringify({ ok: false, error: 'Missing track identifier' }), { status: 400, headers: corsHeaders });
+  }
+
+  try {
+    await ensureLyricsD1Schema(db);
+    await db.prepare(
+      `UPDATE lyrics_cache
+       SET offset_ms = ?1, updated_at = ?2
+       WHERE (spotify_id = ?3 AND ?3 != '')
+          OR (isrc = ?4 AND ?4 != '')
+          OR track_key = ?5`
+    ).bind(offsetMs, Date.now(), spotifyId, isrc, trackKey).run();
+
+    // Invalidate Edge cache so next GET sees the new offset immediately
+    const edgeCacheUrl = new URL(reqUrl.origin);
+    edgeCacheUrl.pathname = '/__cache/lyrics';
+    edgeCacheUrl.searchParams.set('v', LYRICS_EDGE_SCHEMA_VER);
+    edgeCacheUrl.searchParams.set('k', spotifyId || isrc || trackKey);
+    ctx.waitUntil(caches.default.delete(new Request(edgeCacheUrl.toString(), { method: 'GET' })).catch(() => { }));
+
+    return new Response(JSON.stringify({ ok: true, offsetMs }), { status: 200, headers: corsHeaders });
+  } catch (err) {
+    return new Response(JSON.stringify({ ok: false, error: String((err && err.message) || err) }), {
+      status: 500,
+      headers: corsHeaders
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------
 // CLOUDFLARE WORKER ENTRYPOINT
 // ---------------------------------------------------------------------------
 function respondWithCached(cached, allowedOrigin, cacheHeaderVal) {
@@ -1911,6 +2559,14 @@ export default {
     // Route 0: Protected Gemini Flash-Lite Lyrics Translation (POST /translate)
     if (request.method === 'POST' && cleanPath === '/translate') {
       return handleTranslateRequest(request, env, ctx, corsHeaders, allowedOrigin);
+    }
+
+    // Route 0A: Enriched Synced Lyrics with D1 + Edge Cache (GET /lyrics, POST /lyrics/offset)
+    if (request.method === 'GET' && cleanPath === '/lyrics') {
+      return handleLyricsGetRequest(request, env, ctx, reqUrl, corsHeaders, allowedOrigin);
+    }
+    if (request.method === 'POST' && cleanPath === '/lyrics/offset') {
+      return handleLyricsOffsetUpdate(request, env, ctx, reqUrl, corsHeaders);
     }
 
     // Route 0B: Private Ephemeral Diagnostic Logs (POST /logs, GET/DELETE /logs/:id?k=...)
