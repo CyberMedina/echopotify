@@ -1,9 +1,10 @@
 {
-  "version": "2.4.54",
-  "build": "2026.12.31-243",
-  "title": "Letras multi-línea superpuestas (estilo Apple Music / AMLL)",
+  "version": "2.4.55",
+  "build": "2026.12.31-244",
+  "title": "Física AMLL completa: Emphasize wave, interludios y créditos",
   "notes": [
-    "Las frases rápidas o largas que se solapan con la siguiente línea ahora permanecen activas, nítidas y animando sus últimas sílabas en paralelo (sin congelarse ni difuminarse antes de terminar)",
-    "El scroll se ancla a la primera línea que sigue cantándose y solo avanza cuando realmente termina su tiempo real"
+    "Ola letra por letra más expresiva en palabras sostenidas (incluyendo palabras en español de hasta 11–12 letras)",
+    "Interludio de 3 puntos con espera inicial, respiración sinusoidal continua, llenado progresivo y salida en 2 fases estilo Apple Music",
+    "Resorte físico independiente para el zoom (scale) de cada línea y créditos de compositores ('Escrita por...') al final de la canción"
   ]
 }

@@ -2035,6 +2035,18 @@ body.hw-tier-low .lyrics-scroll-track:not(.mode-line) .lyric-line.active .lyric-
   animation: amllInterludeBreath 2.4s ease-in-out infinite;
 }
 
+.amll-interlude-dots.active.amll-interlude-js {
+  animation: none !important;
+  transition: height 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+              margin 0.35s ease !important;
+  will-change: transform, opacity;
+}
+
+.amll-interlude-dots.amll-interlude-js .amll-interlude-dot {
+  transition: none !important;
+  will-change: transform, opacity;
+}
+
 .amll-interlude-dot {
   position: relative;
   width: 10px;
@@ -2077,6 +2089,33 @@ body.hw-tier-low .lyrics-scroll-track:not(.mode-line) .lyric-line.active .lyric-
 @keyframes amllInterludeBreath {
   0%, 100% { transform: translate3d(0, 0, 0) scale(0.96); }
   50% { transform: translate3d(0, -1.5px, 0) scale(1.05); }
+}
+
+/* Apple Music End-of-Song Songwriter Credits (AMLL Bottom Line) */
+.amll-credits-line {
+  margin-top: 22px;
+  padding: 6px 0 12px 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+  color: rgba(255, 255, 255, 0.38);
+  opacity: 0.65;
+  transform: translate3d(0, 4px, 0);
+  transition: opacity 0.55s ease, color 0.55s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.amll-credits-line.is-active,
+.np-right-lyrics.is-manual-scroll .amll-credits-line {
+  color: rgba(255, 255, 255, 0.78);
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.amll-credits-label {
+  color: rgba(255, 255, 255, 0.52);
+  font-weight: 500;
 }
 
 /* Subtle tap-to-seek confirmation flash on a lyric line */

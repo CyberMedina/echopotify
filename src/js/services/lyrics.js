@@ -385,6 +385,13 @@ function parseLyricsPlusWordSync(lyricsData, expectedDurationSec, cleanTrackTitl
     }
   }
 
+  if (parsed.length > 0 && Array.isArray(meta.songWriters) && meta.songWriters.length > 0) {
+    const cleanWriters = meta.songWriters
+      .map((w) => String(w || '').trim())
+      .filter(Boolean);
+    if (cleanWriters.length > 0) parsed.songwriters = cleanWriters;
+  }
+
   return parsed.length > 0 ? applyLyricsOffsetSec(parsed, offsetMs) : null;
 }
 
@@ -402,7 +409,7 @@ function applyLyricsOffsetSec(lines, offsetMs) {
     }
     return out;
   };
-  return lines.map((line) => ({
+  const shifted = lines.map((line) => ({
     ...line,
     start: Math.max(0, (line.start || 0) + shift),
     end: Math.max(0.08, (line.end || 0) + shift),
@@ -412,6 +419,10 @@ function applyLyricsOffsetSec(lines, offsetMs) {
     words: Array.isArray(line.words) ? line.words.map(shiftWord) : line.words,
     bgWords: Array.isArray(line.bgWords) ? line.bgWords.map(shiftWord) : line.bgWords
   }));
+  if (Array.isArray(lines.songwriters) && lines.songwriters.length > 0) {
+    shifted.songwriters = lines.songwriters;
+  }
+  return shifted;
 }
 
 function parseTtmlTimeSec(ts) {
@@ -639,7 +650,24 @@ function parseTtmlToWordSync(ttmlString, expectedDurationSec, trackTitle = '', a
     }
   }
 
-  lyrLog(`TTML parsed: ${parsed.length} lines (wordSync=${hasAnyWordSync}, duet=${hasDuetVoices}, esTr=${embeddedEsTranslations.size})`);
+  // Extract official Apple Music <songwriter> credits if present in TTML metadata
+  try {
+    const swNodes = Array.from(doc.getElementsByTagName('*')).filter((el) => el.localName === 'songwriter');
+    if (swNodes.length > 0) {
+      const seenSw = new Set();
+      const swList = [];
+      for (let s = 0; s < swNodes.length; s++) {
+        const name = (swNodes[s].textContent || '').replace(/\s+/g, ' ').trim();
+        if (name && !seenSw.has(name.toLowerCase())) {
+          seenSw.add(name.toLowerCase());
+          swList.push(name);
+        }
+      }
+      if (swList.length > 0) parsed.songwriters = swList;
+    }
+  } catch (_) { }
+
+  lyrLog(`TTML parsed: ${parsed.length} lines (wordSync=${hasAnyWordSync}, duet=${hasDuetVoices}, esTr=${embeddedEsTranslations.size}, sw=${(parsed.songwriters || []).length})`);
   return applyLyricsOffsetSec(parsed, offsetMs);
 }
 
@@ -953,6 +981,9 @@ async function getLyricsFromDiskCache(cacheKey) {
           resolve(null);
           return;
         }
+        if (Array.isArray(rec.songwriters) && rec.songwriters.length > 0) {
+          rec.lines.songwriters = rec.songwriters;
+        }
         resolve(rec.lines);
       };
       req.onerror = () => resolve(null);
@@ -969,7 +1000,10 @@ function saveLyricsToDiskCache(cacheKey, parsedLines) {
     try {
       const tx = db.transaction(LYRICS_IDB_STORE, 'readwrite');
       const store = tx.objectStore(LYRICS_IDB_STORE);
-      store.put({ key: cacheKey, lines: parsedLines, ts: Date.now(), sylV: LYRICS_CACHE_SCHEMA_V });
+      const songwriters = Array.isArray(parsedLines.songwriters) && parsedLines.songwriters.length > 0
+        ? parsedLines.songwriters
+        : undefined;
+      store.put({ key: cacheKey, lines: parsedLines, songwriters, ts: Date.now(), sylV: LYRICS_CACHE_SCHEMA_V });
       const countReq = store.count();
       countReq.onsuccess = () => {
         const excess = (countReq.result || 0) - LYRICS_IDB_MAX_ENTRIES;

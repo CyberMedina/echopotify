@@ -2037,6 +2037,18 @@ function buildLyricsDOM(lyricsArray) {
     return `<div class="${initialCls}" data-line-idx="${lineIdx}" data-start="${line.start}" data-end="${line.end}"><div class="lyric-main-row">${wordsHtml}</div><div class="lyric-translation" aria-hidden="true"></div>${bgHtml}</div>${interludeAfterHtml}`;
   }).join('');
 
+  const songwriters = Array.isArray(lyricsArray && lyricsArray.songwriters)
+    ? lyricsArray.songwriters.filter((s) => typeof s === 'string' && s.trim()).map((s) => s.trim())
+    : [];
+  const creditsHtml = songwriters.length > 0
+    ? `<div class="amll-credits-line" id="amllCreditsLine"><span class="amll-credits-label">Escrita por</span> <span class="amll-credits-names">${escapeHtml(songwriters.join(', '))}</span></div>`
+    : '';
+  if (creditsHtml) {
+    lyricsScrollTrack.insertAdjacentHTML('beforeend', creditsHtml);
+  }
+  state.lyricCreditsEl = lyricsScrollTrack.querySelector('#amllCreditsLine') || null;
+  state.lyricCreditsActive = false;
+
   lyricsScrollTrack.classList.toggle('mode-line', state.wordByWordLyrics === false);
 
   // Pre-cache all DOM references & timing floats so the 60fps loop does zero DOM queries or layout reads
@@ -2054,7 +2066,8 @@ function buildLyricsDOM(lyricsArray) {
       iStart,
       iEnd,
       iDur: Math.max(0.5, iEnd - iStart),
-      active: false
+      active: false,
+      lastReadyPulse: false
     };
   });
 
@@ -2085,7 +2098,10 @@ function buildLyricsDOM(lyricsArray) {
       bgEnd,
       bgOpen: false,
       cascadeTimer: null,
-      posYSpring: (typeof AMLLEngine !== 'undefined' && AMLLEngine.AMLLSpring) ? new AMLLEngine.AMLLSpring(0) : null
+      posYSpring: (typeof AMLLEngine !== 'undefined' && AMLLEngine.AMLLSpring) ? new AMLLEngine.AMLLSpring(0) : null,
+      scaleSpring: (typeof AMLLEngine !== 'undefined' && AMLLEngine.AMLLSpring)
+        ? new AMLLEngine.AMLLSpring(0.95, { mass: 1, stiffness: 185, damping: 24, epsilon: 0.0008, vEpsilon: 0.005 })
+        : null
     };
   });
   lyricsScrollTrack.classList.remove('lyrics-translated', 'lyrics-translating');
@@ -2326,8 +2342,12 @@ function settleAmllLineSprings() {
       if (item && item.posYSpring) {
         item.posYSpring.setPosition(0);
       }
+      if (item && item.scaleSpring) {
+        item.scaleSpring.setPosition(item.scaleSpring.targetPosition);
+      }
       if (item && item.el) {
         item.el.style.removeProperty('--spring-y');
+        item.el.style.removeProperty('--line-scale');
       }
     }
   }
@@ -2349,19 +2369,38 @@ function stepAmllLineSprings(nowTs) {
   let anyActive = false;
   for (let i = 0; i < cache.length; i++) {
     const item = cache[i];
-    if (!item || !item.posYSpring) continue;
-    if (item.posYSpring.arrived()) {
-      if (item.el && item.el.style.getPropertyValue('--spring-y')) {
-        item.el.style.removeProperty('--spring-y');
+    if (!item) continue;
+
+    if (item.posYSpring) {
+      if (item.posYSpring.arrived()) {
+        if (item.el && item.el.style.getPropertyValue('--spring-y')) {
+          item.el.style.removeProperty('--spring-y');
+        }
+      } else {
+        const y = item.posYSpring.update(dt);
+        if (item.posYSpring.arrived()) {
+          if (item.el) item.el.style.removeProperty('--spring-y');
+        } else {
+          anyActive = true;
+          if (item.el) item.el.style.setProperty('--spring-y', `${y.toFixed(2)}px`);
+        }
       }
-      continue;
     }
-    const y = item.posYSpring.update(dt);
-    if (item.posYSpring.arrived()) {
-      if (item.el) item.el.style.removeProperty('--spring-y');
-    } else {
-      anyActive = true;
-      if (item.el) item.el.style.setProperty('--spring-y', `${y.toFixed(2)}px`);
+
+    if (item.scaleSpring) {
+      if (item.scaleSpring.arrived()) {
+        if (item.el && item.el.style.getPropertyValue('--line-scale')) {
+          item.el.style.removeProperty('--line-scale');
+        }
+      } else {
+        const sc = item.scaleSpring.update(dt);
+        if (item.scaleSpring.arrived()) {
+          if (item.el) item.el.style.removeProperty('--line-scale');
+        } else {
+          anyActive = true;
+          if (item.el) item.el.style.setProperty('--line-scale', sc.toFixed(4));
+        }
+      }
     }
   }
   if (anyActive) {
@@ -2369,6 +2408,45 @@ function stepAmllLineSprings(nowTs) {
   } else {
     amllSpringLastTs = 0;
     if (lyricsScrollTrack) lyricsScrollTrack.classList.remove('amll-spring-active');
+  }
+}
+
+function triggerAmllScaleSprings(highlightedSet, newActiveIdx, startIdx, endIdx, isSeek) {
+  const lowHw = typeof isLowHwTier !== 'undefined' && isLowHwTier;
+  if (lowHw || typeof AMLLEngine === 'undefined' || !lyricsScrollTrack) return;
+  const cache = state.lyricDOMCache || [];
+  let startedAny = false;
+
+  for (let idx = startIdx; idx <= endIdx; idx++) {
+    const item = cache[idx];
+    if (!item || !item.scaleSpring) continue;
+    const isAct = highlightedSet ? highlightedSet.has(idx) : (idx === newActiveIdx);
+    const targetScale = isAct ? 1.0 : ((newActiveIdx >= 0 && idx < newActiveIdx) ? 0.945 : 0.95);
+
+    if (isSeek) {
+      item.scaleSpring.setPosition(targetScale);
+      if (item.el) item.el.style.removeProperty('--line-scale');
+      continue;
+    }
+
+    if (Math.abs(item.scaleSpring.targetPosition - targetScale) > 0.0005 || Math.abs(item.scaleSpring.currentPosition - targetScale) > 0.001) {
+      if (typeof AMLLEngine.getScaleSpringParams === 'function') {
+        item.scaleSpring.updateParams(AMLLEngine.getScaleSpringParams(isAct), 0);
+      }
+      item.scaleSpring.setTargetPosition(targetScale, 0);
+      if (item.el) {
+        item.el.style.setProperty('--line-scale', item.scaleSpring.currentPosition.toFixed(4));
+      }
+      startedAny = true;
+    }
+  }
+
+  if (startedAny) {
+    lyricsScrollTrack.classList.add('amll-spring-active');
+    if (amllSpringRafId === null) {
+      amllSpringLastTs = performance.now();
+      amllSpringRafId = requestAnimationFrame(stepAmllLineSprings);
+    }
   }
 }
 
@@ -2756,38 +2834,73 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
 
   const lyricTime = state.currentTimeSec + LYRIC_SYNC_LEAD_SEC;
 
-  // Update AMLL Interlude Dots (• • •): original progressive lighting + exactly 3 final beats on the 3rd dot
+  // Update AMLL Interlude Dots (• • •): 500ms enter hold, sinusoidal container breathe, progressive fill, 2-phase exit
   const interludes = state.interludeDOMCache;
   if (interludes && interludes.length > 0) {
+    const lowHwInter = typeof isLowHwTier !== 'undefined' && isLowHwTier;
+    const useAmllInter = !lowHwInter && typeof AMLLEngine !== 'undefined' && typeof AMLLEngine.computeInterludeState === 'function';
+    const lyricTimeMs = lyricTime * 1000;
+
     for (let k = 0; k < interludes.length; k++) {
       const inter = interludes[k];
       const isNowActive = lyricTime >= inter.iStart && lyricTime < inter.iEnd;
       if (isNowActive !== inter.active) {
         inter.active = isNowActive;
         inter.el.classList.toggle('active', isNowActive);
+        inter.el.classList.toggle('amll-interlude-js', isNowActive && useAmllInter);
         if (!isNowActive) {
           inter.el.classList.remove('ready-pulse');
+          inter.lastReadyPulse = false;
+          inter.el.style.opacity = '';
+          inter.el.style.transform = '';
           for (let d = 0; d < 3; d++) {
-            if (inter.dotStates[d]) {
-              inter.dotStates[d] = false;
-              inter.dots[d].classList.remove('lit');
-            }
+            inter.dotStates[d] = false;
+            inter.dots[d].classList.remove('lit');
+            inter.dots[d].style.opacity = '';
+            inter.dots[d].style.transform = '';
+            inter.dots[d].style.boxShadow = '';
           }
         }
       }
       if (isNowActive) {
-        const iProg = (lyricTime - inter.iStart) / inter.iDur;
-        const remaining = Math.max(0, inter.iEnd - lyricTime);
-        const thresholds = [0.06, 0.36, 0.66];
-        for (let d = 0; d < 3; d++) {
-          const shouldLight = iProg >= thresholds[d];
-          if (shouldLight !== inter.dotStates[d]) {
-            inter.dotStates[d] = shouldLight;
-            inter.dots[d].classList.toggle('lit', shouldLight);
+        if (useAmllInter) {
+          const st = AMLLEngine.computeInterludeState(
+            lyricTimeMs,
+            inter.iStart * 1000,
+            inter.iEnd * 1000,
+            Boolean(state.isPlaying)
+          );
+          inter.el.style.opacity = st.containerOpacity.toFixed(3);
+          inter.el.style.transform = `translate3d(0, ${st.containerY.toFixed(2)}px, 0) scale(${st.containerScale.toFixed(4)})`;
+          for (let d = 0; d < 3; d++) {
+            const dotEl = inter.dots[d];
+            dotEl.style.opacity = st.dotOpacities[d].toFixed(3);
+            dotEl.style.transform = `scale(${st.dotScales[d].toFixed(4)})`;
+            const glowAlpha = (st.dotGlows[d] * 0.58).toFixed(3);
+            dotEl.style.boxShadow = st.dotGlows[d] > 0.08 ? `0 0 12px rgba(255, 255, 255, ${glowAlpha})` : 'none';
+            const isLit = st.dotGlows[d] >= 0.85;
+            if (isLit !== inter.dotStates[d]) {
+              inter.dotStates[d] = isLit;
+              dotEl.classList.toggle('lit', isLit);
+            }
           }
+          if (st.readyPulse !== inter.lastReadyPulse) {
+            inter.lastReadyPulse = st.readyPulse;
+            inter.el.classList.toggle('ready-pulse', st.readyPulse);
+          }
+        } else {
+          const iProg = (lyricTime - inter.iStart) / inter.iDur;
+          const remaining = Math.max(0, inter.iEnd - lyricTime);
+          const thresholds = [0.06, 0.36, 0.66];
+          for (let d = 0; d < 3; d++) {
+            const shouldLight = iProg >= thresholds[d];
+            if (shouldLight !== inter.dotStates[d]) {
+              inter.dotStates[d] = shouldLight;
+              inter.dots[d].classList.toggle('lit', shouldLight);
+            }
+          }
+          inter.el.classList.toggle('ready-pulse', Boolean(inter.dotStates[2]) && remaining <= 2.7);
         }
-        // Trigger exactly 3 final beats (~2.7s before next line) on the 3rd dot
-        inter.el.classList.toggle('ready-pulse', Boolean(inter.dotStates[2]) && remaining <= 2.7);
       }
     }
   }
@@ -2924,6 +3037,9 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
         }, 860);
       }
     }
+    if (hasAmllSprings && !state.lyricsManualScrolling) {
+      triggerAmllScaleSprings(highlightedSet, newActiveIdx, startIdx, endIdx, Boolean(forceScroll));
+    }
   }
 
   const isWordByWord = (state.wordByWordLyrics !== false);
@@ -2982,6 +3098,17 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
         }
       }
     });
+  }
+
+  // End-of-song Apple Music songwriter credits reveal when final lyric finishes
+  if (state.lyricCreditsEl && cacheLen > 0) {
+    const lastLine = cache[cacheLen - 1];
+    const lastEnd = Math.max(lastLine.end || 0, lastLine.bgEnd || 0);
+    const isCreditsActive = lyricTime >= (lastEnd + 0.15);
+    if (isCreditsActive !== Boolean(state.lyricCreditsActive)) {
+      state.lyricCreditsActive = isCreditsActive;
+      state.lyricCreditsEl.classList.toggle('is-active', isCreditsActive);
+    }
   }
 
   if (lineChanged) {
