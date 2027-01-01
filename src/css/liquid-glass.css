@@ -650,7 +650,6 @@ body:not(.layout-mobile) .devices-flyout-card::before {
 .artist-verified-pill::before,
 .artist-more-tracks-btn::before,
 .album-editorial-more::before,
-.search-clear-btn::before,
 .np-queue-shuffle-btn::before,
 .np-queue-see-all::before,
 .modal-close-btn::before,
@@ -1464,14 +1463,14 @@ body.layout-mobile .btn-artist-circle {
   border-radius: 999px;
 }
 
-/* 5D. Search Clear Button & Category Icon Circles */
+/* 5D. Search Clear Button (iOS borderless) & Category Icon Circles */
 .search-clear-btn {
   position: relative;
   isolation: isolate;
-  background: var(--lg-tint-chip);
-  border: 1px solid transparent;
-  box-shadow: var(--lg-shadow-chip);
-  transition: transform 0.18s var(--lg-spring), background 0.18s ease;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  transition: transform 0.18s var(--lg-spring), opacity 0.15s ease;
 }
 
 .cat-icon-circle {

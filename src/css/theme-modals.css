@@ -469,13 +469,16 @@ body.theme-dark .search-input::placeholder {
 }
 
 body.theme-dark .search-clear-btn {
-  background: rgba(255, 255, 255, 0.14);
-  color: rgba(255, 255, 255, 0.78);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.90);
 }
 
-body.theme-dark .search-clear-btn:hover {
-  background: rgba(255, 255, 255, 0.24);
-  color: #ffffff;
+body.theme-dark .search-clear-btn::before {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+body.theme-dark .search-clear-btn:hover::before {
+  background: rgba(255, 255, 255, 0.34);
 }
 
 body.theme-dark .search-filter-pill {

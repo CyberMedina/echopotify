@@ -1,9 +1,9 @@
 {
-  "version": "2.4.58",
-  "build": "2026.12.31-247",
-  "title": "Letras nítidas sin sombra blanca recortada",
+  "version": "2.4.59",
+  "build": "2026.12.31-248",
+  "title": "Barra de búsqueda estilo iOS (✕ limpia reemplaza al micrófono)",
   "notes": [
-    "Eliminada la sombra blanca fija en las letras activas en móvil que se recortaba contra la máscara de barrido",
-    "Ampliado el margen interno de la máscara en cada palabra y suavizado el resplandor del énfasis para un brillo limpio estilo Apple Music"
+    "Al escribir en Buscar, el botón de limpiar (✕) reemplaza al micrófono en el borde derecho igual que en iOS / Apple Music",
+    "Rediseñado el botón ✕ como pastilla circular compacta de 20px sin borde grueso y con área táctil amplia"
   ]
 }

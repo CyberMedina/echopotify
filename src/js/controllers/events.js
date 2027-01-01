@@ -3604,10 +3604,12 @@ function setSearchViewMode(isResults) {
   const browseEl = document.getElementById('searchBrowseState');
   const resultsEl = document.getElementById('searchResultsState');
   const clearBtn = document.getElementById('searchClearBtn');
+  const voiceBtn = document.getElementById('searchVoiceBtn');
   const pillsEl = document.getElementById('searchFilterPills');
   if (browseEl) browseEl.classList.toggle('hidden', isResults);
   if (resultsEl) resultsEl.classList.toggle('hidden', !isResults);
   if (clearBtn) clearBtn.classList.toggle('hidden', !isResults);
+  if (voiceBtn) voiceBtn.classList.toggle('hidden', isResults);
   if (pillsEl) pillsEl.classList.toggle('hidden', !isResults);
 }
 

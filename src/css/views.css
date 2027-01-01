@@ -2544,30 +2544,51 @@ body.album-dark-active .mini-like-btn.liked {
 }
 
 .search-clear-btn {
-  width: 30px;
-  height: 30px;
+  position: relative;
+  width: 34px;
+  height: 34px;
+  margin-right: -6px;
+  padding: 0;
   border-radius: 50%;
   border: none;
-  background: rgba(23, 26, 29, 0.10);
-  color: var(--text-secondary);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.96);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
+  transition: transform 0.14s ease, opacity 0.15s ease;
 }
 
-.search-clear-btn:hover {
-  background: rgba(23, 26, 29, 0.16);
-  color: var(--text-primary);
+.search-clear-btn::before {
+  content: '';
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(60, 60, 67, 0.34);
+  transition: background 0.15s ease, transform 0.14s ease;
 }
 
-.search-clear-btn:active {
-  transform: scale(0.92);
+.search-clear-btn svg {
+  position: relative;
+  z-index: 1;
+  width: 11px;
+  height: 11px;
+  stroke-width: 2.8;
+}
+
+.search-clear-btn:hover::before {
+  background: rgba(60, 60, 67, 0.48);
+}
+
+.search-clear-btn:active::before {
+  transform: scale(0.88);
 }
 
 .search-clear-btn.hidden,
+.search-voice-btn.hidden,
 .search-filter-pills.hidden,
 .search-browse-state.hidden,
 .search-results-state.hidden {
