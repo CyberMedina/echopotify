@@ -1,9 +1,9 @@
 {
-  "version": "2.4.60",
-  "build": "2026.12.31-249",
-  "title": "Modo Karaoke IA (estilo Apple Music Sing)",
+  "version": "2.4.61",
+  "build": "2026.12.31-250",
+  "title": "UI y gestos idénticos a Apple Music Sing",
   "notes": [
-    "Nuevo botón de micrófono Sing con slider vertical Liquid Glass en la vista de Letras para bajar o silenciar al cantante en tiempo real (0% a 100%)",
-    "Separación vocal local con red neuronal Band-SCNet (ONNX, descarga automática de 4.7 MB la primera vez) y fallback automático a DSP multibanda (requiere APK v1.3.22)"
+    "Rediseño fiel al control oficial de Apple Music Sing: un solo botón circular que se estira suavemente en cápsula vertical Liquid Glass de relleno completo con el micrófono inclinado y 3 destellos",
+    "Soporte para mantener presionado y deslizar directo sobre el botón (o tocar para expandir/apagar), igual que en iOS"
   ]
 }

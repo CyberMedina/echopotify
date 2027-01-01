@@ -632,6 +632,10 @@ body.layout-mobile .np-sing-control {
   z-index: 21;
 }
 
+body.layout-mobile .np-sing-control.slider-open {
+  right: 16px;
+}
+
 body.layout-mobile .np-sing-control.has-translate-below {
   bottom: calc(var(--mobile-bottom-offset) + 272px);
 }

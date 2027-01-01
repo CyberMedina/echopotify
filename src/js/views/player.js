@@ -5211,12 +5211,12 @@ if (spotifyAuth.activeDeviceName) {
 }
 
 // --------------------------------------------------------------------------
-// APPLE MUSIC SING — REAL-TIME ON-DEVICE AI KARAOKE (Band-SCNet ONNX + DSP)
+// APPLE MUSIC SING — UNIFIED MORPHING CAPSULE & EXACT iOS GESTURE BEHAVIOR
 // --------------------------------------------------------------------------
 const karaokeUiState = {
   supported: false,
   enabled: false,
-  vocalLevel: 0.20,
+  vocalLevel: 0.15,
   modelReady: false,
   downloading: false,
   progress: 0,
@@ -5237,6 +5237,17 @@ function isNativeKaraokeBridgeAvailable() {
   );
 }
 
+function collapseKaraokeSlider() {
+  if (karaokeUiState.sliderTimer) {
+    clearTimeout(karaokeUiState.sliderTimer);
+    karaokeUiState.sliderTimer = null;
+  }
+  if (!karaokeUiState.sliderOpen) return;
+  karaokeUiState.sliderOpen = false;
+  const ctrl = document.getElementById('npSingControl');
+  if (ctrl) ctrl.classList.remove('slider-open', 'is-dragging');
+}
+
 function scheduleKaraokeSliderAutoHide() {
   if (karaokeUiState.sliderTimer) {
     clearTimeout(karaokeUiState.sliderTimer);
@@ -5246,20 +5257,14 @@ function scheduleKaraokeSliderAutoHide() {
   karaokeUiState.sliderTimer = setTimeout(() => {
     karaokeUiState.sliderTimer = null;
     if (karaokeUiState.isDragging) return;
-    karaokeUiState.sliderOpen = false;
-    const ctrl = document.getElementById('npSingControl');
-    if (ctrl) ctrl.classList.remove('slider-open');
-  }, 4600);
+    collapseKaraokeSlider();
+  }, 3800);
 }
 
 function updateKaraokeSingUI() {
   const ctrl = document.getElementById('npSingControl');
-  const btn = document.getElementById('npSingBtn');
   const fill = document.getElementById('npSingFill');
-  const pctEl = document.getElementById('npSingPct');
-  const badge = document.getElementById('npSingBadge');
-  const track = document.getElementById('npSingTrack');
-  if (!ctrl || !btn) return;
+  if (!ctrl) return;
 
   karaokeUiState.supported = isNativeKaraokeBridgeAvailable();
   const isLyricsMode = state.nowPlayingMode === 'lyrics';
@@ -5268,29 +5273,15 @@ function updateKaraokeSingUI() {
   ctrl.classList.toggle('hidden', !showControl);
   const translateVisible = Boolean(npToggleTranslateBtn && !npToggleTranslateBtn.classList.contains('hidden'));
   ctrl.classList.toggle('has-translate-below', translateVisible);
+  ctrl.classList.toggle('active', Boolean(karaokeUiState.enabled));
+  ctrl.classList.toggle('is-loading', Boolean(karaokeUiState.enabled && karaokeUiState.downloading));
   ctrl.classList.toggle('slider-open', Boolean(showControl && karaokeUiState.enabled && karaokeUiState.sliderOpen));
-
-  btn.classList.toggle('active', Boolean(karaokeUiState.enabled));
-  btn.classList.toggle('is-loading', Boolean(karaokeUiState.enabled && karaokeUiState.downloading));
-  btn.setAttribute('aria-pressed', karaokeUiState.enabled ? 'true' : 'false');
+  ctrl.classList.toggle('is-dragging', Boolean(karaokeUiState.isDragging));
+  ctrl.setAttribute('aria-pressed', karaokeUiState.enabled ? 'true' : 'false');
 
   const pct = Math.round(Math.max(0, Math.min(1, karaokeUiState.vocalLevel)) * 100);
   if (fill) fill.style.height = `${pct}%`;
-  if (pctEl) pctEl.textContent = `${pct}%`;
-  if (track) track.setAttribute('aria-valuenow', String(pct));
-
-  if (badge) {
-    if (karaokeUiState.downloading) {
-      badge.textContent = `${karaokeUiState.progress}%`;
-      badge.classList.remove('is-ai');
-    } else if (karaokeUiState.activeEngine === 'ai') {
-      badge.textContent = 'IA';
-      badge.classList.add('is-ai');
-    } else {
-      badge.textContent = 'DSP';
-      badge.classList.remove('is-ai');
-    }
-  }
+  ctrl.setAttribute('aria-valuenow', String(pct));
 }
 
 function applyKaraokeVocalLevel(level, fromUserDrag = false) {
@@ -5300,15 +5291,13 @@ function applyKaraokeVocalLevel(level, fromUserDrag = false) {
     try { window.SpotiEchoNative.setKaraokeVocalLevel(clamped); } catch (_) { }
   }
   const pct = Math.round(clamped * 100);
+  const ctrl = document.getElementById('npSingControl');
   const fill = document.getElementById('npSingFill');
-  const pctEl = document.getElementById('npSingPct');
-  const track = document.getElementById('npSingTrack');
   if (fill) fill.style.height = `${pct}%`;
-  if (pctEl) pctEl.textContent = `${pct}%`;
-  if (track) track.setAttribute('aria-valuenow', String(pct));
+  if (ctrl) ctrl.setAttribute('aria-valuenow', String(pct));
 
   if (fromUserDrag && typeof Haptics !== 'undefined') {
-    const bucket = pct === 0 ? 0 : (pct === 100 ? 2 : (Math.abs(pct - 20) <= 2 ? 1 : -1));
+    const bucket = pct === 0 ? 0 : (pct === 100 ? 2 : (Math.abs(pct - 15) <= 2 ? 1 : -1));
     if (bucket !== -1 && bucket !== karaokeUiState.lastHapticBucket) {
       karaokeUiState.lastHapticBucket = bucket;
       try { Haptics.light(); } catch (_) { }
@@ -5318,62 +5307,61 @@ function applyKaraokeVocalLevel(level, fromUserDrag = false) {
   }
 }
 
-function toggleKaraokeSing() {
-  if (!isNativeKaraokeBridgeAvailable()) {
-    if (typeof showToast === 'function') showToast('Karaoke IA requiere la app Android actualizada');
-    return;
-  }
+function checkKaraokeExternalBlocked() {
   const playingOnExternal = Boolean(
     spotifyAuth.activeDeviceId &&
     typeof isLocalNativeEngineDirectReady === 'function' &&
     !isLocalNativeEngineDirectReady()
   );
-  if (!karaokeUiState.enabled && playingOnExternal) {
+  if (playingOnExternal) {
     if (typeof showToast === 'function') showToast('Karaoke solo funciona cuando el audio suena en este teléfono');
-    return;
+    return true;
   }
+  return false;
+}
 
-  if (typeof Haptics !== 'undefined') {
-    try { Haptics.medium(); } catch (_) { }
+function enableKaraokeSing(openSlider = true) {
+  if (!isNativeKaraokeBridgeAvailable()) {
+    if (typeof showToast === 'function') showToast('Karaoke IA requiere la app Android actualizada');
+    return false;
   }
+  if (!karaokeUiState.enabled && checkKaraokeExternalBlocked()) return false;
 
-  if (!karaokeUiState.enabled) {
-    karaokeUiState.enabled = true;
-    karaokeUiState.sliderOpen = true;
-    if (karaokeUiState.vocalLevel > 0.85) karaokeUiState.vocalLevel = 0.20;
-    try {
-      window.SpotiEchoNative.setKaraokeEnabled(true, karaokeUiState.vocalLevel);
-    } catch (_) { }
-    if (!karaokeUiState.modelReady && !karaokeUiState.downloading && typeof showToast === 'function') {
-      showToast('Descargando modelo Karaoke IA (4.7 MB)…');
-    }
-    updateKaraokeSingUI();
-    scheduleKaraokeSliderAutoHide();
-    return;
+  const wasEnabled = karaokeUiState.enabled;
+  karaokeUiState.enabled = true;
+  if (openSlider) karaokeUiState.sliderOpen = true;
+  if (!wasEnabled && karaokeUiState.vocalLevel > 0.80) {
+    karaokeUiState.vocalLevel = 0.15;
   }
-
-  if (!karaokeUiState.sliderOpen) {
-    karaokeUiState.sliderOpen = true;
-    updateKaraokeSingUI();
-    scheduleKaraokeSliderAutoHide();
-    return;
+  try {
+    window.SpotiEchoNative.setKaraokeEnabled(true, karaokeUiState.vocalLevel);
+  } catch (_) { }
+  if (!karaokeUiState.modelReady && !karaokeUiState.downloading && typeof showToast === 'function') {
+    showToast('Descargando modelo Karaoke IA (4.7 MB)…');
   }
+  updateKaraokeSingUI();
+  if (openSlider) scheduleKaraokeSliderAutoHide();
+  return true;
+}
 
+function disableKaraokeSing() {
   karaokeUiState.enabled = false;
   karaokeUiState.sliderOpen = false;
+  karaokeUiState.isDragging = false;
   if (karaokeUiState.sliderTimer) {
     clearTimeout(karaokeUiState.sliderTimer);
     karaokeUiState.sliderTimer = null;
   }
   try {
-    window.SpotiEchoNative.setKaraokeEnabled(false, karaokeUiState.vocalLevel);
+    if (isNativeKaraokeBridgeAvailable()) {
+      window.SpotiEchoNative.setKaraokeEnabled(false, karaokeUiState.vocalLevel);
+    }
   } catch (_) { }
   updateKaraokeSingUI();
 }
 
 window.onNativeKaraokeEvent = function (payload) {
   if (!payload || typeof payload !== 'object') return;
-  const prevEngine = karaokeUiState.activeEngine;
   if (typeof payload.enabled === 'boolean') karaokeUiState.enabled = payload.enabled;
   if (typeof payload.vocalLevel === 'number' && !karaokeUiState.isDragging) {
     karaokeUiState.vocalLevel = payload.vocalLevel;
@@ -5384,81 +5372,190 @@ window.onNativeKaraokeEvent = function (payload) {
   if (typeof payload.activeEngine === 'string') karaokeUiState.activeEngine = payload.activeEngine;
   if (typeof payload.rtf === 'number') karaokeUiState.rtf = payload.rtf;
 
-  if (payload.event === 'engine_ai' && prevEngine !== 'ai' && typeof showToast === 'function') {
-    showToast('Karaoke IA activo (Band-SCNet)');
-  } else if (payload.event === 'ai_fallback_slow' && typeof showToast === 'function') {
-    showToast('Karaoke en modo DSP rápido para evitar cortes');
-  } else if (payload.event === 'download_error' && typeof showToast === 'function') {
+  if (payload.event === 'download_error' && typeof showToast === 'function') {
     showToast('Sin red para modelo IA — usando Karaoke DSP');
   }
   updateKaraokeSingUI();
 };
 
 (function initKaraokeSingControls() {
-  const btn = document.getElementById('npSingBtn');
-  const track = document.getElementById('npSingTrack');
-  if (btn) {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      toggleKaraokeSing();
-    });
-  }
-  if (track) {
-    const updateFromClientY = (clientY) => {
-      const rect = track.getBoundingClientRect();
-      if (!rect || rect.height <= 0) return;
+  const ctrl = document.getElementById('npSingControl');
+  if (!ctrl) return;
+
+  let gestureActive = false;
+  let startY = 0;
+  let startLevel = 0.15;
+  let movedEnough = false;
+  let holdTimer = null;
+  let wasExpandedOnStart = false;
+  let rectAtStart = null;
+  const CAPSULE_HEIGHT_PX = 166;
+
+  const clearHoldTimer = () => {
+    if (holdTimer) {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+    }
+  };
+
+  const scrubFromClientY = (clientY) => {
+    if (wasExpandedOnStart && rectAtStart && rectAtStart.height >= 100) {
+      const ratio = 1 - ((clientY - rectAtStart.top) / rectAtStart.height);
+      applyKaraokeVocalLevel(ratio, true);
+    } else {
+      // Smooth relative drag when expanding directly from collapsed mic button (exact Apple Music hold-and-drag!)
+      const deltaPx = startY - clientY;
+      const ratio = startLevel + (deltaPx / (CAPSULE_HEIGHT_PX * 0.85));
+      applyKaraokeVocalLevel(ratio, true);
+    }
+  };
+
+  const onPressStart = (clientY) => {
+    gestureActive = true;
+    movedEnough = false;
+    startY = clientY;
+    startLevel = karaokeUiState.vocalLevel;
+    wasExpandedOnStart = karaokeUiState.enabled && karaokeUiState.sliderOpen;
+    rectAtStart = ctrl.getBoundingClientRect();
+    if (karaokeUiState.sliderTimer) {
+      clearTimeout(karaokeUiState.sliderTimer);
+      karaokeUiState.sliderTimer = null;
+    }
+    clearHoldTimer();
+    if (!wasExpandedOnStart) {
+      holdTimer = setTimeout(() => {
+        holdTimer = null;
+        if (!gestureActive) return;
+        if (enableKaraokeSing(true)) {
+          karaokeUiState.isDragging = true;
+          movedEnough = true;
+          ctrl.classList.add('is-dragging');
+          if (typeof Haptics !== 'undefined') { try { Haptics.light(); } catch (_) { } }
+        }
+      }, 210);
+    }
+  };
+
+  const onPressMove = (clientY) => {
+    if (!gestureActive) return;
+    const dy = Math.abs(clientY - startY);
+    if (!movedEnough && dy >= 6) {
+      clearHoldTimer();
+      movedEnough = true;
+      if (!karaokeUiState.enabled || !karaokeUiState.sliderOpen) {
+        if (!enableKaraokeSing(true)) {
+          gestureActive = false;
+          return;
+        }
+      }
+      karaokeUiState.isDragging = true;
+      ctrl.classList.add('is-dragging');
+    }
+    if (movedEnough) {
+      scrubFromClientY(clientY);
+    }
+  };
+
+  const onPressEnd = (clientY) => {
+    if (!gestureActive) return;
+    gestureActive = false;
+    clearHoldTimer();
+
+    if (movedEnough) {
+      karaokeUiState.isDragging = false;
+      ctrl.classList.remove('is-dragging');
+      scheduleKaraokeSliderAutoHide();
+      return;
+    }
+
+    // Pure tap (no drag)
+    if (typeof Haptics !== 'undefined') { try { Haptics.medium(); } catch (_) { } }
+
+    if (!karaokeUiState.enabled) {
+      enableKaraokeSing(true);
+      return;
+    }
+
+    if (!wasExpandedOnStart) {
+      // Collapsed active circle tapped -> expand vertical capsule so user can adjust or turn off
+      karaokeUiState.sliderOpen = true;
+      updateKaraokeSingUI();
+      scheduleKaraokeSliderAutoHide();
+      return;
+    }
+
+    // Expanded capsule tapped: bottom mic zone turns Sing OFF; upper track jumps vocal level
+    const rect = rectAtStart || ctrl.getBoundingClientRect();
+    const distFromBottom = rect ? (rect.bottom - clientY) : 0;
+    if (distFromBottom <= 50) {
+      disableKaraokeSing();
+    } else if (rect && rect.height > 0) {
       const ratio = 1 - ((clientY - rect.top) / rect.height);
       applyKaraokeVocalLevel(ratio, true);
-    };
-    const startDrag = (clientY) => {
-      karaokeUiState.isDragging = true;
-      if (karaokeUiState.sliderTimer) {
-        clearTimeout(karaokeUiState.sliderTimer);
-        karaokeUiState.sliderTimer = null;
-      }
-      updateFromClientY(clientY);
-    };
-    const endDrag = () => {
-      if (!karaokeUiState.isDragging) return;
-      karaokeUiState.isDragging = false;
       scheduleKaraokeSliderAutoHide();
-    };
+    }
+  };
 
-    track.addEventListener('touchstart', (e) => {
-      e.stopPropagation();
-      e.preventDefault();
-      if (e.touches && e.touches[0]) startDrag(e.touches[0].clientY);
-    }, { passive: false });
-    track.addEventListener('touchmove', (e) => {
-      if (!karaokeUiState.isDragging) return;
-      e.stopPropagation();
-      e.preventDefault();
-      if (e.touches && e.touches[0]) updateFromClientY(e.touches[0].clientY);
-    }, { passive: false });
-    track.addEventListener('touchend', (e) => {
-      e.stopPropagation();
-      endDrag();
-    }, { passive: true });
-    track.addEventListener('touchcancel', endDrag, { passive: true });
+  ctrl.addEventListener('touchstart', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    if (e.touches && e.touches[0]) onPressStart(e.touches[0].clientY);
+  }, { passive: false });
 
-    track.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'touch') return;
-      e.stopPropagation();
-      e.preventDefault();
-      try { track.setPointerCapture(e.pointerId); } catch (_) { }
-      startDrag(e.clientY);
-    });
-    track.addEventListener('pointermove', (e) => {
-      if (e.pointerType === 'touch' || !karaokeUiState.isDragging) return;
-      e.stopPropagation();
-      updateFromClientY(e.clientY);
-    });
-    track.addEventListener('pointerup', (e) => {
-      if (e.pointerType === 'touch') return;
-      e.stopPropagation();
-      endDrag();
-    });
-  }
+  ctrl.addEventListener('touchmove', (e) => {
+    if (!gestureActive) return;
+    e.stopPropagation();
+    e.preventDefault();
+    if (e.touches && e.touches[0]) onPressMove(e.touches[0].clientY);
+  }, { passive: false });
+
+  ctrl.addEventListener('touchend', (e) => {
+    e.stopPropagation();
+    const y = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0].clientY : startY;
+    onPressEnd(y);
+  }, { passive: true });
+
+  ctrl.addEventListener('touchcancel', () => {
+    gestureActive = false;
+    clearHoldTimer();
+    karaokeUiState.isDragging = false;
+    ctrl.classList.remove('is-dragging');
+    scheduleKaraokeSliderAutoHide();
+  }, { passive: true });
+
+  ctrl.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') return;
+    e.stopPropagation();
+    e.preventDefault();
+    try { ctrl.setPointerCapture(e.pointerId); } catch (_) { }
+    onPressStart(e.clientY);
+  });
+
+  ctrl.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch' || !gestureActive) return;
+    e.stopPropagation();
+    onPressMove(e.clientY);
+  });
+
+  ctrl.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'touch') return;
+    e.stopPropagation();
+    onPressEnd(e.clientY);
+  });
+
+  // Tap anywhere outside the expanded capsule on Now Playing -> collapse smoothly while keeping Sing ON
+  document.addEventListener('touchstart', (e) => {
+    if (!karaokeUiState.sliderOpen || karaokeUiState.isDragging) return;
+    if (e.target && e.target.closest && e.target.closest('#npSingControl')) return;
+    collapseKaraokeSlider();
+  }, { passive: true, capture: true });
+
+  document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') return;
+    if (!karaokeUiState.sliderOpen || karaokeUiState.isDragging) return;
+    if (e.target && e.target.closest && e.target.closest('#npSingControl')) return;
+    collapseKaraokeSlider();
+  }, { capture: true });
 
   if (isNativeKaraokeBridgeAvailable() && typeof window.SpotiEchoNative.getKaraokeStatus === 'function') {
     try {
