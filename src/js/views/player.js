@@ -5216,7 +5216,7 @@ if (spotifyAuth.activeDeviceName) {
 const karaokeUiState = {
   supported: false,
   enabled: false,
-  vocalLevel: 0.15,
+  vocalLevel: 0.0,
   modelReady: false,
   downloading: false,
   progress: 0,
@@ -5227,6 +5227,15 @@ const karaokeUiState = {
   isDragging: false,
   lastHapticBucket: -1
 };
+
+// Apple Music Sing capsule never empties to 0%: the white fill rests at a ~28% visual floor
+// (~46px of the 166px capsule) so the dark mic icon always sits cleanly on white and mirrors iOS Sing.
+const SING_VISUAL_MIN_RATIO = 0.28;
+
+function karaokeLevelToVisualPct(level) {
+  const clamped = Math.max(0, Math.min(1, Number(level) || 0));
+  return Math.round((SING_VISUAL_MIN_RATIO + clamped * (1 - SING_VISUAL_MIN_RATIO)) * 100);
+}
 
 function isNativeKaraokeBridgeAvailable() {
   return Boolean(
@@ -5279,9 +5288,10 @@ function updateKaraokeSingUI() {
   ctrl.classList.toggle('is-dragging', Boolean(karaokeUiState.isDragging));
   ctrl.setAttribute('aria-pressed', karaokeUiState.enabled ? 'true' : 'false');
 
-  const pct = Math.round(Math.max(0, Math.min(1, karaokeUiState.vocalLevel)) * 100);
-  if (fill) fill.style.height = `${pct}%`;
-  ctrl.setAttribute('aria-valuenow', String(pct));
+  const clamped = Math.max(0, Math.min(1, karaokeUiState.vocalLevel));
+  const visualPct = karaokeLevelToVisualPct(clamped);
+  if (fill) fill.style.height = `${visualPct}%`;
+  ctrl.setAttribute('aria-valuenow', String(Math.round(clamped * 100)));
 }
 
 function applyKaraokeVocalLevel(level, fromUserDrag = false) {
@@ -5291,13 +5301,14 @@ function applyKaraokeVocalLevel(level, fromUserDrag = false) {
     try { window.SpotiEchoNative.setKaraokeVocalLevel(clamped); } catch (_) { }
   }
   const pct = Math.round(clamped * 100);
+  const visualPct = karaokeLevelToVisualPct(clamped);
   const ctrl = document.getElementById('npSingControl');
   const fill = document.getElementById('npSingFill');
-  if (fill) fill.style.height = `${pct}%`;
+  if (fill) fill.style.height = `${visualPct}%`;
   if (ctrl) ctrl.setAttribute('aria-valuenow', String(pct));
 
   if (fromUserDrag && typeof Haptics !== 'undefined') {
-    const bucket = pct === 0 ? 0 : (pct === 100 ? 2 : (Math.abs(pct - 15) <= 2 ? 1 : -1));
+    const bucket = pct === 0 ? 0 : (pct === 100 ? 2 : -1);
     if (bucket !== -1 && bucket !== karaokeUiState.lastHapticBucket) {
       karaokeUiState.lastHapticBucket = bucket;
       try { Haptics.light(); } catch (_) { }
@@ -5330,14 +5341,15 @@ function enableKaraokeSing(openSlider = true) {
   const wasEnabled = karaokeUiState.enabled;
   karaokeUiState.enabled = true;
   if (openSlider) karaokeUiState.sliderOpen = true;
-  if (!wasEnabled && karaokeUiState.vocalLevel > 0.80) {
-    karaokeUiState.vocalLevel = 0.15;
+  if (!wasEnabled) {
+    // Match Apple Music Sing: activating Sing always jumps directly to the minimum vocal level
+    karaokeUiState.vocalLevel = 0.0;
   }
   try {
     window.SpotiEchoNative.setKaraokeEnabled(true, karaokeUiState.vocalLevel);
   } catch (_) { }
   if (!karaokeUiState.modelReady && !karaokeUiState.downloading && typeof showToast === 'function') {
-    showToast('Descargando modelo Karaoke IA (4.7 MB)…');
+    showToast('Preparando Karaoke IA…');
   }
   updateKaraokeSingUI();
   if (openSlider) scheduleKaraokeSliderAutoHide();
@@ -5384,7 +5396,7 @@ window.onNativeKaraokeEvent = function (payload) {
 
   let gestureActive = false;
   let startY = 0;
-  let startLevel = 0.15;
+  let startLevel = 0.0;
   let movedEnough = false;
   let holdTimer = null;
   let wasExpandedOnStart = false;
@@ -5398,14 +5410,19 @@ window.onNativeKaraokeEvent = function (payload) {
     }
   };
 
+  const clientYToLevel = (clientY, rect) => {
+    const raw = 1 - ((clientY - rect.top) / rect.height);
+    return Math.max(0, Math.min(1, (raw - SING_VISUAL_MIN_RATIO) / (1 - SING_VISUAL_MIN_RATIO)));
+  };
+
   const scrubFromClientY = (clientY) => {
     if (wasExpandedOnStart && rectAtStart && rectAtStart.height >= 100) {
-      const ratio = 1 - ((clientY - rectAtStart.top) / rectAtStart.height);
-      applyKaraokeVocalLevel(ratio, true);
+      applyKaraokeVocalLevel(clientYToLevel(clientY, rectAtStart), true);
     } else {
-      // Smooth relative drag when expanding directly from collapsed mic button (exact Apple Music hold-and-drag!)
+      // Smooth relative drag when expanding directly from collapsed mic button (exact Apple Music hold-and-drag)
       const deltaPx = startY - clientY;
-      const ratio = startLevel + (deltaPx / (CAPSULE_HEIGHT_PX * 0.85));
+      const trackPx = CAPSULE_HEIGHT_PX * (1 - SING_VISUAL_MIN_RATIO);
+      const ratio = startLevel + (deltaPx / trackPx);
       applyKaraokeVocalLevel(ratio, true);
     }
   };
@@ -5427,12 +5444,13 @@ window.onNativeKaraokeEvent = function (payload) {
         holdTimer = null;
         if (!gestureActive) return;
         if (enableKaraokeSing(true)) {
+          startLevel = karaokeUiState.vocalLevel;
           karaokeUiState.isDragging = true;
           movedEnough = true;
           ctrl.classList.add('is-dragging');
           if (typeof Haptics !== 'undefined') { try { Haptics.light(); } catch (_) { } }
         }
-      }, 210);
+      }, 190);
     }
   };
 
@@ -5447,6 +5465,7 @@ window.onNativeKaraokeEvent = function (payload) {
           gestureActive = false;
           return;
         }
+        startLevel = karaokeUiState.vocalLevel;
       }
       karaokeUiState.isDragging = true;
       ctrl.classList.add('is-dragging');
@@ -5477,10 +5496,8 @@ window.onNativeKaraokeEvent = function (payload) {
     }
 
     if (!wasExpandedOnStart) {
-      // Collapsed active circle tapped -> expand vertical capsule so user can adjust or turn off
-      karaokeUiState.sliderOpen = true;
-      updateKaraokeSingUI();
-      scheduleKaraokeSliderAutoHide();
+      // Exact Apple Music Sing behavior: tapping the active mic circle turns Sing OFF and restores normal audio
+      disableKaraokeSing();
       return;
     }
 
@@ -5490,8 +5507,7 @@ window.onNativeKaraokeEvent = function (payload) {
     if (distFromBottom <= 50) {
       disableKaraokeSing();
     } else if (rect && rect.height > 0) {
-      const ratio = 1 - ((clientY - rect.top) / rect.height);
-      applyKaraokeVocalLevel(ratio, true);
+      applyKaraokeVocalLevel(clientYToLevel(clientY, rect), true);
       scheduleKaraokeSliderAutoHide();
     }
   };
