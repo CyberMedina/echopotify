@@ -1680,6 +1680,7 @@ body.hw-tier-low .lyric-word[data-last="1"] {
 
 /* AMLL WAAPI + Continuous Gradient Mask mode: WAAPI owns transform & text-shadow with zero CSS fight */
 .lyric-line.active .lyric-word.amll-active,
+.lyric-line.distance-prev .lyric-word.amll-active,
 .lyric-bg-wrap.is-open .lyric-word.amll-active {
   color: #ffffff;
   transform: none;
@@ -1687,7 +1688,8 @@ body.hw-tier-low .lyric-word[data-last="1"] {
   will-change: transform, mask-position;
 }
 
-.lyric-line.active .lyric-word.amll-active .lw-char {
+.lyric-line.active .lyric-word.amll-active .lw-char,
+.lyric-line.distance-prev .lyric-word.amll-active .lw-char {
   animation: none !important;
   transition: none !important;
   will-change: transform;
@@ -1921,6 +1923,14 @@ body.hw-tier-low .lyrics-scroll-track:not(.mode-line) .lyric-line.active .lyric-
     opacity: 0;
     transform: translate3d(var(--sx, 4px), 26px, 0) scale(0.15);
   }
+}
+
+.lyric-fx-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 12;
 }
 
 .lw-sparkle {

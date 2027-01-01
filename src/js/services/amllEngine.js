@@ -384,8 +384,8 @@
   // ------------------------------------------------------------------------
   function getScaleSpringParams(isActive) {
     return isActive
-      ? { mass: 1, stiffness: 195, damping: 23, soft: false }
-      : { mass: 1, stiffness: 160, damping: 24, soft: false };
+      ? { mass: 1, stiffness: 175, damping: 27, soft: true }
+      : { mass: 1, stiffness: 145, damping: 25, soft: true };
   }
 
   // ------------------------------------------------------------------------

@@ -1,10 +1,10 @@
 {
-  "version": "2.4.55",
-  "build": "2026.12.31-244",
-  "title": "Física AMLL completa: Emphasize wave, interludios y créditos",
+  "version": "2.4.56",
+  "build": "2026.12.31-245",
+  "title": "Transición suave de líneas y destellos sin cortes",
   "notes": [
-    "Ola letra por letra más expresiva en palabras sostenidas (incluyendo palabras en español de hasta 11–12 letras)",
-    "Interludio de 3 puntos con espera inicial, respiración sinusoidal continua, llenado progresivo y salida en 2 fases estilo Apple Music",
-    "Resorte físico independiente para el zoom (scale) de cada línea y créditos de compositores ('Escrita por...') al final de la canción"
+    "Corregido el brinco en la línea anterior al pasar a la siguiente (resorte de escala críticamente amortiguado y sin conflictos de transición CSS)",
+    "Los destellos y efectos ahora viven en una capa fija sobre el área de letras para completarse enteros sin cortarse al cambiar de línea",
+    "El efecto de fuegos artificiales de Puerto Rico ahora sale en abanico hacia la derecha para no tapar las letras de arriba"
   ]
 }

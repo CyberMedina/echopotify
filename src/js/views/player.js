@@ -2147,19 +2147,32 @@ const FIREWORK_PRESETS = [
   { px: 0.80, py: 0.10, sx: '-24px', sy: '-5px',  sr: '-78deg', ss: '0.94', dur: '860ms', del: '85ms' },
   { px: 0.84, py: 0.14, sx: '12px',  sy: '-31px', sr: '36deg',  ss: '0.92', dur: '940ms', del: '110ms' }
 ];
-// Super Bowl PR Flag Firework Plume: blue base smoke + red/white upper smoke + rising tricolor fan streaks + PR 5-pt star crown
+// Super Bowl PR Flag Firework Plume: angled cleanly to the RIGHT so it never covers the lyrics above
 const PR_PLUME_PRESETS = [
-  { px: 0.78, py: 0.24, sx: '-4px',  sy: '-16px', sr: '0deg',   rot0: '0deg',   ss: '1.0',  dur: '1120ms', del: '0ms' },
-  { px: 0.80, py: 0.06, sx: '4px',   sy: '-36px', sr: '0deg',   rot0: '0deg',   ss: '1.0',  dur: '1180ms', del: '45ms' },
-  { px: 0.76, py: 0.18, sx: '-24px', sy: '-46px', sr: '-26deg', rot0: '-26deg', ss: '1.08', dur: '980ms',  del: '20ms' },
-  { px: 0.80, py: 0.16, sx: '-9px',  sy: '-52px', sr: '-10deg', rot0: '-10deg', ss: '1.1',  dur: '1020ms', del: '35ms' },
-  { px: 0.82, py: 0.16, sx: '8px',   sy: '-54px', sr: '9deg',   rot0: '9deg',   ss: '1.1',  dur: '1020ms', del: '25ms' },
-  { px: 0.78, py: 0.24, sx: '-16px', sy: '-32px', sr: '-20deg', rot0: '-20deg', ss: '1.0',  dur: '900ms',  del: '0ms' },
-  { px: 0.82, py: 0.24, sx: '16px',  sy: '-32px', sr: '20deg',  rot0: '20deg',  ss: '1.0',  dur: '900ms',  del: '10ms' },
-  { px: 0.84, py: 0.18, sx: '24px',  sy: '-45px', sr: '26deg',  rot0: '26deg',  ss: '1.06', dur: '980ms',  del: '45ms' },
-  { px: 0.80, py: 0.10, sx: '0px',   sy: '-36px', sr: '24deg',  rot0: '0deg',   ss: '1.16', dur: '1060ms', del: '65ms' }
+  { px: 0.96, py: 0.44, sx: '18px',  sy: '-6px',  sr: '0deg',   rot0: '0deg',  ss: '0.96', dur: '1120ms', del: '0ms' },
+  { px: 1.00, py: 0.34, sx: '36px',  sy: '-14px', sr: '0deg',   rot0: '0deg',  ss: '0.98', dur: '1180ms', del: '45ms' },
+  { px: 0.98, py: 0.38, sx: '38px',  sy: '-24px', sr: '44deg',  rot0: '44deg', ss: '1.05', dur: '980ms',  del: '20ms' },
+  { px: 1.00, py: 0.42, sx: '52px',  sy: '-16px', sr: '62deg',  rot0: '62deg', ss: '1.08', dur: '1020ms', del: '35ms' },
+  { px: 1.00, py: 0.48, sx: '56px',  sy: '-6px',  sr: '78deg',  rot0: '78deg', ss: '1.08', dur: '1020ms', del: '25ms' },
+  { px: 0.98, py: 0.46, sx: '30px',  sy: '-18px', sr: '50deg',  rot0: '50deg', ss: '0.98', dur: '900ms',  del: '0ms' },
+  { px: 1.02, py: 0.52, sx: '44px',  sy: '4px',   sr: '96deg',  rot0: '96deg', ss: '0.98', dur: '900ms',  del: '10ms' },
+  { px: 1.02, py: 0.50, sx: '52px',  sy: '10px',  sr: '104deg', rot0: '104deg',ss: '1.04', dur: '980ms',  del: '45ms' },
+  { px: 1.02, py: 0.36, sx: '42px',  sy: '-12px', sr: '28deg',  rot0: '0deg',  ss: '1.14', dur: '1060ms', del: '65ms' }
 ];
 let nextSparkleAllowedAt = 0;
+
+function getLyricFxOverlayHost() {
+  const container = npRightLyrics || (lyricsScrollTrack && lyricsScrollTrack.parentElement);
+  if (!container || typeof document === 'undefined') return lyricsScrollTrack;
+  let overlay = container.querySelector('.lyric-fx-overlay');
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.className = 'lyric-fx-overlay';
+    overlay.setAttribute('aria-hidden', 'true');
+    container.appendChild(overlay);
+  }
+  return overlay;
+}
 
 function recycleWordSparkle(entry) {
   if (!entry) return;
@@ -2220,14 +2233,17 @@ function shouldEarnWordSparkle(wObj, activeLine) {
 }
 
 function spawnWordStardust(wObj, activeLine) {
-  if (!wObj || !wObj.el || typeof document === 'undefined' || !lyricsScrollTrack) return;
+  const fxHost = getLyricFxOverlayHost();
+  if (!wObj || !wObj.el || typeof document === 'undefined' || !fxHost) return;
 
-  // Compute exact coordinates in #lyricsScrollTrack once so sparkles stay sharp & unclipped even if line transitions!
+  // Compute coordinates in viewport-pinned .lyric-fx-overlay so sparkles NEVER teleport or clip when #lyricsScrollTrack scrolls!
   const vpScale = window._echoViewportScale || 1;
-  const trackRect = lyricsScrollTrack.getBoundingClientRect();
+  const hostRect = fxHost.getBoundingClientRect();
   const wordRect = wObj.el.getBoundingClientRect();
-  const baseLeft = (wordRect.left - trackRect.left) / vpScale;
-  const baseTop = (wordRect.top - trackRect.top) / vpScale;
+  const hostW = Math.max(120, hostRect.width / vpScale);
+  const hostH = Math.max(120, hostRect.height / vpScale);
+  const baseLeft = (wordRect.left - hostRect.left) / vpScale;
+  const baseTop = (wordRect.top - hostRect.top) / vpScale;
   const wordW = Math.max(20, wordRect.width / vpScale);
   const wordH = Math.max(20, wordRect.height / vpScale);
 
@@ -2249,6 +2265,9 @@ function spawnWordStardust(wObj, activeLine) {
   const jitter = (Math.random() - 0.5) * 6;
   const recycleMs = isPrPlume ? 1360 : (isFirework ? 1240 : 1080);
 
+  // Keep right-shooting plumes comfortably inside the right edge on narrow phones
+  const rightSafePad = isPrPlume ? 64 : 26;
+
   for (let i = 0; i < maxCount; i++) {
     const preset = presets[i % presets.length];
     const item = packItems ? packItems[i % packItems.length] : null;
@@ -2269,8 +2288,10 @@ function spawnWordStardust(wObj, activeLine) {
     }
     spEl.innerHTML = (item && item.svg) ? item.svg : SPARKLE_STAR_SVG;
 
-    const leftPx = baseLeft + wordW * preset.px;
-    const topPx = baseTop + wordH * preset.py;
+    const rawLeft = baseLeft + wordW * preset.px;
+    const rawTop = baseTop + wordH * preset.py;
+    const leftPx = Math.max(12, Math.min(hostW - rightSafePad, rawLeft));
+    const topPx = Math.max(18, Math.min(hostH - 24, rawTop));
     spEl.style.setProperty('--sl', `${leftPx.toFixed(1)}px`);
     spEl.style.setProperty('--st', `${topPx.toFixed(1)}px`);
     spEl.style.setProperty('--sx', `${(parseFloat(preset.sx) + jitter).toFixed(1)}px`);
@@ -2284,7 +2305,7 @@ function spawnWordStardust(wObj, activeLine) {
     spEl.style.setProperty('--sc', (item && item.color) ? item.color : 'rgba(255, 255, 255, 0.96)');
     spEl.style.setProperty('--sglow', (item && item.glow) ? item.glow : 'rgba(255, 255, 255, 0.90)');
 
-    lyricsScrollTrack.appendChild(spEl);
+    fxHost.appendChild(spEl);
     const entry = { el: spEl, timer: null };
     activeWordSparkles.add(entry);
     entry.timer = setTimeout(() => recycleWordSparkle(entry), recycleMs);
@@ -2460,7 +2481,15 @@ function triggerAmllLineSprings(newActiveIdx, prevActiveIdx, targetOffset, isSee
   const deltaY = targetOffset - prevOffset;
 
   if (Math.abs(deltaY) < 0.5 || prevActiveIdx < 0) {
-    settleAmllLineSprings();
+    // Only reset posYSpring; preserve any live scaleSpring transitions so lines never snap/jump!
+    const cacheNow = state.lyricDOMCache;
+    if (Array.isArray(cacheNow)) {
+      for (let i = 0; i < cacheNow.length; i++) {
+        const it = cacheNow[i];
+        if (it && it.posYSpring) it.posYSpring.setPosition(0);
+        if (it && it.el) it.el.style.removeProperty('--spring-y');
+      }
+    }
     applyLyricsScrollOffset(targetOffset);
     return;
   }
