@@ -4541,6 +4541,7 @@ if (clearRecentBtnEl) {
 function openSettingsScreen() {
   if (typeof syncFullscreenSwitchUI === 'function') syncFullscreenSwitchUI();
   if (typeof syncLyricsModeUI === 'function') syncLyricsModeUI();
+  if (typeof syncLyricFxUI === 'function') syncLyricFxUI();
   if (typeof syncLiquidGlassSettingsUI === 'function') syncLiquidGlassSettingsUI();
   if (typeof switchScreen === 'function') {
     switchScreen('settings');

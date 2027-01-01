@@ -2100,7 +2100,10 @@ function buildLyricsDOM(lyricsArray) {
       cascadeTimer: null,
       posYSpring: (typeof AMLLEngine !== 'undefined' && AMLLEngine.AMLLSpring) ? new AMLLEngine.AMLLSpring(0) : null,
       scaleSpring: (typeof AMLLEngine !== 'undefined' && AMLLEngine.AMLLSpring)
-        ? new AMLLEngine.AMLLSpring(0.95, { mass: 1, stiffness: 185, damping: 24, epsilon: 0.0008, vEpsilon: 0.005 })
+        ? new AMLLEngine.AMLLSpring(
+            getTargetLineScale(idx, -1, false, Boolean(typeof document !== 'undefined' && document.body && document.body.classList.contains('layout-mobile'))),
+            { mass: 1, stiffness: 175, damping: 27, soft: true, epsilon: 0.0008, vEpsilon: 0.005 }
+          )
         : null
     };
   });
@@ -2313,6 +2316,7 @@ function spawnWordStardust(wObj, activeLine) {
 }
 
 function triggerWordCompletionGlint(wObj, activeLine) {
+  if (state.lyricFxEnabled === false) return;
   if (typeof isLowHwTier !== 'undefined' && isLowHwTier) return;
   if (!wObj || !wObj.el) return;
   if (!shouldEarnWordSparkle(wObj, activeLine)) return;
@@ -2432,17 +2436,39 @@ function stepAmllLineSprings(nowTs) {
   }
 }
 
+function getTargetLineScale(idx, newActiveIdx, isAct, isMobile) {
+  if (isAct) return 1.0;
+  if (isMobile) {
+    if (newActiveIdx < 0) {
+      if (idx === 0) return 0.97;
+      if (idx === 1) return 0.96;
+      if (idx === 2) return 0.95;
+      if (idx === 3) return 0.94;
+      return 0.93;
+    }
+    const diff = idx - newActiveIdx;
+    if (diff < 0) return 0.96;
+    if (diff === 1) return 0.97;
+    if (diff === 2) return 0.96;
+    if (diff === 3) return 0.95;
+    if (diff === 4) return 0.94;
+    return 0.93;
+  }
+  return (newActiveIdx >= 0 && idx < newActiveIdx) ? 0.945 : 0.95;
+}
+
 function triggerAmllScaleSprings(highlightedSet, newActiveIdx, startIdx, endIdx, isSeek) {
   const lowHw = typeof isLowHwTier !== 'undefined' && isLowHwTier;
   if (lowHw || typeof AMLLEngine === 'undefined' || !lyricsScrollTrack) return;
   const cache = state.lyricDOMCache || [];
+  const isMobile = Boolean(typeof document !== 'undefined' && document.body && document.body.classList.contains('layout-mobile'));
   let startedAny = false;
 
   for (let idx = startIdx; idx <= endIdx; idx++) {
     const item = cache[idx];
     if (!item || !item.scaleSpring) continue;
     const isAct = highlightedSet ? highlightedSet.has(idx) : (idx === newActiveIdx);
-    const targetScale = isAct ? 1.0 : ((newActiveIdx >= 0 && idx < newActiveIdx) ? 0.945 : 0.95);
+    const targetScale = getTargetLineScale(idx, newActiveIdx, isAct, isMobile);
 
     if (isSeek) {
       item.scaleSpring.setPosition(targetScale);

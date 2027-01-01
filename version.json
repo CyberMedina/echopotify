@@ -1,10 +1,9 @@
 {
-  "version": "2.4.56",
-  "build": "2026.12.31-245",
-  "title": "Transición suave de líneas y destellos sin cortes",
+  "version": "2.4.57",
+  "build": "2026.12.31-246",
+  "title": "Fix salto de escala en móvil y switch de Efectos en letras",
   "notes": [
-    "Corregido el brinco en la línea anterior al pasar a la siguiente (resorte de escala críticamente amortiguado y sin conflictos de transición CSS)",
-    "Los destellos y efectos ahora viven en una capa fija sobre el área de letras para completarse enteros sin cortarse al cambiar de línea",
-    "El efecto de fuegos artificiales de Puerto Rico ahora sale en abanico hacia la derecha para no tapar las letras de arriba"
+    "Corregido el crecimiento/brinco de la línea anterior en móvil (scaleSpring ahora usa los valores exactos de mobile-now-playing.css 0.96/0.97..0.93)",
+    "Nuevo switch en Ajustes → 'Efectos en letras' para activar o desactivar destellos, fuegos artificiales de PR y animaciones temáticas cuando quieras"
   ]
 }

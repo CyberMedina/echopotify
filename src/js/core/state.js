@@ -445,6 +445,7 @@ const state = {
   discoveryTracks: [],
   startupPlaybackChecked: false,
   wordByWordLyrics: safeStorage.getItem('sp_lyrics_word_by_word') !== 'false',
+  lyricFxEnabled: safeStorage.getItem('sp_lyrics_fx_enabled') !== 'false',
   motionArtworkMode: loadSavedMotionArtworkMode(),
   motionArtworkEnabled: loadSavedMotionArtworkMode() !== 'off',
   spotifyCanvasEnabled: safeStorage.getItem('sp_spotify_canvas') !== 'false',

@@ -6,8 +6,8 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="app-version" content="2.4.56" />
-  <meta name="app-build" content="2026.12.31-245" />
+  <meta name="app-version" content="2.4.57" />
+  <meta name="app-build" content="2026.12.31-246" />
   <meta name="theme-color" content="#121212" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -1057,6 +1057,21 @@
                   </button>
                 </div>
 
+                <div class="settings-row modal-setting-row" id="lyricFxSettingRow">
+                  <span class="settings-row-leading">
+                    <span class="settings-icon-badge badge-indigo">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M12 1.8L14.3 9.7L22.2 12L14.3 14.3L12 22.2L9.7 14.3L1.8 12L9.7 9.7Z"></path>
+                      </svg>
+                    </span>
+                    <span class="settings-row-label">Efectos en letras</span>
+                  </span>
+                  <button type="button" class="apple-switch" id="lyricFxSwitch" role="switch"
+                    aria-checked="true" aria-label="Efectos en letras">
+                    <span class="apple-switch-thumb"></span>
+                  </button>
+                </div>
+
                 <div class="settings-row settings-row-block" id="motionArtworkSettingRow">
                   <div class="settings-row-leading" style="margin-bottom: 10px;">
                     <span class="settings-icon-badge badge-indigo">
@@ -1793,7 +1808,7 @@
   </div>
 
   <!-- Core Architecture -->
-  <script src="src/js/core/state.js?v=11.7"></script>
+  <script src="src/js/core/state.js?v=11.8"></script>
   <script src="src/js/core/dom.js?v=8.3"></script>
   <script src="src/js/core/viewport.js?v=1.4"></script>
   <script src="src/js/core/haptics.js?v=1.6"></script>
@@ -1816,12 +1831,12 @@
   <!-- UI Views & Renderers -->
   <script src="src/js/views/catalog.js?v=9.8"></script>
   <script src="src/js/views/details.js?v=9.2"></script>
-  <script src="src/js/views/player.js?v=16.28"></script>
+  <script src="src/js/views/player.js?v=16.29"></script>
 
   <!-- Controllers & Bootstrap -->
   <script src="src/js/controllers/navigation.js?v=10.5"></script>
-  <script src="src/js/controllers/events.js?v=16.13"></script>
-  <script src="src/js/main.js?v=12.15"></script>
+  <script src="src/js/controllers/events.js?v=16.14"></script>
+  <script src="src/js/main.js?v=12.16"></script>
 </body>
 
 </html>

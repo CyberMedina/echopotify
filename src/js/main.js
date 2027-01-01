@@ -580,6 +580,45 @@ if (lyricsRow) {
 
 syncLyricsModeUI();
 
+function syncLyricFxUI() {
+  const isEnabled = (state.lyricFxEnabled !== false);
+  const sw = document.getElementById('lyricFxSwitch');
+  if (sw) {
+    sw.classList.toggle('active', isEnabled);
+    sw.setAttribute('aria-checked', isEnabled ? 'true' : 'false');
+  }
+}
+
+function toggleLyricFx() {
+  state.lyricFxEnabled = (state.lyricFxEnabled === false) ? true : false;
+  safeStorage.setItem('sp_lyrics_fx_enabled', state.lyricFxEnabled ? 'true' : 'false');
+  syncLyricFxUI();
+  if (!state.lyricFxEnabled && typeof clearActiveWordSparkles === 'function') {
+    clearActiveWordSparkles();
+  }
+  if (typeof showToast === 'function') {
+    showToast(state.lyricFxEnabled ? 'Efectos en letras: Activados' : 'Efectos en letras: Desactivados');
+  }
+}
+
+const lyricFxSwitch = document.getElementById('lyricFxSwitch');
+if (lyricFxSwitch) {
+  lyricFxSwitch.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleLyricFx();
+  });
+}
+
+const lyricFxRow = document.getElementById('lyricFxSettingRow');
+if (lyricFxRow) {
+  lyricFxRow.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleLyricFx();
+  });
+}
+
+syncLyricFxUI();
+
 // --------------------------------------------------------------------------
 // MOTION ARTWORK CONTROLLER: APPLE MUSIC ANIMATED COVERS (Auto / Wi-Fi / Off)
 // --------------------------------------------------------------------------
