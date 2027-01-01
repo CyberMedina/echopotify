@@ -1,10 +1,9 @@
 {
-  "version": "2.4.53",
-  "build": "2026.12.31-242",
-  "title": "Letras enriquecidas TTML (sílabas, coros, duetos) con caché D1 en Cloudflare",
+  "version": "2.4.54",
+  "build": "2026.12.31-243",
+  "title": "Letras multi-línea superpuestas (estilo Apple Music / AMLL)",
   "notes": [
-    "Nuevo motor multi-proveedor en el Worker con Cloudflare D1 + Edge Cache: busca por ISRC exacto (lrc.red), BetterLyrics TTML, Paxsenix Apple Music y LyricsPlus eligiendo siempre la versión más enriquecida",
-    "Parser TTML nativo completo con sílabas sub-palabra, coros secundarios reales (x-bg), voces de dueto (v1/v2) y soporte de traducciones oficiales embebidas",
-    "Actualización automática única de la caché local IndexedDB (v3) al estar en línea para hidratar canciones anteriores con sincronización palabra por palabra"
+    "Las frases rápidas o largas que se solapan con la siguiente línea ahora permanecen activas, nítidas y animando sus últimas sílabas en paralelo (sin congelarse ni difuminarse antes de terminar)",
+    "El scroll se ancla a la primera línea que sigue cantándose y solo avanza cuando realmente termina su tiempo real"
   ]
 }

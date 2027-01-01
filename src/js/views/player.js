@@ -1276,7 +1276,7 @@ state.clockRate = 1.0;
 state.isNowPlayingOpen = false;
 let npFullyOpenTimer = null;
 
-function getLyricLineClass(idx, activeIdx, isOppositeVoice = false) {
+function getLyricLineClass(idx, activeIdx, isOppositeVoice = false, highlightedSet = null, latestActiveIdx = -1) {
   const voiceCls = isOppositeVoice ? ' voice-opposite' : '';
   if (activeIdx < 0) {
     if (idx === 0) return `lyric-line distance-1${voiceCls}`;
@@ -1287,7 +1287,11 @@ function getLyricLineClass(idx, activeIdx, isOppositeVoice = false) {
     if (idx <= 9) return `lyric-line distance-far${voiceCls}`;
     return `lyric-line distance-far lyric-offscreen${voiceCls}`;
   }
-  const diff = idx - activeIdx;
+  if (highlightedSet && highlightedSet.has(idx)) {
+    return `lyric-line active${voiceCls}`;
+  }
+  const tailIdx = latestActiveIdx >= activeIdx ? latestActiveIdx : activeIdx;
+  const diff = idx > tailIdx ? (idx - tailIdx) : (idx - activeIdx);
   if (diff === 0) return `lyric-line active${voiceCls}`;
   if (diff === -1) return `lyric-line distance-prev${voiceCls}`;
   if (diff >= -3 && diff <= -2) return `lyric-line distance-prev-far${voiceCls}`;
@@ -2790,57 +2794,90 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
 
   const cacheLen = cache.length;
   const prevActiveIdx = state.activeLineIndex;
-  let newActiveIdx = -1;
+  const playingIndices = [];
+  let lastStartedIdx = -1;
+
   if (cacheLen > 0 && lyricTime >= cache[0].start) {
-    if (
-      prevActiveIdx >= 0 &&
-      prevActiveIdx < cacheLen &&
-      lyricTime >= cache[prevActiveIdx].start &&
-      lyricTime < cache[prevActiveIdx].lineEnd
-    ) {
-      newActiveIdx = prevActiveIdx;
-    } else if (
-      prevActiveIdx >= 0 &&
-      prevActiveIdx + 1 < cacheLen &&
-      lyricTime >= cache[prevActiveIdx + 1].start &&
-      lyricTime < cache[prevActiveIdx + 1].lineEnd
-    ) {
-      newActiveIdx = prevActiveIdx + 1;
-    } else {
+    // Fast bounded scan during natural playback; full scan on seek/first frame
+    const canUseWindow = !forceScroll && prevActiveIdx >= 0 && prevActiveIdx < cacheLen &&
+      lyricTime >= (cache[Math.max(0, prevActiveIdx - 1)].start - 0.5) &&
+      lyricTime <= ((cache[Math.min(cacheLen - 1, prevActiveIdx + 4)].lineEnd || cache[Math.min(cacheLen - 1, prevActiveIdx + 4)].end) + 2);
+    const scanStart = canUseWindow ? Math.max(0, prevActiveIdx - 2) : 0;
+    const scanEnd = canUseWindow ? Math.min(cacheLen - 1, prevActiveIdx + 5) : (cacheLen - 1);
+
+    for (let i = scanStart; i <= scanEnd; i++) {
+      const c = cache[i];
+      if (lyricTime >= c.start) {
+        lastStartedIdx = i;
+        // Line is actively singing while within [start, end)
+        if (lyricTime < c.end) {
+          playingIndices.push(i);
+        }
+      } else if (i > scanStart) {
+        // Lines are sorted by start time; once start > lyricTime we can stop
+        break;
+      }
+    }
+    // Fallback full scan if bounded window missed (e.g. long fast-forward or unsorted overlap)
+    if (canUseWindow && playingIndices.length === 0 && lastStartedIdx < 0) {
       for (let i = 0; i < cacheLen; i++) {
-        if (lyricTime >= cache[i].start && lyricTime < cache[i].lineEnd) {
-          newActiveIdx = i;
-          break;
-        } else if (lyricTime >= cache[i].lineEnd) {
-          newActiveIdx = i;
+        const c = cache[i];
+        if (lyricTime >= c.start) {
+          lastStartedIdx = i;
+          if (lyricTime < c.end) playingIndices.push(i);
         }
       }
     }
   }
 
-  const lineChanged = forceScroll || newActiveIdx !== prevActiveIdx;
+  // AMLL faithful timeline rules:
+  // - All lines currently within [start, end) are simultaneously active/highlighted & animating word wipes.
+  // - scrollToIndex (newActiveIdx) anchors to the EARLIEST still-singing line so fast/long lines never
+  //   blur or scroll away before finishing their final syllables!
+  // - Between lines (no line in [start, end)), keep lastStartedIdx highlighted until the next line starts.
+  const highlightedSet = new Set(playingIndices);
+  let newActiveIdx = -1;
+  let latestActiveIdx = -1;
+  if (playingIndices.length > 0) {
+    newActiveIdx = playingIndices[0];
+    latestActiveIdx = playingIndices[playingIndices.length - 1];
+  } else if (lastStartedIdx >= 0) {
+    newActiveIdx = lastStartedIdx;
+    latestActiveIdx = lastStartedIdx;
+    highlightedSet.add(lastStartedIdx);
+  }
 
-  if (lineChanged) {
+  const nextHighlightedSig = playingIndices.length > 0
+    ? playingIndices.join(',')
+    : (newActiveIdx >= 0 ? String(newActiveIdx) : '');
+  const prevHighlightedSig = state._lastHighlightedLinesSig || '';
+  const lineChanged = forceScroll || newActiveIdx !== prevActiveIdx;
+  const highlightChanged = lineChanged || nextHighlightedSig !== prevHighlightedSig;
+
+  if (highlightChanged) {
+    state._lastHighlightedLinesSig = nextHighlightedSig;
     const isNaturalAdvance = !forceScroll && prevActiveIdx >= 0 && newActiveIdx === prevActiveIdx + 1;
-    if (prevActiveIdx >= 0 && cache[prevActiveIdx]) {
+    if (lineChanged && prevActiveIdx >= 0 && cache[prevActiveIdx]) {
       const prevLine = cache[prevActiveIdx];
       if (isNaturalAdvance) {
         // AMLL faithful: keep prevLine floated & masked while gliding out as .distance-prev;
         // clean up the line 2 steps behind (now off-screen .distance-prev-far) instead!
         const farPrev = cache[prevActiveIdx - 1];
-        if (farPrev) {
+        if (farPrev && !highlightedSet.has(prevActiveIdx - 1)) {
           resetWordListState(farPrev.words, false);
         }
       } else {
-        resetWordListState(prevLine.words, false);
+        if (!highlightedSet.has(prevActiveIdx)) {
+          resetWordListState(prevLine.words, false);
+        }
         const farPrev = cache[prevActiveIdx - 1];
-        if (farPrev && (prevActiveIdx - 1) !== newActiveIdx) {
+        if (farPrev && !highlightedSet.has(prevActiveIdx - 1)) {
           resetWordListState(farPrev.words, false);
         }
       }
       // If prevLine has NO overlapping background vocal still singing, fold & reset it immediately
       const hasOverlappingBg = isNaturalAdvance && prevLine.bgWrapEl && prevLine.bgWords.length > 0 && lyricTime <= (prevLine.bgEnd + 0.55);
-      if (!hasOverlappingBg && prevLine.bgWrapEl) {
+      if (!hasOverlappingBg && prevLine.bgWrapEl && !highlightedSet.has(prevActiveIdx)) {
         prevLine.bgOpen = false;
         prevLine.bgWrapEl.classList.remove('is-open');
         resetWordListState(prevLine.bgWords, false);
@@ -2850,7 +2887,7 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
 
     if (forceScroll && activeBgLineIndices.size > 0) {
       Array.from(activeBgLineIndices).forEach(bIdx => {
-        if (bIdx !== newActiveIdx && cache[bIdx] && cache[bIdx].bgWrapEl) {
+        if (!highlightedSet.has(bIdx) && cache[bIdx] && cache[bIdx].bgWrapEl) {
           cache[bIdx].bgOpen = false;
           cache[bIdx].bgWrapEl.classList.remove('is-open');
           resetWordListState(cache[bIdx].bgWords, false);
@@ -2861,13 +2898,13 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
 
     const useWindowedUpdate = !forceScroll && prevActiveIdx >= 0 && newActiveIdx >= 0 && Math.abs(newActiveIdx - prevActiveIdx) <= 4;
     const startIdx = useWindowedUpdate ? Math.max(0, Math.min(prevActiveIdx, newActiveIdx) - 4) : 0;
-    const endIdx = useWindowedUpdate ? Math.min(cacheLen - 1, Math.max(prevActiveIdx, newActiveIdx) + 8) : (cacheLen - 1);
+    const endIdx = useWindowedUpdate ? Math.min(cacheLen - 1, Math.max(prevActiveIdx, latestActiveIdx) + 8) : (cacheLen - 1);
     const hasAmllSprings = typeof AMLLEngine !== 'undefined' && !(typeof isLowHwTier !== 'undefined' && isLowHwTier);
-    const shouldCascade = !hasAmllSprings && !(typeof isLowHwTier !== 'undefined' && isLowHwTier) && !forceScroll && !state.lyricsManualScrolling && prevActiveIdx >= 0 && newActiveIdx === prevActiveIdx + 1;
+    const shouldCascade = !hasAmllSprings && !(typeof isLowHwTier !== 'undefined' && isLowHwTier) && !forceScroll && !state.lyricsManualScrolling && lineChanged && prevActiveIdx >= 0 && newActiveIdx === prevActiveIdx + 1;
 
     for (let idx = startIdx; idx <= endIdx; idx++) {
       const item = cache[idx];
-      const nextCls = getLyricLineClass(idx, newActiveIdx, item.isOppositeVoice);
+      const nextCls = getLyricLineClass(idx, newActiveIdx, item.isOppositeVoice, highlightedSet, latestActiveIdx);
       if (item.lastClass !== nextCls) {
         item.lastClass = nextCls;
         item.el.className = nextCls;
@@ -2891,24 +2928,29 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
 
   const isWordByWord = (state.wordByWordLyrics !== false);
   const activeLine = (newActiveIdx >= 0) ? cache[newActiveIdx] : null;
-  if (activeLine && !isWordByWord) {
-    const words = activeLine.words;
-    for (let i = 0; i < words.length; i++) {
-      clearAmllWordEffects(words[i]);
-      if (words[i].clipEl) {
-        clearWordWipeOverlay(words[i]);
+  // Animate word/syllable wipes on EVERY simultaneously active/highlighted line (never freezes overlapping lines!)
+  highlightedSet.forEach((hIdx) => {
+    const hLine = cache[hIdx];
+    if (!hLine) return;
+    if (!isWordByWord) {
+      const words = hLine.words;
+      for (let i = 0; i < words.length; i++) {
+        clearAmllWordEffects(words[i]);
+        if (words[i].clipEl) {
+          clearWordWipeOverlay(words[i]);
+        }
       }
+    } else {
+      updateWordListWipe(hLine.words, lyricTime, hLine, forceScroll, false);
     }
-  } else if (activeLine && isWordByWord) {
-    updateWordListWipe(activeLine.words, lyricTime, activeLine, forceScroll, false);
-  }
+    if (hLine.bgWrapEl && hLine.bgWords.length > 0) {
+      activeBgLineIndices.add(hIdx);
+    }
+  });
 
   // Dynamic Apple Music Background Vocals:
   // Opens immediately when parent line becomes active (so fast ad-libs like "(¡Bad!)" are readable in advance),
   // and stays open on prevLine if overlapping chorus is still finishing!
-  if (activeLine && activeLine.bgWrapEl && activeLine.bgWords.length > 0) {
-    activeBgLineIndices.add(newActiveIdx);
-  }
   if (activeBgLineIndices.size > 0) {
     Array.from(activeBgLineIndices).forEach(bIdx => {
       const bItem = cache[bIdx];
@@ -2916,7 +2958,7 @@ function updateScrubberAndLyricsUI(forceScroll = false) {
         activeBgLineIndices.delete(bIdx);
         return;
       }
-      const isActiveLineBg = (bIdx === newActiveIdx);
+      const isActiveLineBg = highlightedSet.has(bIdx);
       const isOverlappingPrevBg = (bIdx === newActiveIdx - 1) && (lyricTime <= (bItem.bgEnd + 0.55));
       const shouldOpen = isActiveLineBg || isOverlappingPrevBg;
 
