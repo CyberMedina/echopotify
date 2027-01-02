@@ -1,9 +1,9 @@
 {
-  "version": "2.4.62",
-  "build": "2027.01.01-251",
-  "title": "Comportamiento exacto de Apple Music Sing",
+  "version": "2.4.63",
+  "build": "2027.01.02-252",
+  "title": "Traducciones más confiables en canciones largas",
   "notes": [
-    "Al activar el micrófono se fija el mínimo visual estilo Apple Music Sing (28% sobre el ícono, nunca barra vacía) con la voz al mínimo real",
-    "Un toque al botón activo apaga Karaoke al instante y devuelve la canción a la normalidad; mantener presionado o deslizar abre la cápsula para graduar la voz"
+    "El worker de traducción ahora divide canciones largas en lotes paralelos de 45 líneas, amplía el límite de tokens a 8192 y evita bloqueos de filtro en letras históricas o intensas (adiós HTTP 502 en canciones como Rasputin)",
+    "Los logs de error de traducción ahora registran el motivo exacto devuelto por el servidor"
   ]
 }

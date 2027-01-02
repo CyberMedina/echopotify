@@ -1713,7 +1713,16 @@ async function requestTranslationForCurrentLyrics() {
 
           if (!res || !res.ok) {
             const status = res ? res.status : 'NET_ERR';
-            lastErrReason = `HTTP ${status}`;
+            let detail = '';
+            if (res) {
+              try {
+                const errJson = await res.json();
+                if (errJson && (errJson.detail || errJson.error)) {
+                  detail = `: ${String(errJson.detail || errJson.error).slice(0, 100)}`;
+                }
+              } catch (_) { }
+            }
+            lastErrReason = `HTTP ${status}${detail}`;
             lyrLog(`translate FAIL ${lastErrReason} (attempt ${attempt}/${MAX_ATTEMPTS}) for "${cacheKey}"`);
             if (attempt < MAX_ATTEMPTS && (status === 'NET_ERR' || status === 429 || status >= 500)) continue;
             break;

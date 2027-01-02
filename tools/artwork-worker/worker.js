@@ -150,21 +150,16 @@ function deduplicateLyricLines(lines) {
   return { uniqueLines, lineMapping };
 }
 
-async function translateLinesWithGemini({ uniqueLines, title, artist, targetLang, env }) {
-  const apiKey = (env && env.GEMINI_API_KEY) ? String(env.GEMINI_API_KEY).trim() : '';
-  if (!apiKey) {
-    throw new Error('GEMINI_API_KEY_NOT_CONFIGURED');
-  }
-
-  const model = (env && env.GEMINI_MODEL) ? String(env.GEMINI_MODEL).trim() : DEFAULT_GEMINI_MODEL;
+async function callGeminiTranslateBatch({ batchLines, title, artist, targetLang, apiKey, model }) {
   const langLabel = targetLang === 'es' ? 'natural Latin American Spanish' : targetLang;
+  const indexedInput = batchLines.map((text, idx) => `${idx}|${text}`);
 
   const systemInstruction = [
     `You are a professional music lyric translator for an Apple Music-style player.`,
-    `Translate each lyric line into ${langLabel}, preserving poetic meaning, emotion, slang and natural phrasing rather than stiff word-for-word translation.`,
+    `Translate each numbered lyric line ("index|text") into ${langLabel}, preserving poetic meaning, emotion, slang and natural phrasing rather than stiff word-for-word translation.`,
     `Rules:`,
     `1. Return ONLY valid JSON matching the schema: {"sourceLang":"xx","sameLanguage":false,"translations":[...]}.`,
-    `2. "translations" MUST have the EXACT same length (${uniqueLines.length}) and order as the input array.`,
+    `2. "translations" MUST have the EXACT same length (${batchLines.length}) and order as the input array, with NO index prefixes ("0|") in the output strings.`,
     `3. If a line is pure vocalization/ad-lib (e.g. "Ooh", "Yeah", "La la la") or already in ${langLabel}, return an empty string "" for that index so it is not awkwardly duplicated.`,
     `4. Keep each translated line concise so it fits cleanly under the original lyric line.`,
     `5. If the song is already predominantly in ${langLabel}, set "sameLanguage": true and return an empty array [].`
@@ -174,15 +169,22 @@ async function translateLinesWithGemini({ uniqueLines, title, artist, targetLang
     song: String(title || '').slice(0, 120),
     artist: String(artist || '').slice(0, 120),
     targetLang,
-    lines: uniqueLines
+    expectedCount: batchLines.length,
+    lines: indexedInput
   });
 
   const body = {
     system_instruction: { parts: [{ text: systemInstruction }] },
     contents: [{ role: 'user', parts: [{ text: userPayload }] }],
+    safetySettings: [
+      { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
+      { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_NONE' },
+      { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_NONE' },
+      { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_NONE' }
+    ],
     generationConfig: {
       temperature: 0.25,
-      maxOutputTokens: 2048,
+      maxOutputTokens: 8192,
       responseMimeType: 'application/json',
       responseSchema: {
         type: 'OBJECT',
@@ -206,53 +208,142 @@ async function translateLinesWithGemini({ uniqueLines, title, artist, targetLang
   }
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey
-    },
-    body: JSON.stringify(body)
-  });
+  let lastErr = null;
 
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`GEMINI_HTTP_${res.status}:${errText.slice(0, 180)}`);
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey
+      },
+      body: JSON.stringify(body)
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      lastErr = new Error(`GEMINI_HTTP_${res.status}:${errText.slice(0, 180)}`);
+      if (attempt < 2 && (res.status === 429 || res.status >= 500)) continue;
+      throw lastErr;
+    }
+
+    const json = await res.json();
+    const candidate = json && json.candidates && json.candidates[0];
+    const finishReason = candidate && candidate.finishReason ? String(candidate.finishReason) : '';
+    const rawText = candidate &&
+      candidate.content &&
+      candidate.content.parts &&
+      candidate.content.parts[0] &&
+      candidate.content.parts[0].text;
+
+    if (!rawText) {
+      lastErr = new Error(`GEMINI_EMPTY_RESPONSE:${finishReason || 'none'}`);
+      if (attempt < 2) continue;
+      throw lastErr;
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch (_) {
+      const match = rawText.match(/\{[\s\S]*\}/);
+      if (!match) {
+        lastErr = new Error(`GEMINI_INVALID_JSON:${finishReason || 'parse'}`);
+        if (attempt < 2) continue;
+        throw lastErr;
+      }
+      parsed = JSON.parse(match[0]);
+    }
+
+    const sourceLang = String(parsed.sourceLang || 'unknown').toLowerCase().slice(0, 12);
+    const sameLanguage = Boolean(parsed.sameLanguage);
+    if (sameLanguage) {
+      return { sourceLang, sameLanguage: true, translations: [] };
+    }
+
+    if (!Array.isArray(parsed.translations)) {
+      lastErr = new Error(`GEMINI_LINE_COUNT_MISMATCH:null!=${batchLines.length}`);
+      if (attempt < 2) continue;
+      throw lastErr;
+    }
+
+    let arr = parsed.translations.map((t) =>
+      String(t || '').replace(/^\s*\d+\s*\|\s*/, '').trim().slice(0, TRANSLATE_MAX_LINE_CHARS)
+    );
+
+    if (arr.length !== batchLines.length) {
+      const diff = Math.abs(arr.length - batchLines.length);
+      if (attempt < 2) {
+        lastErr = new Error(`GEMINI_LINE_COUNT_MISMATCH:${arr.length}!=${batchLines.length}`);
+        continue;
+      }
+      if (diff <= 2) {
+        if (arr.length > batchLines.length) arr = arr.slice(0, batchLines.length);
+        while (arr.length < batchLines.length) arr.push('');
+      } else {
+        throw new Error(`GEMINI_LINE_COUNT_MISMATCH:${arr.length}!=${batchLines.length}`);
+      }
+    }
+
+    return { sourceLang, sameLanguage: false, translations: arr };
   }
 
-  const json = await res.json();
-  const rawText = json &&
-    json.candidates &&
-    json.candidates[0] &&
-    json.candidates[0].content &&
-    json.candidates[0].content.parts &&
-    json.candidates[0].content.parts[0] &&
-    json.candidates[0].content.parts[0].text;
+  throw lastErr || new Error('GEMINI_TRANSLATE_FAILED');
+}
 
-  if (!rawText) {
-    throw new Error('GEMINI_EMPTY_RESPONSE');
+async function translateLinesWithGemini({ uniqueLines, title, artist, targetLang, env }) {
+  const apiKey = (env && env.GEMINI_API_KEY) ? String(env.GEMINI_API_KEY).trim() : '';
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY_NOT_CONFIGURED');
   }
 
-  let parsed;
-  try {
-    parsed = JSON.parse(rawText);
-  } catch (_) {
-    const match = rawText.match(/\{[\s\S]*\}/);
-    if (!match) throw new Error('GEMINI_INVALID_JSON');
-    parsed = JSON.parse(match[0]);
+  const model = (env && env.GEMINI_MODEL) ? String(env.GEMINI_MODEL).trim() : DEFAULT_GEMINI_MODEL;
+  const BATCH_SIZE = 45;
+
+  if (uniqueLines.length <= BATCH_SIZE) {
+    const single = await callGeminiTranslateBatch({
+      batchLines: uniqueLines,
+      title,
+      artist,
+      targetLang,
+      apiKey,
+      model
+    });
+    return {
+      sourceLang: single.sourceLang,
+      sameLanguage: single.sameLanguage,
+      uniqueTranslations: single.translations,
+      model
+    };
   }
 
-  const sourceLang = String(parsed.sourceLang || 'unknown').toLowerCase().slice(0, 12);
-  const sameLanguage = Boolean(parsed.sameLanguage);
-  if (sameLanguage) {
+  const chunks = [];
+  for (let i = 0; i < uniqueLines.length; i += BATCH_SIZE) {
+    chunks.push(uniqueLines.slice(i, i + BATCH_SIZE));
+  }
+
+  const results = await Promise.all(
+    chunks.map((batchLines) =>
+      callGeminiTranslateBatch({ batchLines, title, artist, targetLang, apiKey, model })
+    )
+  );
+
+  const allSameLang = results.every((r) => r.sameLanguage);
+  const sourceLang = (results.find((r) => r.sourceLang && r.sourceLang !== 'unknown') || results[0]).sourceLang || 'unknown';
+  if (allSameLang) {
     return { sourceLang, sameLanguage: true, uniqueTranslations: [], model };
   }
 
-  if (!Array.isArray(parsed.translations) || parsed.translations.length !== uniqueLines.length) {
-    throw new Error(`GEMINI_LINE_COUNT_MISMATCH:${Array.isArray(parsed.translations) ? parsed.translations.length : 'null'}!=${uniqueLines.length}`);
+  const uniqueTranslations = [];
+  for (let i = 0; i < results.length; i++) {
+    const r = results[i];
+    if (r.sameLanguage) {
+      for (let k = 0; k < chunks[i].length; k++) uniqueTranslations.push('');
+    } else {
+      uniqueTranslations.push(...r.translations);
+    }
   }
 
-  const uniqueTranslations = parsed.translations.map((t) => String(t || '').trim().slice(0, TRANSLATE_MAX_LINE_CHARS));
   return { sourceLang, sameLanguage: false, uniqueTranslations, model };
 }
 
